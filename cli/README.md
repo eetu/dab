@@ -1,5 +1,7 @@
 # @anarkisti/dab
 
+**▶ [Live demo](https://eetu.github.io/dab/)**
+
 [dab](https://github.com/eetu/dab) on a folder of character-grid sprites — rows
 of characters plus the palette they mean ([the format](https://github.com/eetu/dab/blob/main/FORMAT.md)).
 Three ways in:
@@ -62,12 +64,27 @@ import deer from "./sprites/deer.json";
 
 // The deer at its walk's step, parts and all, facing left, as an ImageData.
 const { w, h, x, y, px } = assembly(deer, frameAt(deer, "walk", step), { flip: "h" });
-ctx.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, h), left - x, top - y);
+const rgba = new Uint8ClampedArray(px.buffer as ArrayBuffer);
+ctx.putImageData(new ImageData(rgba, w, h), left - x, top - y);
 ```
 
-`layers` gives the same subject grid by grid, for a game that holds a part's own
-frame or caches each grid; `pixels` draws one. Cache what you draw: these
-compute a fresh grid every call.
+`layers` gives the same subject grid by grid, for a game that caches each grid or
+holds a part on a frame of its own. `pixels` turns one grid into packed pixels:
+
+```ts
+import { layers, pixels } from "@anarkisti/dab/core";
+
+// The car at frame 0, with its door held open.
+for (const l of layers(car, 0, {
+  resolve, // returns the sprite that a part's `use` names, or null
+  frameOf: (path, node, frame) => (path[0] === "door" ? 2 : frame),
+})) {
+  const g = pixels(l.body, l.frame, { variant: "night", flip: l.flip });
+  // draw g at (left + l.x, top + l.y)
+}
+```
+
+Cache what you draw, because these functions compute a fresh grid on every call.
 
 ## License
 
