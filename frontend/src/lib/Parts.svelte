@@ -414,19 +414,21 @@
               {/if}
             </span>
             <span class="name">{row.path.at(-1) ?? editor.sprite.name}</span>
-            {#if !row.path.length && editor.dirty}<span class="dirty" title="Unsaved changes"
-                >•</span
-              >{/if}
-            {#if !row.path.length && levels.length}<span class="size"
-                >{editor.sprite.w}×{editor.sprite.h}</span
-              >{/if}
-            {#if !row.path.length && ondiscard}<span class="size" title="Never saved">draft</span
-              >{/if}
-            {#if ref}<span class="tag" title={`Borrowed from ${(row.part as { use: string }).use}`}
-                >{(row.part as { use: string }).use}</span
-              >{/if}
-            {#if missing}<span class="bad" title="No sprite in this folder has that name">?</span
-              >{/if}
+            {#if !row.path.length && editor.dirty}<span class="dirty" title="Unsaved changes">
+                •
+              </span>{/if}
+            {#if !row.path.length && levels.length}<span class="size">
+                {editor.sprite.w}×{editor.sprite.h}
+              </span>{/if}
+            {#if !row.path.length && ondiscard}<span class="size" title="Never saved">
+                draft
+              </span>{/if}
+            {#if ref}<span class="tag" title={`Borrowed from ${(row.part as { use: string }).use}`}>
+                {(row.part as { use: string }).use}
+              </span>{/if}
+            {#if missing}<span class="bad" title="No sprite in this folder has that name">
+                ?
+              </span>{/if}
           </button>
 
           {#if row.node && row.node.frames.length > 1 && key !== active}

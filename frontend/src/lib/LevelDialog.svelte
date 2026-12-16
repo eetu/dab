@@ -78,8 +78,9 @@
           h === Math.max(1, Math.round(from.h * p.f))}
         onclick={() => pick(p.f)}
         title={`${Math.max(1, Math.round(from.w * p.f))}×${Math.max(1, Math.round(from.h * p.f))}`}
-        >{p.label}</button
       >
+        {p.label}
+      </button>
     {/each}
     <span class="from">of {from.w}×{from.h}</span>
   </div>

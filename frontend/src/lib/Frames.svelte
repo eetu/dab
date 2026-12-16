@@ -684,12 +684,12 @@
           oncontextmenu={(e) => laneMenu(e, name, list)}
         >
           {#if at.length && (numbered || held)}
-            <span class="ord"
-              >{run
+            <span class="ord">
+              {run
                 .map((f, j) => (f === i ? j + 1 : null))
                 .filter((j) => j !== null)
-                .join(" ")}</span
-            >
+                .join(" ")}
+            </span>
           {/if}
         </button>
       {/each}
@@ -721,8 +721,10 @@
               onpointerenter={() => (linked = f)}
               onpointerleave={() => (linked === f ? (linked = null) : null)}
               onclick={() => (editor.frame = f)}
-              oncontextmenu={(e) => stepMenu(e, name, list, j)}>{f + 1}</button
+              oncontextmenu={(e) => stepMenu(e, name, list, j)}
             >
+              {f + 1}
+            </button>
           {/each}
         </div>
       {/if}

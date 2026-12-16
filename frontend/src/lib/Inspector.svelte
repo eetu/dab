@@ -76,9 +76,9 @@
   {#if renamed}
     <p class="warn">
       Save moves <code>{editor.file}</code> → <code>{willWrite}</code>. The sheet is read from the
-      folder, so nothing needs importing — but if the scene names this sprite (<code
-        >SIGN_NAMES</code
-      >, <code>CROWN_NAMES</code>, <code>car</code>, <code>spoke</code>), update it in
+      folder, so nothing needs importing — but if the scene names this sprite (<code>
+        SIGN_NAMES
+      </code>, <code>CROWN_NAMES</code>, <code>car</code>, <code>spoke</code>), update it in
       <code>drive-sprites.ts</code>.
     </p>
     {#if borrowers.length}
