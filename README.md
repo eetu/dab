@@ -1,5 +1,7 @@
 # dab
 
+**▶ [Live demo](https://eetu.github.io/dab/)**
+
 A pixel editor for **character-grid sprites**: a sprite is rows of characters
 plus the palette those characters mean.
 
@@ -61,9 +63,8 @@ Elsewhere it falls back to a download. **Export…** hands a sprite to anything
 else: an indexed PNG of a frame, or a GIF of an animation — the colours are the
 palette's, nothing is quantised.
 
-**Try it without installing anything: <https://eetu.github.io/dab/>** — the whole
-tool is client-side, so the Pages build is the editor entire. Your files never
-leave your machine. `?` opens the built-in guide; the gear picks a theme
+The live demo is the complete editor, because the whole tool is client-side. Your
+files never leave your machine. `?` opens the built-in guide; the gear picks a theme
 (auto/dark/light).
 
 **A colour is `#rrggbb`, or `#rrggbbaa`** for something you can see through —
