@@ -68,8 +68,10 @@
         <button
           class="quarter"
           title="A quarter turn left — exact, and free"
-          onclick={() => bump(-90)}>↺</button
+          onclick={() => bump(-90)}
         >
+          ↺
+        </button>
       {/if}
       <!-- A hinge only opens: past a quarter turn the face is edge-on, and what
            is behind it is the artist's to draw, not the sampler's to guess. -->
@@ -86,8 +88,10 @@
         <button
           class="quarter"
           title="A quarter turn right — exact, and free"
-          onclick={() => bump(90)}>↻</button
+          onclick={() => bump(90)}
         >
+          ↻
+        </button>
       {/if}
       <input
         class="deg"

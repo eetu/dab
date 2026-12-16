@@ -65,12 +65,12 @@
 
     <!-- Each count as wide as its widest value: the bar is centred, so a count
          that grew from 9/10 to 10/10 moved every control on it. -->
-    {#if run.length > 1}<span class="at" style:min-width={widest(run.length)}
-        >{at + 1}/{run.length}</span
-      >{/if}
-    {#if cycle}<span class="at" title="Phase" style:min-width={widest(cycle.phases.length)}
-        >{phase + 1}/{cycle.phases.length}</span
-      >{/if}
+    {#if run.length > 1}<span class="at" style:min-width={widest(run.length)}>
+        {at + 1}/{run.length}
+      </span>{/if}
+    {#if cycle}<span class="at" title="Phase" style:min-width={widest(cycle.phases.length)}>
+        {phase + 1}/{cycle.phases.length}
+      </span>{/if}
   </div>
 {/if}
 

@@ -229,26 +229,33 @@
         aria-label="Smaller"
         title="Smaller"
         disabled={zoom === steps[0]}
-        onclick={() => step(-1)}><Minus size={11} /></button
+        onclick={() => step(-1)}
       >
+        <Minus size={11} />
+      </button>
       <span
         class="chip"
         class:capped
         title={capped ? `×${want} does not fit this window` : "The size it is drawn at"}
-        >×{zoom}</span
       >
+        ×{zoom}
+      </span>
       <button
         aria-label="Bigger"
         title={zoom >= ceiling ? "As big as this window allows" : "Bigger"}
         disabled={zoom >= ceiling}
-        onclick={() => step(1)}><Plus size={11} /></button
+        onclick={() => step(1)}
       >
+        <Plus size={11} />
+      </button>
       <button
         class="shut"
         aria-label="Hide the loupe"
         title="Hide the loupe"
-        onclick={() => toggleLoupe(false)}><X size={11} /></button
+        onclick={() => toggleLoupe(false)}
       >
+        <X size={11} />
+      </button>
     </div>
   </div>
 {/if}
