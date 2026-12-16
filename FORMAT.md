@@ -2,7 +2,7 @@
 
 One sprite is one JSON file: rows of characters, and the palette they mean. The
 format is the contract, and `@anarkisti/dab/core` reads it the way the editor
-draws it (the README shows how); a consumer that would rather not depend on it can
+draws it ([its README](cli/README.md) shows how); a consumer that would rather not depend on it can
 write a reader from the rules here (the sketch at the end draws one grid), and can
 check a file without running dab's code against
 [`schema/sprite.schema.json`](schema/sprite.schema.json). The rules below are
@@ -46,7 +46,8 @@ Unknown keys are ignored. A key once called `clips` is read as `animations`.
 
 - `.` is transparent, everywhere, and is never a palette key.
 - A palette key is one printable ASCII character (`!` to `~`), any but `.`.
-- A colour is `#rrggbb`, or `#rrggbbaa` for one you can see through.
+- A colour is `#rrggbb`, or `#rrggbbaa` for one you can see through. A colour that
+  ends in `00` is invisible but still drawn, while `.` means nothing is there.
 - Every character in a frame is `.` or a key of that node's palette.
 
 A cell's colour is the whole rule:
@@ -98,7 +99,9 @@ parent's own grid (or before it, with `behind`), in list order.
 
 A part has **either** its own body (`w`, `h`, `palette`, `frames`, and
 optionally `variants`, `animations` and `parts` — a part is a sprite) **or** a
-`use`, never both. Parts nest at most four deep. Which frame a part shows, and
+`use`, never both. Give a part its own body when it belongs to this subject alone,
+such as a trunk lid, and `use` when several sprites share it, such as a wheel.
+Parts nest at most four deep. Which frame a part shows, and
 whether it is drawn, is the consumer's state, not the file's.
 
 To draw a node: its `behind` parts, then its own grid, then the rest — each at
