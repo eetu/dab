@@ -79,3 +79,8 @@ cli:
 # exists so a type error in the format fails locally the way it will in CI.
 build-core:
     {{yarn}} workspace dab-core run build
+
+# Open the release pull request for VERSION: `just release 0.3.0`. Once it is
+# green, CI merges it, tags it and publishes. `--draft` holds it until ready.
+release version *flags:
+    scripts/release.sh {{version}} {{flags}}

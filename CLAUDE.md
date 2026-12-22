@@ -27,7 +27,7 @@ cli/         @anarkisti/dab, the published package (0.x): `dab mcp`, an MCP serv
              over core for a model to read, render and draw with; the Vite
              plugin serving the editor and a sprite folder in a dev server; and
              `/core`, core itself, for a game to draw sprites with. Released by
-             tag (release.yaml).
+             `just release X.Y.Z` (cli/CLAUDE.md).
 schema/      sprite.schema.json — the format for consumers, beside FORMAT.md (the
              prose). core's schema test holds it to validateSprite both ways; a
              rule the schema cannot say is listed in both places.

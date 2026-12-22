@@ -2,6 +2,11 @@
 # yarn workspace) and the backend (the Rust workspace) are filtered apart, so a
 # Rust-only change skips the JS half and the other way round.
 #
+# main changes only through pull requests, so nothing runs on a push to it; the
+# weekly run checks main whole and catches toolchain drift. A release pull
+# request (from `release/X.Y.Z`, see `just release`) ships itself once ready and
+# green: Ship.
+#
 # Branch protection requires `ci-gate` alone — never a filtered job by name: a
 # skipped required check strands a PR at "waiting for status" forever.
 #
@@ -10,10 +15,13 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+    # ready_for_review: a draft marked ready ships.
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,12 +37,13 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      js: ${{ steps.filter.outputs.js }}
-      rust: ${{ steps.filter.outputs.rust }}
+      js: ${{ github.event_name != 'pull_request' || steps.filter.outputs.js }}
+      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
+        if: github.event_name == 'pull_request'
         with:
           # Prettier checks the whole repo, so any file it formats is the JS
           # side's business too.
@@ -102,8 +111,10 @@ jobs:
         run: node .yarn/releases/yarn-*.cjs workspace @anarkisti/dab typecheck
       - name: Test
         run: node .yarn/releases/yarn-*.cjs workspace @anarkisti/dab test
-      - name: Build
-        run: node .yarn/releases/yarn-*.cjs workspace @anarkisti/dab build
+      # Builds, packs and installs the package as npm would: a broken one stops
+      # here, not at the publish.
+      - name: Publish smoke
+        run: node scripts/publish-smoke.mjs
 
   frontend:
     needs: changes
@@ -144,14 +155,101 @@ jobs:
       - run: cargo test --workspace
       - run: cargo build --workspace --release
 
+  # A branch named for a version is a release: the package, the changelog and the tags agree with
+  # it, and the summary shows the notes its GitHub release will have.
+  release:
+    name: Release check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: check
+        name: Version, changelog and tag agree
+        env:
+          BRANCH: ${{ github.head_ref }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          version=$(printf '%s' "$BRANCH" |
+            sed -nE 's#^(release/)?([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)$#\2#p')
+          if [ -z "$version" ]; then echo "not a release branch"; exit 0; fi
+          if [ "$DRAFT" = true ]; then echo "::notice::a draft: checked when ready"; exit 0; fi
+          package=$(node -p 'require("./cli/package.json").version')
+          test "$version" = "$package" || { echo "branch $version != cli/package.json $package"; exit 1; }
+          base="${version%%-*}"
+          awk -v v="[$base]" '$1 == "##" && $2 == v && $3 == "-" && $4 ~ /^[0-9-]+$/ {f = 1}
+            END {exit !f}' CHANGELOG.md ||
+            { echo "CHANGELOG.md has no '## [$base] - YYYY-MM-DD'"; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "v$version is tagged already"; exit 1
+          fi
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+      - id: notes
+        if: steps.check.outputs.version != ''
+        uses: eetu/actions/release-notes@1dd4642c89c095d59ffd2f8b67e796e3f6bd991f # v1.4.0
+        with:
+          tag: v${{ steps.check.outputs.version }}
+      - if: steps.check.outputs.version != ''
+        run: cat "$NOTES" >>"$GITHUB_STEP_SUMMARY"
+        env:
+          NOTES: ${{ steps.notes.outputs.notes-file }}
+
   # The one check branch protection requires. Runs whatever happened above, and
   # fails only if a job that ran failed or was cancelled — skipped is fine.
   ci-gate:
     if: always()
-    needs: [changes, core, cli, frontend, backend]
+    needs: [changes, core, cli, frontend, backend, release]
     runs-on: ubuntu-latest
     steps:
       - name: No job failed
         run: |
           echo '${{ toJSON(needs.*.result) }}'
           test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "false"
+
+  # A release pull request, ready and green, from this repository: squash-merged at the commit CI
+  # checked, tagged, and released. A draft waits; a fork never ships.
+  ship:
+    name: Ship
+    needs: [release, ci-gate]
+    # A job skipped upstream (one whose inputs already passed) leaves the implicit success() false,
+    # so the gate's result decides instead.
+    if: >-
+      !cancelled()
+      && needs.release.outputs.version != ''
+      && needs.ci-gate.result == 'success'
+      && !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      TAG: v${{ needs.release.outputs.version }}
+    steps:
+      # A pull request made a draft since this run began is held, not shipped.
+      - name: Merge
+        id: merge
+        run: |
+          if [ "$(gh pr view "$PR" --json isDraft --jq .isDraft)" = true ]; then
+            echo "::notice::a draft now: not shipped"; exit 0
+          fi
+          gh pr merge "$PR" --squash --match-head-commit "$SHA"
+          echo "merged=true" >>"$GITHUB_OUTPUT"
+      - name: Tag
+        if: steps.merge.outputs.merged == 'true'
+        run: |
+          merged=$(gh pr view "$PR" --json mergeCommit --jq .mergeCommit.oid)
+          gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$merged"
+      # What this token merges and tags starts no workflow, so the publish and the
+      # image are started by hand.
+      - name: Release, image
+        if: steps.merge.outputs.merged == 'true'
+        run: |
+          gh workflow run release.yaml --ref "$TAG"
+          gh workflow run dockerimage.yaml --ref "$TAG"
