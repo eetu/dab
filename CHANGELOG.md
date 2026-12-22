@@ -6,6 +6,8 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-22
+
 ### Added
 
 - **`open_editor`**, an MCP tool: a model opens the editor on the folder it draws in, in your
@@ -75,7 +77,8 @@ Notable changes to `@anarkisti/dab`. The format follows
 - `dab mcp`, an MCP server for drawing in a folder of sprites.
 - `@anarkisti/dab/vite`, a Vite plugin that serves the editor in a project's dev server.
 
-[Unreleased]: https://github.com/eetu/dab/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/eetu/dab/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/eetu/dab/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/eetu/dab/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/eetu/dab/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/eetu/dab/compare/v0.2.2...v0.2.3
