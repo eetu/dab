@@ -1,12 +1,12 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import type { Plugin } from "vite";
 
 import { filesApi } from "./api";
 import { serveEditor } from "./editor";
-import { closeMcp, listenMcp, MCP_PORT } from "./mcpport";
+import { API, BASE, browse, EDITOR, hasEditor } from "./editorport";
+import { close } from "./listen";
+import { listenMcp, MCP_PORT } from "./mcpport";
 import { Store } from "./store";
 
 // dab in a Vite project's dev server: the editor at /__dab/ and the sprite
@@ -14,11 +14,7 @@ import { Store } from "./store";
 // written by anything else shows up in the open editor — and MCP on its own
 // port, the same in every project. Dev only: a build never sees it.
 
-export const BASE = "/__dab";
-export const API = `${BASE}/api`;
-
-/** The built editor, shipped beside this file. */
-const EDITOR = fileURLToPath(new URL("./editor/", import.meta.url));
+export { API, BASE };
 
 export type Options = {
   /** The sprite folder, relative to the Vite root. */
@@ -36,8 +32,16 @@ export default function dab(options: Options): Plugin {
       const store = await Store.open(path.resolve(server.config.root, options.sprites));
       const log = server.config.logger;
       server.middlewares.use(API, filesApi(store));
-      const hasEditor = existsSync(path.join(EDITOR, "index.html"));
-      if (hasEditor) {
+      const built = hasEditor();
+      const url = (p: string) => {
+        const at = server.resolvedUrls?.local[0];
+        return at ? new URL(p.slice(1), at).href : p;
+      };
+      const openEditor = async () => {
+        browse(url(`${BASE}/`));
+        return url(`${BASE}/`);
+      };
+      if (built) {
         const editor = serveEditor(EDITOR);
         server.middlewares.use(BASE, (req, res, next) => {
           // The editor's assets are addressed under /__dab/, so its page must be
@@ -52,16 +56,15 @@ export default function dab(options: Options): Plugin {
         });
       }
       const port = options.mcp ?? MCP_PORT;
-      const mcp = port === false ? null : await listenMcp(store, port);
-      if (mcp?.server) server.httpServer?.once("close", () => closeMcp(mcp.server));
+      const mcp =
+        port === false ? null : await listenMcp(store, port, built ? openEditor : undefined);
+      if (mcp?.server) server.httpServer?.once("close", () => close(mcp.server));
 
       server.httpServer?.once("listening", () => {
         // After Vite's own banner, which is printed once it is listening.
         setTimeout(() => {
-          const at = server.resolvedUrls?.local[0];
-          const url = (p: string) => (at ? new URL(p.slice(1), at).href : p);
           log.info(
-            hasEditor
+            built
               ? `  ➜  dab:     ${url(`${BASE}/`)}  (${store.root})`
               : `  ➜  dab:     ${API} serves ${store.root}; the editor is not built`,
           );

@@ -54,7 +54,17 @@ It serves whichever project's dev server is running, one at a time. Pass
 claude mcp add dab -- npx @anarkisti/dab mcp --root src/lib/sprites
 ```
 
-`dab mcp` serves one folder over stdio.
+`dab mcp` serves one folder over stdio. Ask the model to open the editor, and it
+opens in your browser and shows each change as the model makes it.
+
+To open the editor on a folder yourself:
+
+```sh
+npx @anarkisti/dab edit --root src/lib/sprites
+```
+
+The editor takes port 3062, or the next one that is free. Pass `--port`, or set
+`DAB_PORT`, to start from another.
 
 ## In a game
 

@@ -288,7 +288,8 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   `CompressionStream`); GIF's alpha is on or off, so the dialog says so when
   there is glass to lose. The JSON stays the working format.
 - **Files are edited in place**, by one of two routes. A dev server running
-  dab's Vite plugin SERVES its sprite folder at `/__dab/api` (`cli/src/api.ts`):
+  dab's Vite plugin, `dab edit`, or `dab mcp` once the model opens the editor,
+  SERVES its sprite folder at `/__dab/api` (`cli/src/api.ts`):
   any browser, no picker, and every write quotes the version it replaces, so a
   file the model rewrote is a question ("Overwrite?") rather than a loss — the
   one save that asks, because undo cannot bring the other version back. The
@@ -303,6 +304,8 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   only when nothing would be lost: unsaved edits, a turn, a perspective brush
   or a float are kept, still based on the version they started from, so Save
   asks. Replacing held work silently is the one thing this must never do.
+  With nothing open and nothing drawn, a file that appears opens itself: the
+  person is watching for what the model makes.
   Otherwise the
   File System Access API: Chrome/Edge write back to the opened folder, other
   browsers get a download. That handle is persisted (IndexedDB) so a
@@ -464,7 +467,9 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   how drawing goes; a second dev server leaves the port to the first and its
   banner says whose it is. A port per project meant an MCP entry per project.
   Without a dev server, stdio: `claude mcp add dab -- node
-<dab>/cli/dist/dab.js mcp --root src/lib/sprites`.
+<dab>/cli/dist/dab.js mcp --root src/lib/sprites`. Its `open_editor` tool
+  starts the editor on port 3062, or the next one free, and opens the browser;
+  `dab edit` does the same without a model.
 - The backend needs no config to serve the SPA; `backend/.env` is read if present.
 - The image: `podman build --target dab -t dab .` — scratch, the static binary
   and `dist/`, a few MB; it listens on `0.0.0.0:3060`.

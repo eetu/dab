@@ -62,6 +62,8 @@ export default defineConfig({
       input: { dab: "src/dab.ts", vite: "src/vite.ts", core: "src/core.ts" },
       output: {
         entryFileNames: "[name].js",
+        // Beside the entries: shared code finds the built editor from its own place.
+        chunkFileNames: "[name]-[hash].js",
         banner: (chunk) => (chunk.name === "dab" ? "#!/usr/bin/env node" : ""),
       },
     },

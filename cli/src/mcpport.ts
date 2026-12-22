@@ -1,8 +1,10 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 import { local } from "./api";
+import { listen } from "./listen";
 import { mcpHttp } from "./mcphttp";
 import type { Store } from "./store";
+import type { OpenEditor } from "./tools/editor";
 
 // MCP on a port of its own, the same in every project: registered with an MCP
 // client ONCE, and served by whichever project's dev server is running. One
@@ -18,8 +20,8 @@ export type McpListening =
   | { server: null; holder: string | null };
 
 /** Answer MCP at /mcp, and /status with the folder being served. */
-function handler(store: Store) {
-  const mcp = mcpHttp(store);
+function handler(store: Store, openEditor?: OpenEditor) {
+  const mcp = mcpHttp(store, openEditor);
   return (req: IncomingMessage, res: ServerResponse) => {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
     if (path === "/mcp") return mcp(req, res);
@@ -45,28 +47,20 @@ async function holderOf(port: number): Promise<string | null> {
   }
 }
 
-const listen = (server: Server, port: number) =>
-  new Promise<void>((done, fail) => {
-    server.once("error", fail);
-    server.listen(port, "127.0.0.1", () => {
-      server.off("error", fail);
-      done();
-    });
-  });
-
 /**
  * Serve MCP for `store` on `port`. The port held by this same folder is a dev
  * server restarting — its old self lets go in a moment — so that is waited
  * out; held by another, it is theirs.
  */
-export async function listenMcp(store: Store, port = MCP_PORT): Promise<McpListening> {
+export async function listenMcp(
+  store: Store,
+  port = MCP_PORT,
+  openEditor?: OpenEditor,
+): Promise<McpListening> {
   for (let attempt = 0; ; attempt++) {
-    const server = createServer(handler(store));
+    const server = createServer(handler(store, openEditor));
     try {
-      await listen(server, port);
-      const at = server.address();
-      const bound = typeof at === "object" && at ? at.port : port;
-      return { server, url: `http://localhost:${bound}/mcp` };
+      return { server, url: `http://localhost:${await listen(server, port)}/mcp` };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EADDRINUSE") throw e;
       const holder = await holderOf(port);
@@ -74,10 +68,4 @@ export async function listenMcp(store: Store, port = MCP_PORT): Promise<McpListe
       await new Promise((r) => setTimeout(r, 200));
     }
   }
-}
-
-/** Let go of the port now, open connections and all. */
-export function closeMcp(server: Server): void {
-  server.closeAllConnections();
-  server.close();
 }
