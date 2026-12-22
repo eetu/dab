@@ -88,8 +88,13 @@ src/tools/      read (outline, rows), look (render, lineup), draw (cells,
   the types, the licences, `dab mcp` over stdio, and `/core` in bare node and
   to tsc with node's resolution. It fails if the package declares a
   dependency. Run it after changing what ships.
-- A release is a version bump in `package.json`, merged, then a `v<version>`
-  tag on main: `.github/workflows/release.yaml` runs the whole gate and the
-  smoke test, then publishes with provenance through npm trusted publishing
-  (OIDC, no token). 0.x on purpose: the interface may still change between
-  minor versions.
+- A change someone using the package would notice adds its line to
+  `CHANGELOG.md`'s `[Unreleased]`.
+- A release is `just release X.Y.Z` from an up-to-date main. It opens a pull
+  request from `release/X.Y.Z` with the version and the changelog's date, and
+  once that is green CI's Ship job merges it, tags `vX.Y.Z` and starts
+  `release.yaml`: the whole gate and the smoke test, then the publish with
+  provenance through npm trusted publishing (OIDC, no token), then the GitHub
+  release with the changelog's section. `just release X.Y.Z --draft` waits
+  until it is marked ready. 0.x on purpose: the interface may still change
+  between minor versions.

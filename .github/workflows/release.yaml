@@ -1,7 +1,8 @@
 name: Release
 
-# Publish @anarkisti/dab (cli/) to the public npm registry when a v* tag is
-# pushed — the same shape as ../i-got-your-back.
+# Publish @anarkisti/dab (cli/) to the public npm registry from a v* tag:
+# started by CI's Ship job on the tag it made (a tag its token pushes starts no
+# workflow), or by a pushed tag.
 #
 # Tokenless: authenticates through npm trusted publishing (OIDC) and attaches a
 # provenance statement — there is NO NPM_TOKEN secret. The package needs a
@@ -11,6 +12,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,7 +29,9 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Verify the tag is on main
-        run: git merge-base --is-ancestor "${{ github.sha }}" origin/main
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*) ;; *) echo "run on a v* tag, not $GITHUB_REF"; exit 1 ;; esac
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - name: Verify the tag matches the package version
         run: |
           v="v$(node -p "require('./cli/package.json').version")"
@@ -35,6 +39,8 @@ jobs:
             echo "@anarkisti/dab is $v but the tag is ${{ github.ref_name }}"
             exit 1
           fi
+      - name: CHANGELOG.md has the version's notes
+        uses: eetu/actions/release-notes@1dd4642c89c095d59ffd2f8b67e796e3f6bd991f # v1.4.0
       - name: Validate, build & publish
         run: |
           yarn() { node .yarn/releases/yarn-*.cjs "$@"; }
@@ -57,3 +63,15 @@ jobs:
           fi
           yarn workspace @anarkisti/dab pack --out /tmp/dab.tgz
           npm publish /tmp/dab.tgz --provenance --access public --tag "$TAG"
+
+  # The GitHub release, its notes CHANGELOG.md's section for the version and its compare link.
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: eetu/actions/release-notes@1dd4642c89c095d59ffd2f8b67e796e3f6bd991f # v1.4.0
+        with:
+          create: true
