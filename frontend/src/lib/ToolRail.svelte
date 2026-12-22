@@ -6,13 +6,13 @@
   import Eraser from "@lucide/svelte/icons/eraser";
   import Maximize from "@lucide/svelte/icons/maximize";
   import Minus from "@lucide/svelte/icons/minus";
-  import Move from "@lucide/svelte/icons/move";
+  import MousePointer2 from "@lucide/svelte/icons/mouse-pointer-2";
   import PaintBucket from "@lucide/svelte/icons/paint-bucket";
   import Pencil from "@lucide/svelte/icons/pencil";
   import PictureInPicture from "@lucide/svelte/icons/picture-in-picture-2";
   import Pipette from "@lucide/svelte/icons/pipette";
   import Square from "@lucide/svelte/icons/square";
-  import SquareDashedMousePointer from "@lucide/svelte/icons/square-dashed-mouse-pointer";
+  import SquareDashed from "@lucide/svelte/icons/square-dashed";
   import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import ZoomOut from "@lucide/svelte/icons/zoom-out";
 
@@ -29,8 +29,8 @@
     line: Minus,
     rect: Square,
     ellipse: Circle,
-    select: SquareDashedMousePointer,
-    move: Move,
+    select: SquareDashed,
+    move: MousePointer2,
   };
 </script>
 

@@ -431,7 +431,7 @@
           { label: "Paint with it", run: () => (editor.ink = TRANSPARENT) },
           { label: "Edit", hint: "`.` is fixed", disabled: true, run: () => {} },
         ])}
-      title="Transparent — the empty cell"
+      title="Transparent"
       aria-label="Transparent"
     >
       <span class="tag dark">.</span>
@@ -544,7 +544,7 @@
       <input
         bind:this={materialField}
         value={node.materials?.[ch] ?? ""}
-        placeholder="nothing in particular"
+        placeholder="rubber, steel…"
         list="materials"
         spellcheck="false"
         aria-label={`Material of ${ch}`}
@@ -563,7 +563,7 @@
       {/each}
     </datalist>
   {:else}
-    <p class="note">Transparent — the cell with nothing in it. `.` in the file.</p>
+    <p class="note">Transparent, `.` in the file.</p>
   {/if}
 
   {#if shared && (elsewhere.length || sendableAll)}
@@ -618,7 +618,7 @@
         class="swatch flat"
         class:on={editor.variant === null}
         onclick={() => (editor.variant = null)}
-        title="Show the palette itself"
+        title="Show the palette"
         aria-label="Show the palette"
       ></button>
       <span class="hex">no variant</span>
@@ -675,12 +675,11 @@
     <p class="note">
       Cycling <strong>{showingHere.name}</strong>: {showingHere.chars.join(" ")}{showingHere.reverse
         ? ", backwards"
-        : ""}. Its colours follow the palette — change them there. P plays it.
+        : ""}. Change its colours in the palette.
     </p>
   {:else if editor.variant}
     <p class="note">
-      Editing <strong>{editor.variant}</strong>. A colour it does not name falls back to the
-      palette's, so a two-tone recolour only names two.
+      Editing <strong>{editor.variant}</strong>. The colours it leaves alone are the palette's.
     </p>
     <ul>
       {#each entries as [ch] (ch)}
@@ -703,7 +702,7 @@
             <button
               class="drop"
               onclick={() => clearVariantColour(editor.variant!, ch)}
-              title="Fall back to the palette's colour"
+              title="Back to the palette's colour"
             >
               ×
             </button>

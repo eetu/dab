@@ -118,6 +118,14 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   A slice's `name` is only a label in the tree and the tool listing; its path stays
   its place, because a slice's identity is how deep it is, and a name in the path
   would let renaming break what a consumer holds.
+- **One solid, three ways to cut it.** `recutSlices` (Front, Top and Side in the header, T, the
+  MCP's `recut`) cuts the slices anew along another axis without moving a voxel, since a roof, a
+  flank and a nose are each drawn on a grid of their own; `stackSlices` only says which way the
+  slices as drawn go. It cuts the file, not the view, so every tool draws on the result unchanged.
+  Where a cut's cells lie in the box is `cuts.ts` alone, which `voxelsOf` reads too. A slice's
+  name goes with the slice it named, and a sprite with parts or levels is not cut: both lie on the
+  grid as it is. The control is in the header because a folded panel hides its buttons, and the 3D
+  panel starts folded.
 - **A colour cycle is generated variants, one per phase.** `name 1` … `name n`,
   each naming only the characters it turns, so the format gains no key and a
   consumer no rule. A `cycles` key with a rate was the alternative and put timing
@@ -329,9 +337,14 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   Shift adds and removes, a plain click goes back to one, Escape lets go of the
   set before it lets go of pixels. Removing the set does not confirm: undo puts
   it back, and only what undo cannot take back asks first.
-- **A selection belongs to the select tool.** Anything that selects arms it
-  (`setSelection`), and arming another tool lets go of the selection (`setTool`),
-  baking a paste. A marquee left behind under the pencil was state nobody was
+- **Move (V) takes what is under the pointer; Select (M) draws a box.** As in every
+  editor with the two. Move's one press picks a part, or where there is none a shape,
+  and carries it; a double-click goes deeper (part, shape in it, colour), a press on
+  nothing lets go, and a box from there picks what it touches. Select never changes
+  the node in hand. The hover tint shows what Move would take before it does.
+- **A selection belongs to Select and Move together.** What one boxes the other
+  carries. Anything that selects arms Select unless one of them is (`setSelection`),
+  and arming another tool lets go of the selection (`setTool`), baking a paste. A marquee left behind under the pencil was state nobody was
   looking at that the arrows and ⌫ still answered to. With nothing selected, copy
   and cut take the whole frame, and a paste with nothing selected lands where its
   block was copied from — so copying a frame onto the next is ⌘C . ⌘V. A float

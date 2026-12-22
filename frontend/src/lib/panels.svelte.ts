@@ -27,9 +27,9 @@ export type Region = "left" | "right" | "dock";
  */
 export type Underlay = "full" | "dim" | "outline";
 export const UNDERLAYS: { id: Underlay; label: string; hint: string }[] = [
-  { id: "full", label: "Solid", hint: "Parts drawn as they are" },
-  { id: "dim", label: "Dim", hint: "Parts drawn back, so the part you are on reads" },
-  { id: "outline", label: "Outline", hint: "Parts as silhouettes only" },
+  { id: "full", label: "Solid", hint: "The other parts as they are" },
+  { id: "dim", label: "Dim", hint: "The other parts faded" },
+  { id: "outline", label: "Outline", hint: "The other parts as outlines" },
 ];
 
 /**
@@ -58,8 +58,8 @@ type Chrome = {
 };
 
 const LOUPE: Loupe = { on: false, zoom: 1, corner: "br" };
-/** A three-quarter look from up and to the left. */
-const VOXELS: Orbit = { yaw: -0.6, pitch: 0.45 };
+/** A three-quarter look with the front, top and right side in sight: the three it is drawn from. */
+const VOXELS: Orbit = { yaw: 0.6, pitch: 0.45 };
 
 const load = (): Chrome => {
   try {

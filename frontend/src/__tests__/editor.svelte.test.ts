@@ -7,14 +7,7 @@ import { mount, unmount } from "svelte";
 import { beforeEach, expect, test } from "vitest";
 
 import App from "../App.svelte";
-import {
-  addColour,
-  editor,
-  hasSelection,
-  loadSprite,
-  newSprite,
-  undoEdit,
-} from "../lib/editor.svelte";
+import { addColour, editor, loadSprite, newSprite, undoEdit } from "../lib/editor.svelte";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -138,18 +131,16 @@ test("⌥ over a brush picks the colour under the cursor and paints nothing", as
   stop();
 });
 
-test("⌥ stays out of select's way, where it means subtract", async () => {
+test("⌥ stays out of Select's way, where it is about the box", async () => {
   const { host, stop } = await mountApp();
   loadSprite(
     { name: "t", w: 4, h: 2, palette: { A: "#00ff00" }, frames: [["AA..", "...."]] },
     "t.json",
   );
-  editor.ink = "A";
   editor.tool = "select";
+  editor.ink = ".";
   await clickCell(host, 0, 0, { altKey: true });
-  // A pick would have left ink alone (it is already A) but changed nothing else;
-  // what must not happen is the select tool losing its click to the picker.
-  expect(hasSelection()).toBe(true);
+  expect(editor.ink).toBe(".");
   stop();
 });
 

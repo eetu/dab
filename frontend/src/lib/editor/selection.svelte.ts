@@ -1,7 +1,7 @@
 import { charPoints, rectPoints, shapePoints, type Stamp, TRANSPARENT } from "dab-core";
 import { SvelteSet } from "svelte/reactivity";
 
-import { editor } from "./state.svelte";
+import { editor, type Tool } from "./state.svelte";
 import { activeNode, frameNow, rowsNow } from "./tree.svelte";
 
 // A selection is a set of cells, not a rectangle: clicking a shape selects the
@@ -65,6 +65,12 @@ export const clipboard = $state({ stamp: null as Stamp | null, x: 0, y: 0 });
 export const hasSelection = () => selection.cells.size > 0;
 export const isSelected = (x: number, y: number) => selection.cells.has(key(x, y));
 
+/** The tools a selection lives under. */
+export const SELECTING: readonly Tool[] = ["select", "move"];
+
+const pointsOf = (cells: Iterable<string>) =>
+  [...cells].map((k) => k.split(",").map(Number) as [number, number]);
+
 export function setSelection(points: Iterable<readonly [number, number]>) {
   const cells = new SvelteSet<string>();
   let x0 = Infinity;
@@ -80,7 +86,7 @@ export function setSelection(points: Iterable<readonly [number, number]>) {
   }
   selection.cells = cells;
   if (cells.size) {
-    editor.tool = "select";
+    if (!SELECTING.includes(editor.tool)) editor.tool = "select";
     selection.x0 = x0;
     selection.y0 = y0;
     selection.x1 = x1;
@@ -97,15 +103,27 @@ export function setSelection(points: Iterable<readonly [number, number]>) {
  * A click on empty space drops the selection instead of selecting the emptiness.
  * Nobody clicks the background meaning "select that", and every editor with a
  * marquee already reads a click on nothing as "never mind".
+ *
+ * `toggle` is Shift: the shape joins what is selected, or leaves it.
  */
-export function selectShapeAt(x: number, y: number) {
+export function selectShapeAt(x: number, y: number, toggle = false) {
   dropFloat();
-  const pts = shapePoints(rowsNow(), x, y);
-  if (!pts.length) {
-    selection.cells = new SvelteSet();
-    return;
-  }
-  setSelection(pts);
+  const shape = shapePoints(rowsNow(), x, y);
+  if (!toggle) return setSelection(shape);
+  const cells = new SvelteSet(selection.cells);
+  const leaves = isSelected(x, y);
+  for (const p of shape) leaves ? cells.delete(key(...p)) : cells.add(key(...p));
+  setSelection(pointsOf(cells));
+}
+
+/** Every shape any of `cells` is in, joining what is selected if `add`. */
+export function selectShapes(cells: Iterable<readonly [number, number]>, add = false) {
+  dropFloat();
+  const rows = rowsNow();
+  const got = new SvelteSet(add ? selection.cells : []);
+  for (const [x, y] of cells)
+    if (!got.has(key(x, y))) for (const p of shapePoints(rows, x, y)) got.add(key(...p));
+  setSelection(pointsOf(got));
 }
 
 /** Every cell of one character on the frame being drawn, connected or not —
@@ -124,17 +142,29 @@ export function selectColour(ch: string) {
 export const selectColourAt = (x: number, y: number) =>
   selectColour(rowsNow()[y]?.[x] ?? TRANSPARENT);
 
-export function selectBox(
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-  opaqueOnly = false,
-) {
+type Cell = { x: number; y: number };
+
+/** The box between two cells, as far as it is on the grid; null where it is all off it. */
+export function boxOn(a: Cell, b: Cell) {
+  const { w, h } = activeNode();
+  const x0 = Math.max(0, Math.min(a.x, b.x));
+  const y0 = Math.max(0, Math.min(a.y, b.y));
+  const x1 = Math.min(w - 1, Math.max(a.x, b.x));
+  const y1 = Math.min(h - 1, Math.max(a.y, b.y));
+  return x0 <= x1 && y0 <= y1 ? { x0, y0, x1, y1 } : null;
+}
+
+/** The cells of a box, either corner of which may be off the grid; joining what is
+ *  selected if `add`. */
+export function selectBox(from: Cell, to: Cell, opaqueOnly = false, add = false) {
   dropFloat();
   const rows = rowsNow();
-  const pts = rectPoints(from.x, from.y, to.x, to.y, true).filter(
-    ([x, y]) => !opaqueOnly || (rows[y]?.[x] ?? TRANSPARENT) !== TRANSPARENT,
-  );
-  setSelection(pts);
+  const box = boxOn(from, to);
+  const pts = box ? rectPoints(box.x0, box.y0, box.x1, box.y1, true) : [];
+  setSelection([
+    ...(add ? pointsOf(selection.cells) : []),
+    ...pts.filter(([x, y]) => !opaqueOnly || (rows[y]?.[x] ?? TRANSPARENT) !== TRANSPARENT),
+  ]);
 }
 
 export function selectAll() {
@@ -166,6 +196,10 @@ export function dropFloat() {
 /** Bake a floating paste where it sits, and stop saying so. The marquee stays:
  *  letting go of the float is not letting go of what is selected. */
 export const dropPaste = dropFloat;
+
+/** Whether the selection is a block on the move, on the frame in sight: put down, but
+ *  with what is under it still kept. */
+export const afloat = () => float?.frame === frameNow();
 
 /**
  * The gesture in progress on the canvas, if any, and how to abandon it.

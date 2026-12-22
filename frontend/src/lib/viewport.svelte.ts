@@ -35,6 +35,8 @@ export const viewport = $state({
   paneH: 0,
   /** Cleared by fit(), set by any manual zoom — see the note above. */
   manual: false,
+  /** Space is held: a drag pans, whatever the tool, on every surface that pans. */
+  hand: false,
 });
 
 /** Screen pixels per sprite pixel, as drawn. Whole above 1 (see the header). */

@@ -47,46 +47,39 @@
     <p
       class="ctx"
       title={borrowed
-        ? `${editor.path.join("/")} draws ${borrowed.use} — its size, palette and frames are that sprite's, read-only here. What belongs to this sprite is where the part sits.`
+        ? `Open ${borrowed.use} to change its pixels`
         : editor.path.length
-          ? `Editing ${editor.path.join("/")} — its canvas size, palette, frames and animations are the part's own. The name above is still the sprite's.`
-          : "Editing the sprite itself. Pick a part in the tree below to draw on it instead."}
+          ? "The name above is the sprite's"
+          : "Pick a part in the tree to draw on it"}
     >
       <Info size={11} />
       {#if borrowed}
         <span>draws <code>{borrowed.use}</code> — read-only here</span>
       {:else if editor.path.length}
-        <span>editing <code>{editor.path.join("/")}</code> — its own frames and colours</span>
+        <span>editing <code>{editor.path.join("/")}</code></span>
       {:else}
-        <span>editing the sprite itself</span>
+        <span>editing the sprite</span>
       {/if}
     </p>
     <label class="grid-toggle">
       <input type="checkbox" bind:checked={editor.grid} />
       <span>Grid</span>
     </label>
-    <label
-      class="grid-toggle"
-      title="Wrap the sprite 3×3, so a tile's seams show while you draw them"
-    >
+    <label class="grid-toggle" title="Repeat it 3×3, to show a tile's seams">
       <input type="checkbox" bind:checked={editor.tile} />
       <span>Tile</span>
     </label>
   </div>
   {#if renamed}
     <p class="warn">
-      Save moves <code>{editor.file}</code> → <code>{willWrite}</code>. The sheet is read from the
-      folder, so nothing needs importing — but if the scene names this sprite (<code>
-        SIGN_NAMES
-      </code>, <code>CROWN_NAMES</code>, <code>car</code>, <code>spoke</code>), update it in
-      <code>drive-sprites.ts</code>.
+      Save moves <code>{editor.file}</code> → <code>{willWrite}</code>. Code that names this sprite
+      needs the new name.
     </p>
     {#if borrowers.length}
       <p class="warn">
         {borrowers.length === 1 ? "1 sprite uses" : `${borrowers.length} sprites use`} this one as a part:
         {#each borrowers as b, i (b)}<code>{b}</code>{i < borrowers.length - 1 ? ", " : ""}{/each}.
-        A part names a sprite, so the rename leaves those pointing at nothing — open each and pick
-        the new name.
+        Until pointed at the new name, {borrowers.length === 1 ? "it draws" : "they draw"} nothing there.
       </p>
     {/if}
   {/if}

@@ -13,21 +13,34 @@
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import FlipHorizontal from "@lucide/svelte/icons/flip-horizontal";
   import Layers from "@lucide/svelte/icons/layers";
-  import { isPartRef, levelPath, type Part, sliceBody, slicePath, type SpriteBody } from "dab-core";
+  import {
+    isPartRef,
+    levelPath,
+    type Part,
+    sliceBody,
+    slicePath,
+    type SpriteBody,
+    uncuttable,
+    wayOf,
+    WAYS,
+  } from "dab-core";
 
   import { ask } from "./dialog.svelte";
   import {
     addSlice,
     duplicatePart,
     editor,
+    FACES,
     flipNode,
     frameOf,
+    inDepth,
     inlinePart,
     movePart,
     pathKey,
     pickAllParts,
     pickNode,
     placePart,
+    recutSlices,
     removeLevel,
     removePart,
     removePickedParts,
@@ -137,7 +150,7 @@
                   title: `What should ${name} draw?`,
                   label: "Sprite",
                   value: use,
-                  note: "A name from this folder. The placement stays; the pixels come from there.",
+                  note: "The name of a sprite in this folder.",
                   confirm: "Point it there",
                 });
                 const pick = to?.trim();
@@ -164,7 +177,7 @@
             title: "Rename part",
             label: "Name",
             value: name,
-            note: "What a consumer holds this part's state under.",
+            note: "A game finds the part by this name.",
             confirm: "Rename",
           });
           if (to) renamePart(row.path, to);
@@ -215,7 +228,7 @@
             title: "Rename sprite",
             label: "Name",
             value: editor.sprite.name,
-            note: "The file moves with the name when you save.",
+            note: "Save renames the file too.",
             confirm: "Rename",
           });
           if (to) rename(to.trim());
@@ -225,7 +238,7 @@
       { kind: "separator" },
       {
         label: "Flip horizontal",
-        hint: editor.sprite.parts?.length ? "parts keep their places" : undefined,
+        hint: editor.sprite.parts?.length ? "not with parts" : undefined,
         disabled: !!editor.sprite.parts?.length,
         run: () => flipNode("h"),
       },
@@ -246,30 +259,41 @@
         run: pickAllParts,
       },
       { label: "Add part…", run: openPartDialog },
-      { label: "New level…", hint: "this subject at another size", run: openLevelDialog },
-      {
-        label: down ? "Add a slice below" : "Add a slice behind",
-        hint: down
-          ? "this subject a voxel lower, for a model"
-          : "this subject a voxel deeper, for a model",
-        run: () => addSlice(),
-      },
-      {
-        label: down ? "Slices go back" : "Slices go down",
-        hint: down ? "the grid the front" : "the grid the top, seen from above",
-        run: () => stackSlices(down ? "back" : "down"),
-      },
+      { label: "New level…", hint: "another size", run: openLevelDialog },
+      { label: `Add a slice ${FACES[way].next}`, hint: "depth", run: () => addSlice() },
+      ...(inDepth() ? depthItems() : []),
       ...(ondiscard
         ? [
             { kind: "separator" as const },
             {
               label: "Discard",
-              hint: editor.dirty ? "never saved — asks first" : "nothing drawn yet",
+              hint: editor.dirty ? "asks first" : "nothing drawn yet",
               danger: true,
               run: ondiscard,
             } satisfies MenuItem,
           ]
         : []),
+    ];
+  }
+
+  /** A sprite in depth: the same thing drawn from another side, or this grid taken for another
+   *  side of it, which turns the thing. */
+  function depthItems(): MenuItem[] {
+    const why = uncuttable(editor.sprite);
+    const others = WAYS.filter((to) => to !== way);
+    return [
+      { kind: "separator" },
+      ...others.map((to) => ({
+        label: `Draw from the ${FACES[to].side}`,
+        hint: why ?? undefined,
+        disabled: !!why,
+        run: () => recutSlices(to),
+      })),
+      ...others.map((to) => ({
+        label: `Make this grid the ${FACES[to].side}`,
+        hint: "turns it",
+        run: () => stackSlices(to),
+      })),
     ];
   }
 
@@ -285,7 +309,7 @@
             label: "Name",
             value: name ?? "",
             placeholder: "tread, sidewall…",
-            note: `A label for whoever draws it. A consumer still reaches it as #${n}.`,
+            note: `Only a label: a game still reads it as #${n}.`,
             confirm: "Name",
           });
           if (to) renameSlice(n, to);
@@ -299,7 +323,7 @@
       },
       { kind: "separator" },
       {
-        label: down ? "Add a slice below this" : "Add a slice behind this",
+        label: `Add a slice ${FACES[way].next} this`,
         run: () => addSlice(n),
       },
       { kind: "separator" },
@@ -318,7 +342,7 @@
             title: "Rename level",
             label: "Name",
             value: name,
-            note: "What a consumer asks for this size by.",
+            note: "A game asks for this size by name.",
             confirm: "Rename",
           });
           if (to) renameLevel(name, to);
@@ -332,8 +356,8 @@
   }
 
   const levels = $derived(editor.sprite.levels ?? []);
-  /** Its slices go down from its grid, the top, rather than back from it. */
-  const down = $derived(editor.sprite.stack === "down");
+  /** Which way its slices go from its grid. */
+  const way = $derived(wayOf(editor.sprite));
   /** The slices behind the front, each as the body it is drawn as. */
   const slices = $derived(
     (editor.sprite.slices ?? []).map((_, i) => sliceBody(editor.sprite, i + 1) as SpriteBody),
@@ -434,7 +458,7 @@
           {#if row.node && row.node.frames.length > 1 && key !== active}
             <select
               class="frame"
-              title="Which frame this part shows, or which of its animations it plays. Auto plays the one being played, if the part has it"
+              title="The frame it shows or the animation it plays; auto follows what plays"
               value={String(shownOf(row.path))}
               onchange={(e) => setShown(row.path, (e.target as HTMLSelectElement).value)}
             >
@@ -457,8 +481,8 @@
               ? `Show ${row.path.at(-1) ?? "the sprite"}`
               : `Hide ${row.path.at(-1) ?? "the sprite"}`}
             hint={row.path.length
-              ? "Hide while drawing — never written to the file"
-              : "Hide the body and leave its parts — never written to the file"}
+              ? "Hide it here; the file does not change"
+              : "Hide the body, not its parts; the file does not change"}
             onclick={() => (editor.hidden[key] = !editor.hidden[key])}
           >
             {#if editor.hidden[key]}<EyeOff size={12} />{:else}<Eye size={12} />{/if}
@@ -474,7 +498,7 @@
               <IconButton
                 size="sm"
                 active={!!row.part.behind}
-                label="Draw behind the parent — a seat showing through the windows"
+                label="Draw behind the parent"
                 onclick={() => setPartBehind(row.path, !row.part!.behind)}
               >
                 <Layers size={12} />

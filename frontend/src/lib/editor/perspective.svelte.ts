@@ -123,7 +123,7 @@ export function perspectiveAt(cell: { x: number; y: number }): Projected | null 
 export function stampPerspective(cell: { x: number; y: number }) {
   const r = perspectiveAt(cell);
   if (!r) {
-    editor.status = "past the horizon — there is no plane there to stamp on";
+    editor.status = "past the horizon there is nothing to stamp on";
     editor.statusBad = true;
     return;
   }

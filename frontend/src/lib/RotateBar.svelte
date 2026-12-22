@@ -23,19 +23,19 @@
   // lies; Y and X swing it out of the picture on a hinge, which an orthographic
   // view shows as the art getting narrower — a door, a bonnet, a lid.
   const AXES = [
-    { id: "z", label: "Spin", hint: "In the picture plane — a wheel" },
-    { id: "y", label: "Swing", hint: "About a vertical hinge — a door opening toward you" },
-    { id: "x", label: "Tilt", hint: "About a horizontal hinge — a bonnet lifting" },
+    { id: "z", label: "Spin", hint: "Flat, as a wheel" },
+    { id: "y", label: "Swing", hint: "On an upright hinge, as a door" },
+    { id: "x", label: "Tilt", hint: "On a level hinge, as a bonnet" },
   ];
 
   const hinged = $derived(turning.axis !== "z");
   const onLevel = $derived(levelOf(editor.path) !== null || sliceOf(editor.path) !== null);
 
   const SMOOTH = [
-    { id: 1, label: "Crisp", hint: "Nearest neighbour — jagged, and costs no colours" },
-    { id: 2, label: "2×", hint: "A little blending at the edges" },
-    { id: 3, label: "3×", hint: "Blended, and the usual choice" },
-    { id: 4, label: "4×", hint: "Smoothest, and the most colours" },
+    { id: 1, label: "Crisp", hint: "Jagged, no new colours" },
+    { id: 2, label: "2×", hint: "A little smoothed" },
+    { id: 3, label: "3×", hint: "Smooth, the usual choice" },
+    { id: 4, label: "4×", hint: "Smoothest, most new colours" },
   ];
 
   /** Wrapped to ±180, so dragging past the end reads as turning the other way
@@ -67,7 +67,7 @@
       {#if !hinged}
         <button
           class="quarter"
-          title="A quarter turn left — exact, and free"
+          title="A quarter turn left, no new colours"
           onclick={() => bump(-90)}
         >
           ↺
@@ -87,7 +87,7 @@
       {#if !hinged}
         <button
           class="quarter"
-          title="A quarter turn right — exact, and free"
+          title="A quarter turn right, no new colours"
           onclick={() => bump(90)}
         >
           ↻
@@ -117,9 +117,9 @@
     <label
       class="frames"
       title={!turning.whole
-        ? "A run of frames turns the whole node"
+        ? "Only without a selection"
         : onLevel
-          ? "A run is written on the sprite, where every level steps with it"
+          ? "Only on the sprite itself"
           : undefined}
     >
       frames

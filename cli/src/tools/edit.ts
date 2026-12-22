@@ -22,6 +22,7 @@ import {
   moveParts,
   orderPart,
   padSprite,
+  recutSlices,
   refreshCycles,
   removeColour,
   removeFrame,
@@ -38,6 +39,7 @@ import {
   type SpriteBody,
   type SpriteFile,
   stackSlices,
+  uncuttable,
 } from "dab-core";
 import { z } from "zod";
 
@@ -342,17 +344,19 @@ export function registerEdit(server: McpServer, store: Store) {
     "slice",
     {
       description:
-        "Slices are the subject in depth, for a model: the sprite's own grid is the front, each " +
-        "slice a voxel further back, front to back, in the sprite's palette and frames. add: a " +
-        "new slice right behind slice `after` (0 the front; the back unless given), a copy of it " +
-        "to draw over. remove slice `n`. rename slice `n` to `name`, a label (empty takes it " +
-        "off). stack: `stack` back (the grid the front) or down (the grid the top, seen from " +
-        'above, each slice a voxel lower). Draw on one as node "#n", whatever it is called.',
+        "Slices are the subject in depth, for a model, in the sprite's palette and frames. They go " +
+        "a voxel each from its own grid: back (the grid the front), down (the grid the top, its " +
+        "first row the back) or left (the grid the side seen from the right, its first column the " +
+        "front). recut: the same voxels cut to go `stack`, to draw on another side of the thing. " +
+        "stack: the slices as drawn go `stack` instead, which turns the thing. add: a copy of " +
+        "slice `after` (0 the grid; the last unless given) next after it, to draw over. remove " +
+        "slice `n`. rename slice `n` to `name`, a label (empty takes it off). Draw on one as node " +
+        '"#n", whatever it is called.',
       inputSchema: {
         file: arg.file,
         version: arg.version,
-        op: z.enum(["add", "remove", "rename", "stack"]),
-        stack: z.enum(["back", "down"]).optional(),
+        op: z.enum(["add", "remove", "rename", "stack", "recut"]),
+        stack: z.enum(["back", "down", "left"]).optional(),
         after: z.number().int().min(0).optional(),
         n: z.number().int().min(1).optional(),
         name: z.string().optional(),
@@ -363,6 +367,11 @@ export function registerEdit(server: McpServer, store: Store) {
         const count = s.slices?.length ?? 0;
         if (a.op === "add") return addSlice(s, a.after ?? count);
         if (a.op === "stack") return stackSlices(s, need(a.stack, "stack"));
+        if (a.op === "recut") {
+          const way = need(a.stack, "stack");
+          const why = uncuttable(s) ?? `its slices go ${way} already`;
+          return changedOr(s, recutSlices(s, way), `cannot recut ${label}: ${why}`);
+        }
         const n = need(a.n, "n");
         const none = `${label} has no slice #${n}; ${count ? `its slices: #1–#${count}` : "it has none"}`;
         if (a.op === "remove") return changedOr(s, removeSlice(s, n), none);

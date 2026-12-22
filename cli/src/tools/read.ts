@@ -1,5 +1,14 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { cyclesOf, drawOrder, groupBox, isPartRef, phaseName, type SpriteBody } from "dab-core";
+import {
+  cyclesOf,
+  drawOrder,
+  groupBox,
+  isPartRef,
+  phaseName,
+  type SpriteBody,
+  type Way,
+  wayOf,
+} from "dab-core";
 import { z } from "zod";
 
 import { fail, type Loaded, type Store } from "../store";
@@ -27,7 +36,7 @@ export function registerRead(server: McpServer, store: Store) {
             parts.length && `parts ${parts.join(" ")}`,
             s.levels?.length && `levels ${s.levels.map((l) => `@${l.name}`).join(" ")}`,
             s.slices?.length &&
-              `${s.slices.length + 1} ${s.stack === "down" ? "high" : "deep"} (slices ${sliceNames(s)})`,
+              `${s.slices.length + 1} ${ACROSS[wayOf(s)]} (slices ${sliceNames(s)})`,
             `version ${got.version}`,
           ]
             .filter(Boolean)
@@ -130,12 +139,20 @@ function outline(loaded: Loaded, resolve: (name: string) => SpriteBody | null): 
   }
   if (s.slices?.length)
     lines.push(
-      s.stack === "down"
-        ? `in height: its grid the top, seen from above, then top to bottom ${sliceNames(s)} (each the node "#n" whatever it is called), in its palette and frames`
-        : `in depth: its grid the front, then front to back ${sliceNames(s)} (each the node "#n" whatever it is called), in its palette and frames`,
+      `slices: its grid the ${FACE[wayOf(s)]} ${sliceNames(s)} (each the node "#n" whatever it is called), in its palette and frames`,
     );
   return lines.join("\n");
 }
+
+/** What a count of slices measures, by the way they go. */
+const ACROSS: Record<Way, string> = { back: "deep", down: "high", left: "wide" };
+
+/** What the grid shows and the order of the slices after it, by the way they go. */
+const FACE: Record<Way, string> = {
+  back: "front, then front to back",
+  down: "top, seen from above, then top to bottom",
+  left: "side, seen from the right, then right to left",
+};
 
 /** A sprite's slices as a path names them, with what they are called: `#1 tread, #2 tread, #3`. */
 const sliceNames = (s: SpriteBody): string =>

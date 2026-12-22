@@ -13,8 +13,8 @@ export type Theme = "auto" | "dark" | "light";
 
 export const THEMES: { id: Theme; label: string; hint: string }[] = [
   { id: "auto", label: "Auto", hint: "Follow the system" },
-  { id: "dark", label: "Dark", hint: "Dark, whatever the system says" },
-  { id: "light", label: "Light", hint: "Light, whatever the system says" },
+  { id: "dark", label: "Dark", hint: "Always dark" },
+  { id: "light", label: "Light", hint: "Always light" },
 ];
 
 const stored = recallPrefs().theme;

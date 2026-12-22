@@ -6,10 +6,10 @@
   import SegmentedControl from "./SegmentedControl.svelte";
 
   const SMOOTH = [
-    { id: 1, label: "Crisp", hint: "Nearest neighbour — jagged, and costs no colours" },
-    { id: 2, label: "2×", hint: "A little blending at the edges" },
-    { id: 3, label: "3×", hint: "Blended, and the usual choice" },
-    { id: 4, label: "4×", hint: "Smoothest, and the most colours" },
+    { id: 1, label: "Crisp", hint: "Jagged, no new colours" },
+    { id: 2, label: "2×", hint: "A little smoothed" },
+    { id: 3, label: "3×", hint: "Smooth, the usual choice" },
+    { id: 4, label: "4×", hint: "Smoothest, most new colours" },
   ];
 
   const ANGLES = [
@@ -18,14 +18,14 @@
       label: "Tilt",
       min: -85,
       max: 85,
-      hint: "Lean back: a floor, or forward: a ceiling",
+      hint: "Back for a floor, forward for a ceiling",
     },
     {
       key: "turn",
       label: "Turn",
       min: -85,
       max: 85,
-      hint: "Swing about the vertical: a wall receding",
+      hint: "For a wall",
     },
     { key: "spin", label: "Spin", min: -180, max: 180, hint: "Turn the brush on the plane" },
   ] as const;
@@ -68,7 +68,7 @@
       </label>
     {/each}
 
-    <label class="dial" title="Eye to anchor: near is steep, far is flat">
+    <label class="dial" title="Near is steep, far is flat">
       Distance
       <input
         type="range"

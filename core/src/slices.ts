@@ -1,9 +1,13 @@
-import { type Slice, type SpriteBody } from "./format.ts";
+import { cutOf, gridOf, uncuttable, wayOf } from "./cuts.ts";
+import { depthOf, type Slice, type SpriteBody, type Way } from "./format.ts";
 import { patch } from "./patch.ts";
 
 // Slices: a sprite in depth (see `Slice`). A new one is a copy of the one in front of it, as a
 // new level is derived and then drawn over: what lies a voxel further back mostly has the
 // outline of what lies in front of it, and redrawing that from nothing is the slow part.
+
+/** `way` as a file writes it: `back` goes without saying. */
+const stackOf = (way: Way) => (way === "back" ? undefined : way);
 
 /** A slice put in right behind slice `after` (0 the sprite's own grid, the front), a copy of it. */
 export function addSlice<T extends SpriteBody>(s: T, after = s.slices?.length ?? 0): T {
@@ -24,10 +28,44 @@ export function renameSlice<T extends SpriteBody>(s: T, n: number, to: string): 
   return patch(s, { slices: s.slices?.map((l, i) => (i === n - 1 ? next : l)) });
 }
 
-/** Its slices going `way` from its grid: back (the grid the front) or down (the grid the top). */
-export function stackSlices<T extends SpriteBody>(s: T, way: "back" | "down"): T {
-  const stack = way === "down" ? way : undefined;
-  return s.stack === stack ? s : patch(s, { stack });
+/** Its slices going `way` from its grid, as they are drawn: the thing is turned. */
+export function stackSlices<T extends SpriteBody>(s: T, way: Way): T {
+  return wayOf(s) === way ? s : patch(s, { stack: stackOf(way) });
+}
+
+/** The same voxels cut so the slices go `way`, to be drawn on from there; the thing stays as it
+ *  is. The slices' names go, since they named other slices. As it is if it cannot be
+ *  (`uncuttable`). */
+export function recutSlices<T extends SpriteBody>(s: T, way: Way): T {
+  if (uncuttable(s) || wayOf(s) === way) return s;
+  const from = cutOf(wayOf(s), s.w, s.h, depthOf(s));
+  const { w, h, deep } = gridOf(way, from);
+  const to = cutOf(way, w, h, deep);
+  const cut = s.frames.map((front, f) => {
+    const box = new Array<string>(w * h * deep);
+    [front, ...(s.slices ?? []).map((l) => l.frames[f])].forEach((rows, n) => {
+      rows.forEach((row, y) => {
+        const at = from.base + n * from.slice + y * from.row;
+        for (let x = 0; x < row.length; x++) box[at + x * from.col] = row[x];
+      });
+    });
+    return Array.from({ length: deep }, (_, n) =>
+      Array.from({ length: h }, (_, y) => {
+        const at = to.base + n * to.slice + y * to.row;
+        let row = "";
+        for (let x = 0; x < w; x++) row += box[at + x * to.col];
+        return row;
+      }),
+    );
+  });
+  const [frames, ...slices] = Array.from({ length: deep }, (_, n) => cut.map((l) => l[n]));
+  return patch(s, {
+    w,
+    h,
+    frames,
+    stack: stackOf(way),
+    slices: slices.length ? slices.map((l) => ({ frames: l })) : undefined,
+  });
 }
 
 /** Slice `n` (1 right behind the front) taken out; the last one gone, the key goes too. */

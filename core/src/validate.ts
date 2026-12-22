@@ -1,3 +1,4 @@
+import { WAYS } from "./cuts.ts";
 import {
   COLOUR,
   isPaletteKey,
@@ -142,7 +143,7 @@ function validateBody(
   }
   if (sp.stack !== undefined) {
     if (where) say("only the sprite itself says which way its slices stack");
-    else if (sp.stack !== "back" && sp.stack !== "down") say("stack is back or down");
+    else if (!WAYS.includes(sp.stack)) say(`stack is one of ${WAYS.join(", ")}`);
   }
 }
 

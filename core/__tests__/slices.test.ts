@@ -8,6 +8,7 @@ import {
   depthOf,
   fromJson,
   nodeAt,
+  recutSlices,
   removeColour,
   removeFrame,
   removeSlice,
@@ -20,8 +21,11 @@ import {
   type SpriteFile,
   stackSlices,
   toJson,
+  uncuttable,
   unusedChars,
   validateSprite,
+  voxelsOf,
+  WAYS,
   withNode,
 } from "../src/index.ts";
 
@@ -122,6 +126,57 @@ describe("slices", () => {
     expect(text.indexOf('"stack": "down"')).toBeLessThan(text.indexOf('"slices"'));
     const back = fromJson(text);
     expect("sprite" in back && back.sprite.stack).toBe("down");
+  });
+
+  test("cut another way it is the same voxels, and cut again as it was", () => {
+    const s = addFrame(box());
+    s.slices![0].frames[1] = ["YGY", "G.G"];
+    const unnamed = { ...s, slices: s.slices?.map(({ frames }) => ({ frames })) };
+    const top = recutSlices(s, "down");
+    const side = recutSlices(s, "left");
+    expect([top.w, top.h, top.stack, depthOf(top)]).toEqual([3, 3, "down", 2]);
+    expect([side.w, side.h, side.stack, depthOf(side)]).toEqual([3, 2, "left", 3]);
+    // The top floor: the back's first row, the ring's, the front's.
+    expect(top.frames[0]).toEqual(["RRR", "G.G", "BBB"]);
+    // The right side: the front's last column, the ring's, the back's.
+    expect(side.frames[0]).toEqual(["BGR", "BGR"]);
+    for (const cut of [top, side]) {
+      expect(validateSprite(cut)).toEqual([]);
+      for (const frame of [0, 1]) expect(voxelsOf(cut, { frame })).toEqual(voxelsOf(s, { frame }));
+      for (const way of WAYS) expect(recutSlices(recutSlices(cut, way), "back")).toEqual(unnamed);
+    }
+    expect(recutSlices(top, "left")).toEqual(side);
+    expect(recutSlices(s, "back")).toBe(s);
+  });
+
+  test("a sprite one voxel high is one grid from the top, and can be cut back", () => {
+    const flat = { ...box(), h: 1, frames: [["BBB"]], slices: [{ frames: [["RRR"]] }] };
+    const top = recutSlices(flat, "down");
+    expect([top.frames[0], top.slices]).toEqual([["RRR", "BBB"], undefined]);
+    expect(recutSlices(top, "back")).toEqual(flat);
+  });
+
+  test("what has no slices, or has parts or levels, is not cut another way", () => {
+    const s = box();
+    const part = {
+      name: "lid",
+      x: 0,
+      y: 0,
+      w: 1,
+      h: 1,
+      palette: { R: "#ff0000" },
+      frames: [["R"]],
+    };
+    const level = { name: "far", w: 1, h: 1, palette: { R: "#ff0000" }, frames: [["R"]] };
+    for (const t of [
+      { ...s, slices: undefined },
+      { ...s, parts: [part] },
+      { ...s, levels: [level] },
+    ]) {
+      expect(uncuttable(t)).not.toBeNull();
+      expect(recutSlices(t, "down")).toBe(t);
+    }
+    expect(uncuttable(s)).toBeNull();
   });
 
   test("written one row a line, right after the front's frames, and read back as it was", () => {

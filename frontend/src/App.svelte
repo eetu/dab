@@ -12,7 +12,7 @@
   import PanelLeft from "@lucide/svelte/icons/panel-left";
   import PanelRight from "@lucide/svelte/icons/panel-right";
   import SettingsIcon from "@lucide/svelte/icons/settings";
-  import { cloneSprite, validateSprite } from "dab-core";
+  import { cloneSprite, uncuttable, validateSprite, type Way, wayOf, WAYS } from "dab-core";
   import { onMount } from "svelte";
 
   import AddPartDialog from "./lib/AddPartDialog.svelte";
@@ -44,11 +44,13 @@
     dropPaste,
     editor,
     endPerspective,
+    FACES,
     flattenedNode,
     gesture,
     hasSelection,
     history,
     holdingWork,
+    inDepth,
     loadSprite,
     newSprite,
     nudgePart,
@@ -56,6 +58,8 @@
     pasteClipboard,
     pasteFloating,
     perspective,
+    pickedPaths,
+    recutSlices,
     redoEdit,
     removePickedParts,
     selectAll,
@@ -74,6 +78,7 @@
   } from "./lib/editor.svelte";
   import { EXAMPLE_SHEET, exampleCar } from "./lib/examples";
   import ExportDialog from "./lib/ExportDialog.svelte";
+  import FaceIcon from "./lib/FaceIcon.svelte";
   import {
     canWriteToDisk,
     Conflict,
@@ -166,6 +171,15 @@
     editor.status = msg;
     editor.statusBad = false;
   };
+  /** The sides a sprite in depth is drawn from, as the header offers them. */
+  const SIDES = WAYS.map((way) => {
+    const { side } = FACES[way];
+    return {
+      id: way,
+      label: side[0].toUpperCase() + side.slice(1),
+      hint: `Draw it from ${way === "left" ? "its right side" : `the ${side}`} (T: the next)`,
+    };
+  });
   /** A refusal or a failure — same bar, error colour. */
   const sayBad = (msg: string) => {
     editor.status = msg;
@@ -176,7 +190,7 @@
   async function writeFailed(e: unknown) {
     if (!(e instanceof Conflict)) return sayBad(`not written — ${(e as Error).message ?? e}`);
     await refresh();
-    sayBad(`${e.file} changed on disk, so it was not written — try again on what is there now`);
+    sayBad(`not written — ${e.file} changed on disk; try again`);
   }
 
   /** What Revert would go back to, or null when there is nothing. Re-read on
@@ -225,7 +239,7 @@
         // another tab. Undo cannot bring that version back, so this asks.
         const sure = await confirmed({
           title: `${e.file} changed on disk`,
-          note: "Something else saved it after you opened it — the model, or another tab. Overwriting loses that version, and undo cannot bring it back.",
+          note: "Overwriting loses the version on disk, and undo cannot bring it back.",
           confirm: "Overwrite",
           danger: true,
         });
@@ -296,7 +310,7 @@
     sheet.byName = { ...EXAMPLE_SHEET, ...sheet.byName };
     loadSprite(exampleCar(), null);
     forgetSaved();
-    say("the example car — pop the lights, open a door, spin the wheel");
+    say("opened the example car");
   }
 
   const discardSpec = () => ({
@@ -376,7 +390,7 @@
       title: `Flatten ${was}`,
       label: "Name",
       value: suggested,
-      note: `Bakes what you see — parts, poses, glass — into one grid, and opens it as a new unsaved sprite. ${was} stays as it is.`,
+      note: `A new unsaved sprite, with the parts as they are posed now. ${was} stays as it is.`,
       confirm: "Flatten",
     });
     const name = to?.trim();
@@ -392,7 +406,7 @@
     // Never saved, so a draft in the list until it is.
     beginDraft(true);
     say(
-      `flattened ${was}${flat.added ? ` — ${flat.added} colour${flat.added > 1 ? "s" : ""} added` : ""} · ⌘S saves it`,
+      `flattened ${was}${flat.added ? ` — ${flat.added} colour${flat.added > 1 ? "s" : ""} added` : ""}`,
     );
   }
 
@@ -410,8 +424,8 @@
       label: "Name",
       value: entry.sprite.name,
       note: borrowers.length
-        ? `${borrowers.join(", ")} draw${borrowers.length === 1 ? "s" : ""} this by name — their use parts will point at nothing until they are updated.`
-        : "The file moves with the name.",
+        ? `${borrowers.join(", ")} draw${borrowers.length === 1 ? "s" : ""} it by name, and will draw nothing until pointed at the new one.`
+        : undefined,
       confirm: "Rename",
     });
     const name = to?.trim();
@@ -459,7 +473,7 @@
     const sure = await confirmed({
       title: `Delete ${entry.file}?`,
       note: borrowers.length
-        ? `${borrowers.join(", ")} draw${borrowers.length === 1 ? "s" : ""} it — their use parts will point at nothing. This cannot be undone.`
+        ? `${borrowers.join(", ")} draw${borrowers.length === 1 ? "s" : ""} it, and will draw nothing. This cannot be undone.`
         : "This cannot be undone.",
       confirm: "Delete",
       danger: true,
@@ -509,7 +523,7 @@
       title: "Detach to sprite",
       label: "Name",
       value: suggested,
-      note: "Written to the folder as its own file. This part, and every copy of it, then draws that sprite — so fixing it once fixes all of them.",
+      note: "Saved as its own file, which this part and every copy of it then draw.",
       confirm: "Detach",
     });
     if (!name) return;
@@ -523,7 +537,7 @@
       const file = await saveToFolder(folder, sprite);
       await refresh();
       usePartInstead(path, sprite.name);
-      say(`${path.join("/")} now draws ${file} — duplicate it for another`);
+      say(`${path.join("/")} now draws ${file}`);
     } catch (e) {
       await writeFailed(e);
     }
@@ -690,7 +704,7 @@
       if (hasSelection()) {
         e.preventDefault();
         deleteSelection();
-      } else if (editor.tool === "move" && editor.path.length) {
+      } else if (editor.tool === "move" && pickedPaths().length) {
         e.preventDefault();
         removePickedParts();
       }
@@ -705,6 +719,10 @@
     }
     if (e.key === "n") {
       editor.onion = !editor.onion;
+      return;
+    }
+    if (e.key === "t" && inDepth()) {
+      recutSlices();
       return;
     }
     const tool = TOOLS.find((x) => x.key === e.key.toLowerCase());
@@ -723,7 +741,7 @@
         nudgeSelection(dx, dy);
         return;
       }
-      if (editor.tool === "move" && editor.path.length) {
+      if (editor.tool === "move" && pickedPaths().length) {
         e.preventDefault();
         nudgePart(dx, dy);
         return;
@@ -957,7 +975,7 @@
     <label class="bg">
       Parts
       <SegmentedControl
-        label="How the parts you are not drawing on are drawn"
+        label="How the other parts are drawn"
         options={UNDERLAYS}
         value={panels.underlay}
         onchange={(id) => setUnderlay(id as Underlay)}
@@ -978,10 +996,23 @@
       {#if editor.path.length}<span class="who">{editor.path.join("/")}</span>{/if}
     </button>
 
+    <!-- Beside the size, which it changes: here it is in sight whatever is folded. -->
+    {#if inDepth()}
+      <SegmentedControl
+        label="Draw it from"
+        options={SIDES}
+        value={wayOf(editor.sprite)}
+        disabled={uncuttable(editor.sprite)}
+        onchange={(id) => recutSlices(id as Way)}
+      >
+        {#snippet icon(id)}<FaceIcon face={id as Way} />{/snippet}
+      </SegmentedControl>
+    {/if}
+
     <div class="acts">
       <button onclick={undoEdit} disabled={history.undo === 0} title="Undo (⌘Z)">Undo</button>
       <button onclick={redoEdit} disabled={history.redo === 0} title="Redo (⇧⌘Z)">Redo</button>
-      <button onclick={() => (making = true)} title="New sprite (name and size)">New…</button>
+      <button onclick={() => (making = true)} title="New sprite">New…</button>
       {#if needsReconnect}
         <button class="save" onclick={reconnect} title="Grant access to the remembered folder">
           Reconnect {folder?.name}
@@ -989,7 +1020,7 @@
       {:else if folder?.kind === "served"}
         <button disabled title="The folder this dev server serves">Folder: {folder.name}</button>
       {:else}
-        <button onclick={openFolder} title="Pick packages/player/src/sprites">
+        <button onclick={openFolder} title="Edit a folder of sprites in place">
           {folder ? `Folder: ${folder.name}` : "Open folder…"}
         </button>
       {/if}
@@ -1001,9 +1032,7 @@
         <button
           onclick={revert}
           disabled={!savedName}
-          title={savedName
-            ? `Throw away the unsaved change and go back to ${savedName}`
-            : "Nothing saved to go back to — this sprite has never been written"}
+          title={savedName ? `Back to ${savedName}` : "It has never been written"}
         >
           Revert
         </button>
@@ -1029,7 +1058,6 @@
         ghost
         active={settingsOpen}
         label="Settings"
-        hint="Settings — theme"
         onclick={() => (settingsOpen = true)}
       >
         <SettingsIcon size={15} />
@@ -1093,7 +1121,7 @@
     {#if pasteFloating()}
       <span class="afloat" data-testid="afloat">
         Floating
-        <button title="Put it down here and stop floating" onclick={dropPaste}>Drop</button>
+        <button title="Put it down here" onclick={dropPaste}>Drop</button>
       </span>
     {/if}
     <span class="msg" class:bad={editor.statusBad}>{editor.status}</span>
@@ -1151,6 +1179,9 @@
 <HelpDialog open={helpOpen} onclose={closeHelp} onexample={openExample} />
 
 <style>
+  :global(body) {
+    margin: 0;
+  }
   .app {
     height: 100dvh;
     display: grid;

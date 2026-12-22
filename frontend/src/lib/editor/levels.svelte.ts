@@ -41,7 +41,7 @@ export function addLevel(name: string, w: number, h: number): string | null {
     return null;
   }
   commit(next);
-  editor.status = `${key} · ${Math.round(w)}×${Math.round(h)} — derived, to draw over`;
+  editor.status = `level ${key}, ${Math.round(w)}×${Math.round(h)}`;
   return key;
 }
 

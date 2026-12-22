@@ -1,12 +1,12 @@
-// A sprite read as a thing in three dimensions: its own grid the front, its slices behind it a
-// voxel further back each (see `Slice`), a pixel to a voxel; or, stacked down, its grid the top
-// seen from above and its slices below it a voxel lower each. A standing tyre is its sidewall in
-// front and three slices behind; a duck, its head's top and the floors under it. Either way the
+// A sprite read as a thing in three dimensions, a pixel to a voxel: its own grid and its slices,
+// going back from it, down or left (`Way`). A standing tyre is its sidewall in front and three
+// slices behind; a duck, its head's top and the floors under it. Whichever way they go, the
 // voxels come out the right way up, so what reads them need not know how they were drawn. This
 // is what a game takes for a model and what the editor's 3D panel shows, at a frame: a frame is
 // still a moment, and every slice moves with it. Each voxel is made of what its character is
 // (`SpriteBody.materials`), for a game that burns or sinks a thing by it.
 
+import { cutOf, wayOf } from "./cuts.ts";
 import { type Flip, flipRows, sliceBody, type SpriteBody, TRANSPARENT } from "./format.ts";
 import { assembly, layers, type LayerView, pixels } from "./read.ts";
 
@@ -76,46 +76,30 @@ export function voxelsOf(
       made: madeOf(body, frame, undefined, materials),
     };
   });
-  if (node.stack === "down") {
-    // A floor a height, the grid at the top; each floor's rows run from the back to the front.
-    const high = 1 + behind.length;
-    const px = new Uint32Array(w * high * h);
-    const made = new Uint8Array(w * high * h);
-    for (let row = 0; row < h; row++)
-      for (let x = 0; x < w; x++) {
-        px[row * high * w + x] = front.px[row * w + x];
-        made[row * high * w + x] = frontMade[row * w + x];
-      }
-    behind.forEach((p, i) => {
-      for (let y = 0; y < p.h; y++)
-        for (let x = 0; x < p.w; x++) {
-          const c = p.px[y * p.w + x];
-          if (!c) continue;
-          const k = ((front.y + y) * high + i + 1) * w + front.x + x;
-          px[k] = c;
-          made[k] = Math.max(0, p.made[y * p.w + x] - 1);
-        }
-    });
-    return { w, h: high, d: h, px, made, materials };
+  // Each slice on the grid's own place in the box the parts may widen.
+  const cut = cutOf(wayOf(node), w, h, 1 + behind.length);
+  const px = new Uint32Array(w * h * (1 + behind.length));
+  const made = new Uint8Array(px.length);
+  for (let y = 0; y < h; y++) {
+    const at = cut.base + y * cut.row;
+    for (let x = 0; x < w; x++) {
+      px[at + x * cut.col] = front.px[y * w + x];
+      made[at + x * cut.col] = frontMade[y * w + x];
+    }
   }
-  const d = 1 + behind.length;
-  const px = new Uint32Array(w * h * d);
-  const made = new Uint8Array(w * h * d);
-  px.set(front.px, (d - 1) * w * h);
-  made.set(frontMade, (d - 1) * w * h);
-  // Each slice on the grid's own place in the box the parts may widen, nearest the front first.
   behind.forEach((p, i) => {
-    const z = d - 2 - i;
-    for (let y = 0; y < p.h; y++)
+    for (let y = 0; y < p.h; y++) {
+      const at = cut.base + (i + 1) * cut.slice + (front.y + y) * cut.row;
       for (let x = 0; x < p.w; x++) {
         const c = p.px[y * p.w + x];
         if (!c) continue;
-        const k = (z * h + front.y + y) * w + front.x + x;
+        const k = at + (front.x + x) * cut.col;
         px[k] = c;
         made[k] = Math.max(0, p.made[y * p.w + x] - 1);
       }
+    }
   });
-  return { w, h, d, px, made, materials };
+  return { w: cut.w, h: cut.h, d: cut.d, px, made, materials };
 }
 
 /** What the voxel at (x, y, z) is made of, by name; null where nothing is named or none lies. */

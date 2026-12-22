@@ -55,8 +55,8 @@
   </div>
 
   <p class="note">
-    Saved as <code>{(name.trim() || "untitled") + ".json"}</code> in the open folder. A canvas crops or
-    pads later — it never resamples.
+    Saved as <code>{(name.trim() || "untitled") + ".json"}</code> in the open folder. The size can change
+    later.
   </p>
 
   {#if losing}

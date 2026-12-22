@@ -111,14 +111,20 @@ export function pickNode(path: readonly string[]) {
   }
 }
 
-/** Pick every part, at every depth, and select the first. */
-export function pickAllParts() {
-  const keys = allNodes()
-    .flatMap(({ node, path }) => (node.parts ?? []).map((p) => pathKey([...path, p.name])))
-    .filter((k) => partAt(k.split("/")));
+/** Pick these parts, by path key, and select the first. */
+export function pickParts(keys: readonly string[]) {
   if (!keys.length) return;
   selectNode(keys[0].split("/"));
-  editor.picked = keys;
+  editor.picked = keys.filter((k, i) => keys.indexOf(k) === i);
+}
+
+/** Pick every part, at every depth, and select the first. */
+export function pickAllParts() {
+  pickParts(
+    allNodes()
+      .flatMap(({ node, path }) => (node.parts ?? []).map((p) => pathKey([...path, p.name])))
+      .filter((k) => partAt(k.split("/"))),
+  );
 }
 
 export function newSprite(name: string, w: number, h: number) {

@@ -5,27 +5,50 @@
   // the frame on the strip, since a frame is still a moment. A panel of the Subject column, because
   // it is a view of the subject: the whole of it, as playing shows the whole, whatever
   // part is in hand. It follows every stroke, variant and hidden part as it lands.
-  // Drag in it to turn it, double-click to look square on. It fills the column at
-  // whole pixels a voxel, so a voxel's edges stay even.
+  // Drag in it to turn it, double-click to look square on; it zooms and pans as the
+  // canvas does, and turns about what is in the middle, so a detail zoomed in on
+  // stays in sight from every side.
+  import Maximize from "@lucide/svelte/icons/maximize";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import { depthOf, voxelsOf } from "dab-core";
+  import { untrack } from "svelte";
 
   import { editor, pathKey, resolvePart, shownFrame, shownVariant } from "./editor.svelte";
+  import { twoFingers, zoomAndPan } from "./gestures";
   import IconButton from "./IconButton.svelte";
   import Panel from "./Panel.svelte";
   import { panels, setVoxelOrbit } from "./panels.svelte";
-  import { type Orbit, renderVoxels, sideOf } from "./voxels";
+  import { viewport } from "./viewport.svelte";
+  import {
+    fitOf,
+    type Look,
+    moved,
+    type Orbit,
+    renderVoxels,
+    surfaceAt,
+    WHOLE,
+    zoomed,
+  } from "./voxels";
 
   let canvas: HTMLCanvasElement | null = $state(null);
-  /** How wide the panel's body is, px: what the picture fills. */
+  /** How wide the panel's body is, px: the picture is that square. */
   let room = $state(0);
   /** A turn in progress: where it began and the orbit it began from. Kept here while
    *  the pointer moves and remembered when it lets go. */
   let turning = $state<{ x: number; y: number; from: Orbit; now: Orbit } | null>(null);
+  let panning = $state(false);
+  /** How closely it is looked at: the document's, so another one opens whole. */
+  let look = $state.raw<Look>(WHOLE);
+  $effect(() => {
+    void editor.opened;
+    untrack(() => (look = WHOLE));
+  });
 
   /** Radians a pixel dragged; and how far over or under it may be looked at. */
   const TURN = 0.012;
   const TOP = 1.5;
+  /** The closest look, px a voxel. */
+  const CLOSEST = 48;
 
   const voxels = $derived(
     voxelsOf(editor.sprite, {
@@ -36,28 +59,61 @@
     }),
   );
   const orbit = $derived(turning?.now ?? panels.voxels);
-  /** Whole pixels a voxel, as many as the panel's width has room for. */
-  const scale = $derived(Math.max(1, Math.floor(room / sideOf(voxels, 1))));
-  const side = $derived(sideOf(voxels, scale));
+  const side = $derived(Math.max(1, Math.floor(room)));
+  const fit = $derived(fitOf(voxels, side));
+  const scale = $derived(fit * look.zoom);
 
   $effect(() => {
     const el = canvas;
     if (!el) return;
-    el.width = side;
-    el.height = side;
-    el.getContext("2d")?.putImageData(renderVoxels(voxels, orbit, side, scale), 0, 0);
+    if (el.width !== side) el.width = el.height = side;
+    el.getContext("2d")?.putImageData(renderVoxels(voxels, orbit, side, scale, look.at), 0, 0);
   });
 
-  function turnStart(e: PointerEvent) {
-    turning = { x: e.clientX, y: e.clientY, from: orbit, now: orbit };
+  function zoomAt(factor: number, p: { clientX: number; clientY: number }) {
+    const box = canvas?.getBoundingClientRect();
+    if (!box) return;
+    const dx = (p.clientX - box.left - box.width / 2) / scale;
+    const dy = (box.top + box.height / 2 - p.clientY) / scale;
+    look = zoomed(voxels, orbit, look, factor, CLOSEST / fit, dx, dy);
+  }
+
+  /** By `dx`, `dy` pixels, if there is more than the picture shows. */
+  function pan(dx: number, dy: number): boolean {
+    if (look.zoom === 1) return false;
+    look = { ...look, at: moved(voxels, orbit, look.at, -dx / scale, dy / scale) };
+    return true;
+  }
+
+  const gestures = zoomAndPan(zoomAt, pan);
+  const fingers = twoFingers(zoomAt, pan);
+
+  /** What is in the middle is what it turns about from here on. */
+  function pivot() {
+    if (look.zoom > 1) look = { ...look, at: surfaceAt(voxels, orbit, look.at) };
+  }
+
+  function down(e: PointerEvent) {
+    if (fingers.down(e)) {
+      turnEnd();
+      return;
+    }
+    panning = viewport.hand || e.button === 1;
+    if (!panning) {
+      if (e.button !== 0) return;
+      pivot();
+      turning = { x: e.clientX, y: e.clientY, from: orbit, now: orbit };
+    }
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
-      /* a synthetic pointer: the turn still tracks, it just isn't captured */
+      /* a synthetic pointer: the drag still tracks, it just isn't captured */
     }
   }
 
-  function turnMove(e: PointerEvent) {
+  function move(e: PointerEvent) {
+    if (fingers.move(e)) return;
+    if (panning) pan(e.movementX, e.movementY);
     if (!turning) return;
     const { from } = turning;
     turning = {
@@ -69,18 +125,36 @@
     };
   }
 
+  function up(e: PointerEvent) {
+    fingers.up(e);
+    panning = false;
+    turnEnd();
+  }
+
   function turnEnd() {
     if (!turning) return;
     setVoxelOrbit(turning.now);
     turning = null;
   }
 
-  const squareOn = () => setVoxelOrbit({ yaw: 0, pitch: 0 });
+  function squareOn() {
+    pivot();
+    setVoxelOrbit({ yaw: 0, pitch: 0 });
+  }
 </script>
 
 {#if depthOf(editor.sprite) > 1}
   <Panel id="voxels" title="3D" badge={`${voxels.w}×${voxels.h}×${voxels.d}`}>
     {#snippet actions()}
+      <IconButton
+        size="sm"
+        ghost
+        label="Fit to panel"
+        disabled={look.zoom === 1}
+        onclick={() => (look = WHOLE)}
+      >
+        <Maximize size={13} />
+      </IconButton>
       <IconButton size="sm" ghost label="Look square on" onclick={squareOn}>
         <RotateCcw size={13} />
       </IconButton>
@@ -89,21 +163,18 @@
       <canvas
         bind:this={canvas}
         data-testid="voxels-canvas"
-        title="Drag to turn it, double-click to look square on"
+        class:hand={panning || viewport.hand}
+        title="Drag to turn, double-click for square on; pinch or ⌘-wheel to zoom, scroll or Space-drag to pan"
         style:width={`${side}px`}
         style:height={`${side}px`}
-        onpointerdown={turnStart}
-        onpointermove={turnMove}
-        onpointerup={turnEnd}
-        onpointercancel={turnEnd}
+        onpointerdown={down}
+        onpointermove={move}
+        onpointerup={up}
+        onpointercancel={up}
         ondblclick={squareOn}
+        {...gestures}
       ></canvas>
     </div>
-    <p class="note">
-      {editor.sprite.stack === "down"
-        ? "Its grid on top, its slices below"
-        : "Its grid in front, its slices behind"}, at the frame on the strip.
-    </p>
   </Panel>
 {/if}
 
@@ -129,12 +200,11 @@
   }
   canvas {
     display: block;
+    image-rendering: pixelated;
     cursor: move;
     touch-action: none;
   }
-  .note {
-    margin: 0;
-    font-size: 0.68rem;
-    color: var(--halo-text-muted);
+  canvas.hand {
+    cursor: grab;
   }
 </style>

@@ -6,6 +6,31 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Front, Top, Side:** a sprite with slices can be drawn on from any of the three. The header's
+  switch (or T) cuts the same voxels along another axis; the `slice` tool's `recut` does it for a
+  model, and `recutSlices` in `@anarkisti/dab/core` for a script.
+- **Zoom and pan in the 3D panel:** pinch or ⌘-wheel zooms at the pointer, a scroll or Space-drag
+  pans, and it turns about what is in the middle, so a detail stays in sight.
+- `"stack": "left"`: the sprite's grid is its side, seen from the right, and its slices go left.
+
+### Changed
+
+- **Move (V) is the arrow:** a click takes what is under the pointer, a part or a shape, and the
+  same press drags it, so it works on a sprite without parts and on a slice too. A double-click goes
+  deeper: the shape in a part, then its colour. A box dragged from nothing picks what it touches.
+- **Select (M) only draws boxes:** a click deselects. A box can start and end off the grid, and
+  Shift adds to the selection.
+- Move and Select share the selection: box with M, carry with V.
+- Shorter text throughout the editor: help, hints, notes and messages.
+- The 3D panel first looks from the right, with the three sides you can draw from in sight.
+
+### Fixed
+
+- A part dragged past the sprite's edge stays under the pointer, and Escape cancels the drag.
+- The editor no longer has a margin round it that made the page scroll.
+
 ## [0.2.6] - 2026-12-22
 
 ### Added
