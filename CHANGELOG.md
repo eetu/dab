@@ -6,6 +6,17 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`open_editor`**, an MCP tool: a model opens the editor on the folder it draws in, in your
+  browser, and you watch its changes arrive.
+- `dab edit --root DIR` opens the same editor without a model.
+- `--port` or `DAB_PORT` sets the editor's port. Without them it is the first free one from 3062.
+
+### Changed
+
+- With nothing open and nothing drawn, the editor opens a new file in the folder by itself.
+
 ## [0.2.5] - 2026-10-13
 
 ### Fixed

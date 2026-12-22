@@ -852,15 +852,21 @@
    * A file changed under the editor. The listing always follows. The open file
    * is taken as one undoable step when nothing would be lost by it; held work
    * is kept, still based on the version it started from, so Save asks before
-   * writing over the newer one.
+   * writing over the newer one. With nothing open or drawn, a new file opens.
    */
   async function changedOnDisk(file: string, version: string | null) {
     if (folder?.kind !== "served") return;
-    const open = file === editor.file;
+    const current = file === editor.file;
     const based = folder.versions.get(file);
-    const holding = open && holdingWork();
+    const holding = holdingWork();
+    const blank = !editor.file && !holding;
     await refresh();
-    if (!open) return;
+    if (!current) {
+      // A new file while nothing is open is what the person is waiting to see.
+      const made = blank && !based ? entries.find((e) => e.file === file) : null;
+      if (made) await open(made);
+      return;
+    }
     if (holding) {
       if (based) folder.versions.set(file, based);
       else folder.versions.delete(file);

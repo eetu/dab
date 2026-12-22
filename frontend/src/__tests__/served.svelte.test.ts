@@ -293,6 +293,35 @@ test("unsaved work is never replaced: it is kept, and Save asks before writing o
   }
 });
 
+test("with nothing open, a file the model makes opens, and what is drawn next shows", async () => {
+  const { stop } = await mountApp();
+  try {
+    loadSprite({ ...sign(".."), name: "untitled" }, null);
+    theyWrote("boat.json", "AB");
+    await sleep(60);
+    expect(editor.file).toBe("boat.json");
+    theyWrote("boat.json", "BB");
+    await sleep(60);
+    expect(editor.sprite.frames[0]).toEqual(["BB"]);
+  } finally {
+    stop();
+  }
+});
+
+test("a file the model makes does not take the place of a drawing not saved yet", async () => {
+  const { stop } = await mountApp();
+  try {
+    loadSprite({ ...sign("AA"), name: "untitled" }, null);
+    editor.dirty = true;
+    theyWrote("boat.json", "BB");
+    await sleep(60);
+    expect(editor.file).toBeNull();
+    expect(editor.sprite.frames[0]).toEqual(["AA"]);
+  } finally {
+    stop();
+  }
+});
+
 test("this tab's own save coming back on the feed is not news", async () => {
   const { host, stop } = await openSign();
   try {

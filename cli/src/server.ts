@@ -5,6 +5,7 @@ import type { Store } from "./store";
 import { registerBatch } from "./tools/batch";
 import { registerDraw } from "./tools/draw";
 import { registerEdit } from "./tools/edit";
+import { type OpenEditor, registerEditor } from "./tools/editor";
 import { registerHistory } from "./tools/history";
 import { registerLook } from "./tools/look";
 import { registerRead } from "./tools/read";
@@ -24,7 +25,8 @@ const INSTRUCTIONS = `dab sprites: JSON files of rows of characters plus the pal
 - What is hidden can still be drawn: a far leg whole, a body whole under the near legs.
   order_part sets who covers whom, a part going behind its parent's grid or in front.`;
 
-export function createServer(store: Store): McpServer {
+/** The tools over `store`; `open_editor` is there when there is an editor to open. */
+export function createServer(store: Store, openEditor?: OpenEditor): McpServer {
   const server = new McpServer(
     { name: "dab", version: pkg.version },
     { instructions: INSTRUCTIONS },
@@ -35,5 +37,6 @@ export function createServer(store: Store): McpServer {
   registerEdit(server, store);
   registerHistory(server, store);
   registerBatch(server, store);
+  if (openEditor) registerEditor(server, openEditor);
   return server;
 }

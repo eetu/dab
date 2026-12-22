@@ -1,7 +1,7 @@
 # cli — working here
 
 The published package, `@anarkisti/dab`: `dab mcp`, an MCP server over stdio
-on one folder of sprites; `@anarkisti/dab/vite`, a Vite plugin serving the
+on one folder of sprites; `dab edit`, the editor on one; `@anarkisti/dab/vite`, a Vite plugin serving the
 editor and the folder in a dev server; and `@anarkisti/dab/core`, core itself,
 for a game to draw sprites with. The root `CLAUDE.md` has why it is a local
 process and not a service on the Pi.
@@ -12,7 +12,14 @@ process and not a service on the Pi.
 src/core.ts     `/core`: core re-exported, bundled to dist/core.js; its declarations
                 are core's own build, copied to types/core/ by
                 scripts/core-types.mjs (not committed)
-src/dab.ts      the command: `dab mcp [--root DIR]` (else $DAB_ROOT, else cwd)
+src/dab.ts      the command: `dab mcp` and `dab edit`, with --root (else $DAB_ROOT,
+                else cwd) and --port for the editor (else $DAB_PORT, else 3062)
+src/editorport.ts  the editor and the files API on a port of their own, for a
+                folder without a dev server: the first free one from 3062 up,
+                given as 127.0.0.1 because `localhost` may be another
+                program's ::1. `dab mcp` starts it on the first `open_editor`
+                and ends with its client
+src/listen.ts   listen on loopback, and let go of a port
 src/vite.ts     the plugin, dev server only: the built editor at /__dab/ (from
                 dist/editor, beside it), the files API at /__dab/api, and MCP
                 on its own port
@@ -36,7 +43,8 @@ src/render.ts   flatten → composite → PNG, scaled to about 512 px
 src/tools/      read (outline, rows), look (render, lineup), draw (cells,
                 shapes, rows), edit (frames, palette, animations, levels,
                 transforms, parts), history (diff, carry — measured from a
-                version the store has seen), batch; common.ts has the plans
+                version the store has seen), batch, editor (open_editor, there
+                when the editor is built); common.ts has the plans
 ```
 
 ## Adding a tool

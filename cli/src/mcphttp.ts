@@ -5,13 +5,14 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { local } from "./api";
 import { createServer } from "./server";
 import type { Store } from "./store";
+import type { OpenEditor } from "./tools/editor";
 
 // The MCP tools over HTTP, on their own port (mcpport.ts). Stateless:
 // a server and a transport per request, over the ONE store the editor's API
 // uses — so a model's write and a person's save are checked against the same
 // versions, and the editor's change feed sees every write the model makes.
 
-export function mcpHttp(store: Store) {
+export function mcpHttp(store: Store, openEditor?: OpenEditor) {
   return (req: IncomingMessage, res: ServerResponse) => {
     if (!local(req)) {
       res.writeHead(403, { "content-type": "application/json" });
@@ -19,7 +20,7 @@ export function mcpHttp(store: Store) {
       return;
     }
     void (async () => {
-      const server = createServer(store);
+      const server = createServer(store, openEditor);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on("close", () => {
         void transport.close();

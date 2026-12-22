@@ -12,7 +12,8 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { toJson } from "dab-core";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { closeMcp, listenMcp } from "../src/mcpport";
+import { close } from "../src/listen";
+import { listenMcp } from "../src/mcpport";
 import { Store } from "../src/store";
 
 const roots: string[] = [];
@@ -30,7 +31,7 @@ async function folder(): Promise<Store> {
 async function freePort(store: Store): Promise<number> {
   const probe = await listenMcp(store, 0);
   const port = (probe.server!.address() as AddressInfo).port;
-  closeMcp(probe.server!);
+  close(probe.server!);
   await new Promise((r) => setTimeout(r, 50));
   return port;
 }
@@ -40,7 +41,7 @@ beforeEach(() => {
   servers.length = 0;
 });
 afterEach(async () => {
-  for (const s of servers) closeMcp(s);
+  for (const s of servers) close(s);
   for (const r of roots) await rm(r, { recursive: true, force: true });
 });
 
@@ -75,7 +76,7 @@ test("the same project restarting waits for its old self to let go", async () =>
   const port = await freePort(store);
   const old = await listenMcp(store, port);
   // Vite restarts: the old server closes a moment after the new one asks.
-  setTimeout(() => closeMcp(old.server!), 300);
+  setTimeout(() => close(old.server!), 300);
   const again = await listenMcp(store, port);
   expect(again.server).not.toBeNull();
   servers.push(again.server!);

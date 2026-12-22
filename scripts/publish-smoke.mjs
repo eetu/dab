@@ -75,6 +75,8 @@ await client.connect(new StdioClientTransport({
 }));
 const listed = await client.callTool({ name: "list_sprites", arguments: {} });
 if (!JSON.stringify(listed.content).includes("dot.json")) fail("dab mcp did not list the folder");
+const { tools } = await client.listTools();
+if (!tools.some((t) => t.name === "open_editor")) fail("dab mcp has no editor to open");
 await client.close();
 console.log("OK — plugin, editor, types, licences, /core and dab mcp all shipped");
 `,
