@@ -8,11 +8,21 @@
   import "./halo.css";
 
   import CircleHelp from "@lucide/svelte/icons/circle-help";
+  import Layers from "@lucide/svelte/icons/layers";
   import PanelBottom from "@lucide/svelte/icons/panel-bottom";
   import PanelLeft from "@lucide/svelte/icons/panel-left";
   import PanelRight from "@lucide/svelte/icons/panel-right";
   import SettingsIcon from "@lucide/svelte/icons/settings";
-  import { cloneSprite, uncuttable, validateSprite, type Way, wayOf, WAYS } from "dab-core";
+  import {
+    cloneSprite,
+    type SpriteFile,
+    toJson,
+    uncuttable,
+    validateSprite,
+    type Way,
+    wayOf,
+    WAYS,
+  } from "dab-core";
   import { onMount } from "svelte";
 
   import AddPartDialog from "./lib/AddPartDialog.svelte";
@@ -59,6 +69,7 @@
     pasteFloating,
     perspective,
     pickedPaths,
+    putBack,
     recutSlices,
     redoEdit,
     removePickedParts,
@@ -80,6 +91,7 @@
   import ExportDialog from "./lib/ExportDialog.svelte";
   import FaceIcon from "./lib/FaceIcon.svelte";
   import {
+    Away,
     canWriteToDisk,
     Conflict,
     deleteFromFolder,
@@ -105,6 +117,7 @@
   import Inspector from "./lib/Inspector.svelte";
   import LevelDialog from "./lib/LevelDialog.svelte";
   import { typing } from "./lib/menu.svelte";
+  import MirrorDialog from "./lib/MirrorDialog.svelte";
   import Navigator from "./lib/Navigator.svelte";
   import { closeLevelDialog, levelDialog } from "./lib/newlevel.svelte";
   import NewSpriteDialog from "./lib/NewSpriteDialog.svelte";
@@ -132,6 +145,7 @@
     rememberPrefs,
     rememberSaved,
     savedFile,
+    savedHere,
   } from "./lib/persist";
   import { openResize, resizer } from "./lib/resize.svelte";
   import ResizeDialog from "./lib/ResizeDialog.svelte";
@@ -189,8 +203,132 @@
    *  since it was listed, so the listing is read again. */
   async function writeFailed(e: unknown) {
     if (!(e instanceof Conflict)) return sayBad(`not written — ${(e as Error).message ?? e}`);
-    await refresh();
+    await refresh().catch(() => {});
     sayBad(`not written — ${e.file} changed on disk; try again`);
+  }
+
+  // ---------- saving ----------
+  //
+  // A file in a served folder saves itself, a moment after it was last drawn on: every write there
+  // quotes the version it replaces, so it can never write over someone else's. A folder on disk has
+  // no versions and a download is a file each time, so those are saved when you say.
+
+  /** How long after the last edit it saves itself, ms. */
+  const PAUSE = 500;
+  /** For the version of a file that has been deleted. */
+  const GONE = "gone";
+
+  /** Whether the dev server is gone: stopped, or serving another folder. */
+  let away = $state(false);
+  /** A version of the open file that is not what it was drawn on, and the document it was open as. */
+  let inTheWay = $state<{ opened: number; version: string } | null>(null);
+  const conflict = $derived(inTheWay?.opened === editor.opened ? inTheWay.version : null);
+  /** The drawing that could not be saved: the next edit is another try. */
+  let failed = $state.raw<SpriteFile | null>(null);
+  /** Whether the open file has been written since it was opened here. */
+  let written = $state(false);
+
+  const savesItself = $derived(
+    folder?.kind === "served" &&
+      !away &&
+      conflict === null &&
+      !turning.on &&
+      failed !== editor.sprite &&
+      (!!editor.file || !!openDraft()),
+  );
+  /** Not in the middle of a stroke, or of a question about this very drawing. */
+  const saveNow = $derived(savesItself && editor.dirty && !gesture.abort && !dialog.open);
+
+  /** What the header says of the open sprite, where it saves itself. */
+  const saveState = $derived.by(() => {
+    if (folder?.kind !== "served") return null;
+    if (editor.dirty && savesItself) return "Saving…";
+    return editor.dirty || !editor.file || conflict !== null ? "Unsaved" : "Saved";
+  });
+  const saveHint = $derived.by(() => {
+    if (saveState !== "Unsaved") return "It saves itself as you draw";
+    if (away) return "The dev server is not running";
+    if (conflict !== null) return `${editor.file} changed on disk: click to choose`;
+    return "Click to save (⌘S)";
+  });
+
+  $effect(() => {
+    void editor.sprite;
+    if (!saveNow) return;
+    const id = setTimeout(() => void autosave(), PAUSE);
+    return () => clearTimeout(id);
+  });
+
+  /** Writes go one after another: each is based on the one before. */
+  let last: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(run: () => Promise<T>): Promise<T> {
+    const mine = last.then(run);
+    last = mine.catch(() => {});
+    return mine;
+  }
+
+  const blockedBy = (version: string | null | undefined) =>
+    (inTheWay = { opened: editor.opened, version: version ?? GONE });
+
+  /** The open file saved now if it is to save itself: on the pause, and before it is left. */
+  async function autosave() {
+    await last;
+    if (!saveNow || !folder) return;
+    const { sprite, file: before } = editor;
+    try {
+      const { file, removed } = await write(folder);
+      if (removed) say(`renamed ${removed} → ${file}`);
+      else if (!before) say(`saved ${file}`);
+    } catch (e) {
+      failed = sprite;
+      // Away is said when it lasts longer than a restart.
+      if (e instanceof Away) return;
+      if (!(e instanceof Conflict)) return sayBad(`not saved — ${(e as Error).message}`);
+      if (e.file !== before) return sayBad(`not saved — ${e.file} already exists`);
+      blockedBy(e.current);
+      sayBad(`${e.file} changed on disk — your edits are kept, and Save asks first`);
+      await refresh().catch(() => {});
+    }
+  }
+
+  /** What is drawn, into the file it is named for, `over` one that is another sprite's if so told.
+   *  A rename MOVES: the new file is written, then the old one removed. Two files for one sprite
+   *  leaves the folder lying about which is current. */
+  function write(to: Folder, over = false): Promise<{ file: string; removed: string | null }> {
+    return inTurn(async () => {
+      const { sprite, file: from, opened } = editor;
+      const named = `${sprite.name}.json`;
+      if (named !== from && !over && entries.some((e) => e.file === named)) {
+        throw new Conflict(named, to.kind === "served" ? (to.versions.get(named) ?? null) : null);
+      }
+      const saved = await saveSprite(to, sprite, from);
+      // Unless another document has been opened meanwhile.
+      if (editor.opened === opened) {
+        editor.file = saved.file;
+        if (editor.sprite === sprite) {
+          editor.dirty = false;
+          clearDraft();
+        }
+        inTheWay = null;
+        failed = null;
+        written = true;
+        needsReconnect = false;
+        // Remembered so the next save goes to the same place with no dialog —
+        // including after a hot reload, which is most of them.
+        rememberFile(saved.file);
+        // A draft saved is a file now, listed as one.
+        const filed = openId();
+        if (filed) dropDraft(filed);
+      }
+      const at = entries.findIndex((e) => e.file === saved.file);
+      if (at < 0 || saved.removed) await refresh();
+      else {
+        const version = to.kind === "served" ? to.versions.get(saved.file) : undefined;
+        entries[at] = { file: saved.file, sprite: cloneSprite(sprite), version };
+        sheet.byName[sprite.name] = entries[at].sprite;
+      }
+      return saved;
+    });
   }
 
   /** What Revert would go back to, or null when there is nothing. Re-read on
@@ -198,7 +336,8 @@
    *  New abandons the baseline along with the file. */
   const savedName = $derived.by(() => {
     void editor.sprite;
-    return editor.dirty ? savedFile() : null;
+    if (conflict !== null && conflict !== GONE) return editor.file;
+    return editor.dirty || (written && folder?.kind === "served") ? savedFile() : null;
   });
 
   async function openFolder() {
@@ -214,6 +353,7 @@
     }
   }
 
+  /** The folder listed again, and the open file followed if it is another version now. */
   async function refresh() {
     if (!folder) return;
     const res = await listSprites(folder);
@@ -222,46 +362,72 @@
     // What a `use` part draws. Core has no folder, so the sheet is the editor's
     // to keep — and it is already loaded, since the list parses every file.
     sheet.byName = Object.fromEntries(res.entries.map((e) => [e.sprite.name, e.sprite]));
+    // Not the first listing, which is what the open file is then taken from.
+    if (editor.file && draftsBack) follow(editor.file, res.before?.get(editor.file));
   }
 
-  async function save() {
+  /**
+   * The open file, listed again and `based` on what it was. A newer copy is taken as one undoable
+   * step when nothing would be lost by it; held work is kept, still based on the version it started
+   * from, so Save asks before writing over the newer one.
+   */
+  function follow(file: string, based: string | undefined) {
+    if (folder?.kind !== "served") return;
+    const now = folder.versions.get(file);
+    if (now === based) return;
+    // Its own save, listed before it has been answered, is no news either.
+    const own = folder.writing.has(file);
+    if (own || holdingWork()) {
+      if (based) folder.versions.set(file, based);
+      else folder.versions.delete(file);
+      if (own || conflict === (now ?? GONE)) return;
+      blockedBy(now);
+      return sayBad(`${file} changed on disk — your edits are kept, and Save asks first`);
+    }
+    const entry = entries.find((e) => e.file === file);
+    if (!now || !entry) {
+      blockedBy(now);
+      return sayBad(`${file} was deleted on disk — Save writes it back`);
+    }
+    adoptFromDisk(cloneSprite(entry.sprite));
+    inTheWay = null;
+    written = true;
+    clearDraft();
+    say(`${file} changed on disk — reloaded; undo takes it back`);
+  }
+
+  // Kept for a mode or a float alone, with nothing unsaved, the newer copy is taken once it ends.
+  $effect(() => {
+    if (conflict !== null && !holdingWork()) void refresh().catch(() => {});
+  });
+
+  /** ⌘S and the header: into the folder, or a download without one. Asks before it writes over
+   *  what is not this drawing's own. */
+  async function save(over = false): Promise<void> {
     const errors = validateSprite(editor.sprite);
     if (errors.length) return sayBad(`not saved — ${errors[0]}`);
     if (folder && (await ensureWritable(folder))) {
-      // A rename MOVES: the new file is written, then the old one removed. Two
-      // files for one sprite leaves the folder lying about which is current.
-      let saved: { file: string; removed: string | null };
       try {
-        saved = await saveSprite(folder, editor.sprite, editor.file);
+        const { file, removed } = await write(folder, over);
+        if (folder.kind !== "served") rememberSaved(editor.sprite, file);
+        return say(removed ? `renamed ${removed} → ${file}` : `saved ${file}`);
       } catch (e) {
         if (!(e instanceof Conflict)) return sayBad(`not saved — ${(e as Error).message}`);
         // Something else wrote the file since it was opened — the model, or
-        // another tab. Undo cannot bring that version back, so this asks.
+        // another tab — or the name is another sprite's.
+        const why = `${e.file} ${e.file === editor.file ? "changed on disk" : "already exists"}`;
         const sure = await confirmed({
-          title: `${e.file} changed on disk`,
-          note: "Overwriting loses the version on disk, and undo cannot bring it back.",
+          title: why,
+          note:
+            "Overwriting loses the version on disk, and undo cannot bring it back." +
+            (e.file === editor.file ? " Revert takes that one instead." : ""),
           confirm: "Overwrite",
           danger: true,
         });
-        if (!sure) return sayBad(`not saved — ${e.file} changed on disk`);
+        if (!sure) return sayBad(`not saved — ${why}`);
         takeVersion(folder, e);
-        return save();
+        return save(true);
       }
-      const { file, removed } = saved;
-      editor.file = file;
-      editor.dirty = false;
-      needsReconnect = false;
-      // Remembered so the next save goes to the same place with no dialog —
-      // including after a hot reload, which is most of them.
-      rememberFile(file);
-      clearDraft();
-      rememberSaved(editor.sprite, file);
-      // A draft saved is a file now, listed as one.
-      const filed = openId();
-      if (filed) dropDraft(filed);
-      await refresh();
-      if (removed) return say(`renamed ${removed} → ${file}`);
-      return say(`saved ${file}`);
     }
     downloadSprite(editor.sprite);
     editor.dirty = false;
@@ -274,9 +440,10 @@
     say(`downloaded ${editor.sprite.name}.json`);
   }
 
-  /** Whether the open document may give way to another: a draft is set aside in the list as
-   *  it is; unsaved changes to a file are discarded only if you say so. */
+  /** Whether the open document may give way to another: what saves itself does so now, a draft is
+   *  set aside in the list as it is, and unsaved changes to a file are discarded only if you say. */
   async function leaving(): Promise<boolean> {
+    await autosave();
     if (openDraft()) {
       keepOpenDraft();
       return true;
@@ -292,9 +459,11 @@
     // Cloned at all so editing the open sprite doesn't mutate the list entry —
     // the list is what "discard changes" would otherwise have to restore from.
     loadSprite(cloneSprite(entry.sprite), entry.file);
+    if (folder?.kind === "served" && entry.version) folder.versions.set(entry.file, entry.version);
     rememberFile(entry.file);
     clearDraft();
     rememberSaved(entry.sprite, entry.file);
+    written = false;
     say(`opened ${entry.file}`);
   }
 
@@ -320,9 +489,16 @@
     danger: true,
   });
 
+  /** The dialog for a new sprite, with nothing left for it to warn about if it saves itself. */
+  function startNew() {
+    making = true;
+    void autosave();
+  }
+
   /** A new sprite, named and sized: a draft in the list until it is saved. The dialog has
    *  already asked about a file's unsaved changes; a draft open is kept. */
-  function makeSprite(name: string, w: number, h: number) {
+  async function makeSprite(name: string, w: number, h: number) {
+    await autosave();
     keepOpenDraft();
     newSprite(name, w, h);
     // Never on disk, so nothing for Revert to go back to — and the last file's saved state is
@@ -487,24 +663,35 @@
   }
 
   /**
-   * Throw away the unsaved change and go back to what is on disk.
+   * Back to the file as it was opened, or as it was last saved where it does not save itself; with
+   * a newer one on disk in the way, to that. One step, which undo takes back.
    *
    * The reason this exists rather than "just press undo": undo lives in memory,
-   * so a reload comes back with the work restored and nothing behind it. The
-   * draft is the thing that makes this tool safe to reload, and without a way
-   * out it also makes a reload the one gesture that commits a change you had not
-   * decided on.
+   * so a reload comes back with the work restored and nothing behind it, and
+   * would be the one gesture that commits a change you had not decided on.
    */
-  async function revert() {
+  function revert() {
+    const theirs = conflict === null ? null : entries.find((e) => e.file === editor.file);
+    if (theirs) {
+      adoptFromDisk(cloneSprite(theirs.sprite));
+      if (folder?.kind === "served" && theirs.version) {
+        folder.versions.set(theirs.file, theirs.version);
+      }
+      inTheWay = null;
+      clearDraft();
+      return say(`${theirs.file} as it is on disk — undo brings your edits back`);
+    }
     const base = recallSaved();
     if (!base) return sayBad("nothing saved to go back to");
-    if (!(await confirmed({ ...discardSpec(), title: `Revert ${editor.sprite.name} to saved?` }))) {
-      return;
+    putBack(base.sprite);
+    written = false;
+    if (folder?.kind !== "served") {
+      editor.file = base.file;
+      editor.dirty = false;
+      rememberFile(base.file);
+      clearDraft();
     }
-    loadSprite(base.sprite, base.file);
-    rememberFile(base.file);
-    clearDraft();
-    say(`reverted to ${base.file ?? "the last saved state"}`);
+    say(`reverted to ${base.file ?? "the last saved state"} — undo takes it back`);
   }
 
   /**
@@ -551,7 +738,13 @@
     problems = res.problems;
     if (res.entries[0]) {
       if (!(await leaving())) return;
-      loadSprite(res.entries[0].sprite, res.entries[0].file);
+      // Beside a served folder it is a new sprite, not the file there by that name.
+      const served = folder?.kind === "served";
+      loadSprite(res.entries[0].sprite, served ? null : res.entries[0].file);
+      if (served) {
+        forgetSaved();
+        beginDraft(true);
+      }
       say(`opened ${res.entries[0].file}`);
     } else sayBad("no sprite in that drop");
   }
@@ -721,6 +914,10 @@
       editor.onion = !editor.onion;
       return;
     }
+    if (e.key === "N" && inDepth()) {
+      editor.neighbours = !editor.neighbours;
+      return;
+    }
     if (e.key === "t" && inDepth()) {
       recutSlices();
       return;
@@ -770,6 +967,7 @@
   const prefs = recallPrefs();
   if (prefs.tool && TOOLS.some((t) => t.id === prefs.tool)) editor.tool = prefs.tool as Tool;
   if (prefs.onion !== undefined) editor.onion = prefs.onion;
+  if (prefs.neighbours !== undefined) editor.neighbours = prefs.neighbours;
   if (prefs.grid !== undefined) editor.grid = prefs.grid;
   if (prefs.tile !== undefined) editor.tile = prefs.tile;
   if (prefs.fps) editor.fps = prefs.fps;
@@ -783,6 +981,7 @@
     rememberPrefs({
       tool: editor.tool,
       onion: editor.onion,
+      neighbours: editor.neighbours,
       grid: editor.grid,
       tile: editor.tile,
       fps: editor.fps,
@@ -804,7 +1003,10 @@
         const entry = want ? entries.find((e) => e.file === want) : null;
         if (entry) {
           loadSprite(cloneSprite(entry.sprite), entry.file);
-          rememberSaved(entry.sprite, entry.file);
+          // Reloaded, Revert still goes back to before what this tab has saved by itself.
+          const opened = saved.kind === "served" && savedHere(entry.file) ? recallSaved() : null;
+          written = !!opened && toJson(opened.sprite) !== toJson(entry.sprite);
+          if (!opened) rememberSaved(entry.sprite, entry.file);
         }
         say(`${saved.name}: ${entries.length} sprites`);
       } else {
@@ -831,7 +1033,14 @@
       loadSprite(draft.sprite, draft.file);
       editor.dirty = true;
       if (left && draft.file === null) markOpen(left.id);
-      say("restored unsaved work");
+      const now = draft.file && served?.versions.get(draft.file);
+      if (served && draft.file && draft.base !== now) {
+        if (draft.base) served.versions.set(draft.file, draft.base);
+        blockedBy(now);
+        sayBad(
+          `restored unsaved work — ${draft.file} has changed on disk since, and Save asks first`,
+        );
+      } else say("restored unsaved work");
     } else if (left) {
       loadSprite(cloneSprite(left.sprite), null);
       editor.dirty = left.changed;
@@ -859,44 +1068,37 @@
   });
 
   // A served folder says when its files change — the model drawing through
-  // MCP, another tab saving — so the editor is never a stale copy of them.
+  // MCP, another tab saving — so the editor is never a stale copy of them. The
+  // server comes and goes under an open tab: what changed in between is found
+  // by listing the folder again.
   $effect(() => {
     const f = folder;
-    if (f?.kind !== "served") return;
-    return watchFolder(f, (file, version) => void changedOnDisk(file, version));
+    // Once what a reload left has come back: it says what the open file is based on.
+    if (f?.kind !== "served" || !draftsBack) return;
+    return watchFolder(f, {
+      changed: (file, version) => void changedOnDisk(file, version),
+      here: async () => {
+        if (away) say(`${f.name}: the dev server is back`);
+        await refresh().catch(() => {});
+        away = false;
+        failed = null;
+      },
+      away: () => {
+        away = true;
+        sayBad(`the dev server has stopped — your edits stay in this tab until it is back`);
+      },
+    });
   });
 
-  /**
-   * A file changed under the editor. The listing always follows. The open file
-   * is taken as one undoable step when nothing would be lost by it; held work
-   * is kept, still based on the version it started from, so Save asks before
-   * writing over the newer one. With nothing open or drawn, a new file opens.
-   */
+  /** A file changed under the editor. With nothing open or drawn, a new file opens: it is what the
+   *  person is waiting to see. */
   async function changedOnDisk(file: string, version: string | null) {
     if (folder?.kind !== "served") return;
-    const current = file === editor.file;
-    const based = folder.versions.get(file);
-    const holding = holdingWork();
-    const blank = !editor.file && !holding;
-    await refresh();
-    if (!current) {
-      // A new file while nothing is open is what the person is waiting to see.
-      const made = blank && !based ? entries.find((e) => e.file === file) : null;
-      if (made) await open(made);
-      return;
-    }
-    if (holding) {
-      if (based) folder.versions.set(file, based);
-      else folder.versions.delete(file);
-      return sayBad(`${file} changed on disk — your edits are kept, and Save asks first`);
-    }
-    if (version === null) return sayBad(`${file} was deleted on disk — Save writes it back`);
-    const entry = entries.find((e) => e.file === file);
-    if (!entry) return;
-    adoptFromDisk(cloneSprite(entry.sprite));
-    rememberSaved(entry.sprite, file);
-    clearDraft();
-    say(`${file} changed on disk — reloaded; undo takes it back`);
+    const fresh = version !== null && !folder.versions.has(file);
+    const blank = !editor.file && !holdingWork();
+    await refresh().catch(() => {});
+    const made = fresh && blank ? entries.find((e) => e.file === file) : null;
+    if (made) await open(made);
   }
 
   async function reconnect() {
@@ -915,7 +1117,10 @@
     const file = editor.file;
     if (!editor.dirty) return;
     const served = folder?.kind === "served" ? folder.id : null;
-    const id = setTimeout(() => rememberDraft(sprite, file, served), 400);
+    const id = setTimeout(() => {
+      const base = file && folder?.kind === "served" ? folder.versions.get(file) : undefined;
+      rememberDraft(sprite, file, served, base);
+    }, 400);
     return () => clearTimeout(id);
   });
 
@@ -936,8 +1141,15 @@
     const warn = (e: BeforeUnloadEvent) => {
       if (editor.dirty) e.preventDefault();
     };
+    const hide = () => {
+      if (document.hidden) void autosave();
+    };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("visibilitychange", hide);
+    };
   });
 </script>
 
@@ -1007,18 +1219,34 @@
       >
         {#snippet icon(id)}<FaceIcon face={id as Way} />{/snippet}
       </SegmentedControl>
+      <IconButton
+        size="sm"
+        active={editor.neighbours}
+        label="Slices either side"
+        hint="The slice before, blue, and the one after, green (⇧N)"
+        onclick={() => (editor.neighbours = !editor.neighbours)}
+      >
+        <Layers size={13} />
+      </IconButton>
     {/if}
 
     <div class="acts">
       <button onclick={undoEdit} disabled={history.undo === 0} title="Undo (⌘Z)">Undo</button>
       <button onclick={redoEdit} disabled={history.redo === 0} title="Redo (⇧⌘Z)">Redo</button>
-      <button onclick={() => (making = true)} title="New sprite">New…</button>
+      <button onclick={startNew} title="New sprite">New…</button>
       {#if needsReconnect}
         <button class="save" onclick={reconnect} title="Grant access to the remembered folder">
           Reconnect {folder?.name}
         </button>
       {:else if folder?.kind === "served"}
-        <button disabled title="The folder this dev server serves">Folder: {folder.name}</button>
+        <button
+          disabled
+          title={away
+            ? "The dev server is not running. Unsaved work stays in this browser; start it to save"
+            : "The folder this dev server serves"}
+        >
+          Folder: {folder.name}{away ? ", offline" : ""}
+        </button>
       {:else}
         <button onclick={openFolder} title="Edit a folder of sprites in place">
           {folder ? `Folder: ${folder.name}` : "Open folder…"}
@@ -1028,7 +1256,7 @@
            somewhere to throw it back to. Undo is the answer within a session;
            this is the answer after a reload, when the draft came back and the
            undo stack did not. -->
-      {#if editor.dirty}
+      {#if savedName || (editor.dirty && !saveState)}
         <button
           onclick={revert}
           disabled={!savedName}
@@ -1040,9 +1268,20 @@
       <button onclick={() => (exporting = true)} title="A PNG of this frame, or a GIF of the run">
         Export…
       </button>
-      <button class="save" onclick={save} title="Save (⌘S)">
-        Save{editor.dirty ? " •" : ""}
-      </button>
+      {#if saveState}
+        <button
+          class="save"
+          class:quiet={saveState !== "Unsaved"}
+          onclick={() => void save()}
+          title={saveHint}
+        >
+          {saveState}
+        </button>
+      {:else}
+        <button class="save" onclick={() => void save()} title="Save (⌘S)">
+          Save{editor.dirty ? " •" : ""}
+        </button>
+      {/if}
       <!-- The app's own two, rightmost — where every app in this family keeps
            them: what it is, and how you like it. -->
       <IconButton
@@ -1079,7 +1318,7 @@
       ondelete={deleteEntry}
       onforget={folder?.kind === "served" ? undefined : forgetFolder}
       ondetach={detach}
-      onnew={() => (making = true)}
+      onnew={startNew}
       onopendraft={(id) => void openDraftById(id)}
       ondiscarddraft={(id) => void discardDraft(id)}
       onopensprite={(name) => {
@@ -1173,6 +1412,7 @@
 <AddPartDialog open={partDialog.open} onclose={closePartDialog} />
 <LevelDialog open={levelDialog.open} onclose={closeLevelDialog} />
 <ResizeDialog />
+<MirrorDialog />
 <NewSpriteDialog open={making} onclose={() => (making = false)} oncreate={makeSprite} />
 <SettingsDialog open={settingsOpen} onclose={() => (settingsOpen = false)} />
 <ExportDialog open={exporting} onclose={() => (exporting = false)} />
@@ -1211,6 +1451,16 @@
     padding: 0.5rem 0.75rem;
     border-bottom: 1px solid var(--halo-border);
     background: var(--halo-bg-light);
+  }
+  /* One height for all that is pressed or picked in it, whichever component it is from. */
+  .bar > :global(:is(button, .seg)),
+  .bar > label > :global(:is(select, .seg)),
+  .acts > :global(button) {
+    box-sizing: border-box;
+    height: 1.75rem;
+  }
+  .bar :global(button[data-size]) {
+    min-width: 1.75rem;
   }
   .bar strong {
     letter-spacing: 0.04em;
@@ -1376,5 +1626,14 @@
   }
   .save {
     border-color: var(--halo-accent);
+  }
+  /* A label more than a button while it saves itself, and as wide whatever it says. */
+  .save.quiet {
+    border-color: transparent;
+    background: none;
+    color: var(--halo-text-muted);
+  }
+  .acts > .save {
+    min-width: 4.75rem;
   }
 </style>

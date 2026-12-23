@@ -3,7 +3,7 @@ import { mount, unmount } from "svelte";
 import { beforeEach, expect, test } from "vitest";
 
 import App from "../App.svelte";
-import { editor } from "../lib/editor.svelte";
+import { editor, loadSprite } from "../lib/editor.svelte";
 import { setTheme, theme } from "../lib/theme.svelte";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -133,4 +133,18 @@ test("a restored draft of the example keeps its wheels", async () => {
   const { clearDraft } = await import("../lib/persist");
   clearDraft();
   app = { host, stop: () => {} };
+});
+
+test("the header's controls are all one height", async () => {
+  const frames = [["A"]];
+  loadSprite(
+    { name: "deep", w: 1, h: 1, palette: { A: "#ff0000" }, frames, slices: [{ frames }] },
+    "deep.json",
+  );
+  await sleep(60);
+  const all = [...app.host.querySelectorAll("header.bar :is(button, select, .seg)")].filter(
+    (el) => !el.parentElement!.matches(".seg"),
+  );
+  expect(all.length).toBeGreaterThan(8);
+  expect(new Set(all.map((el) => el.getBoundingClientRect().height)).size).toBe(1);
 });

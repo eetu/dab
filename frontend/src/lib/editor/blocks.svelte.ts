@@ -1,6 +1,7 @@
 import {
   allCells,
   type Flip,
+  flipBody,
   flipRows,
   readStamp,
   setPixels,
@@ -191,7 +192,7 @@ export function flipSelection(dir: Flip) {
 }
 
 /**
- * Mirror every frame of the node being edited.
+ * Turn over every frame of the node being edited, a sprite's slices with it.
  *
  * Refused when the node carries parts: their placements would stay put while
  * the pixels under them mirrored, which is the subtree arithmetic this repo
@@ -200,6 +201,6 @@ export function flipSelection(dir: Flip) {
 export function flipNode(dir: Flip): boolean {
   const node = activeNode();
   if (node.parts?.length) return false;
-  commitNode((n) => ({ ...n, frames: n.frames.map((f) => flipRows(f, dir)) }));
+  commitNode((n) => flipBody(n, dir));
   return true;
 }

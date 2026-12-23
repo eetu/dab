@@ -12,7 +12,7 @@ import {
   cyclesOf,
   deriveLevel,
   duplicateFrame,
-  flipRows,
+  flipBody,
   isPaletteKey,
   levelOf,
   liftPart,
@@ -388,8 +388,9 @@ export function registerEdit(server: McpServer, store: Store) {
       description:
         "resize: the canvas to w × h — crops or pads, never scales; anchor topLeft or center. " +
         "pad: grow (or with negatives crop) by margins on each side. Parts travel with the art. " +
-        "flip: mirror `frames` (default all) on axis h or v. turn: rotate one `frame` by `degrees` " +
-        "clockwise inside its box; samples above 1 smooth, inventing colours as needed.",
+        "flip: mirror `frames` (default all) on axis h or v, a sprite's slices with it. turn: " +
+        "rotate one `frame` by `degrees` clockwise inside its box; samples above 1 smooth, " +
+        "inventing colours as needed.",
       inputSchema: {
         file: arg.file,
         version: arg.version,
@@ -421,10 +422,7 @@ export function registerEdit(server: McpServer, store: Store) {
           for (const f of which) checkFrame(n, label, f);
           if (n.parts?.length)
             notes.push("its parts are placed over it, not drawn into it, so they did not flip");
-          return {
-            ...n,
-            frames: n.frames.map((rows, i) => (which.includes(i) ? flipRows(rows, axis) : rows)),
-          };
+          return flipBody(n, axis, which);
         }
         const frame = need(a.frame, "frame");
         checkFrame(n, label, frame);

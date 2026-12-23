@@ -59,6 +59,7 @@
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import { type MenuItem, openMenu } from "./menu.svelte";
+  import { openMirror } from "./mirror.svelte";
   import { openLevelDialog } from "./newlevel.svelte";
   import { openPartDialog } from "./partdialog.svelte";
   import { openResize } from "./resize.svelte";
@@ -247,6 +248,7 @@
         disabled: !!editor.sprite.parts?.length,
         run: () => flipNode("v"),
       },
+      { label: "Mirror…", hint: "one half over the other", run: openMirror },
       { kind: "separator" },
       {
         label: "Select all",
@@ -668,9 +670,16 @@
     border: 1px solid transparent;
     border-radius: 4px;
   }
+  /* Only what stays unsaved: a sprite that saves itself has done so before this shows. */
   .dirty {
     color: var(--halo-accent);
     font-weight: 700;
+    animation: shown 0s 1.2s backwards;
+  }
+  @keyframes shown {
+    from {
+      visibility: hidden;
+    }
   }
   .size {
     font-size: 0.68rem;

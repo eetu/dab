@@ -2,7 +2,7 @@
 // slices behind. What matters is that only a sprite with slices has the panel, that it
 // shows the slices in their order and follows a stroke on any of them, that a slice is
 // drawn on like any node, that a colour taken out while one is in hand is taken out of
-// them all, and that a drag turns it and is remembered.
+// them all, that a drag turns it and is remembered, and that a cut shows its inside.
 import { slicePath } from "dab-core";
 import { mount, unmount } from "svelte";
 import { beforeEach, expect, test } from "vitest";
@@ -328,4 +328,66 @@ test("the sides are offered whatever is folded, not for a flat sprite, and greye
   loadSprite({ ...structuredClone(CUBE), slices: undefined }, "flat.json");
   await sleep(60);
   expect(sides()).toEqual([]);
+});
+
+const cutFrom = async (label: string) => {
+  (
+    host.querySelector(`[aria-label="Cut it across"] [aria-label="${label}"]`) as HTMLButtonElement
+  ).click();
+  await sleep(40);
+};
+const slider = () => host.querySelector('[aria-label="Where it is cut"]') as HTMLInputElement;
+const cutTo = async (at: number) => {
+  slider().value = String(at);
+  slider().dispatchEvent(new Event("input", { bubbles: true }));
+  await sleep(40);
+};
+const readout = () => host.querySelector("output")?.textContent?.trim();
+
+test("cut across, it shows what is inside, the cut in the art's own colours", async () => {
+  unfold(true);
+  await sleep(60);
+  expect(slider(), "a cut nobody asked for").toBeNull();
+
+  await cutFrom("Front");
+  expect([slider().max, readout()]).toEqual(["2", "#1"]);
+  // Through the ring the red shows, darker for being behind the cut.
+  const [r, g, b] = middle();
+  expect([r > 100 && r < 255, g, b]).toEqual([true, 0, 0]);
+  await cutTo(2);
+  expect(readout()).toBe("#2");
+  expect(middle()).toEqual([255, 0, 0, 255]);
+
+  // From behind it is the other half that goes: the ring's back, and the front through it.
+  await cutTo(1);
+  setVoxelOrbit({ yaw: Math.PI, pitch: 0 });
+  await sleep(40);
+  expect(seenAt(0, 0)).toBe("B");
+
+  // The plane is drawn round the cube, a voxel out: square on, a square.
+  const plane = () => host.querySelector('[data-testid="voxels"] polygon')!.getBoundingClientRect();
+  const wide = plane().width;
+  expect([plane().height, wide > across()]).toEqual([wide, true]);
+  // Edge on, a line, where the cut is: the back face of the middle layer, half a voxel off.
+  setVoxelOrbit({ yaw: Math.PI / 2, pitch: 0 });
+  await sleep(40);
+  expect(plane().width).toBeLessThan(2);
+  expect(plane().height).toBeCloseTo(wide, 0);
+
+  // From the side its layers are no slices of this grid.
+  await cutFrom("Side");
+  expect([slider().max, readout()]).toEqual(["4", "2"]);
+  await cutFrom("Whole");
+  expect(slider()).toBeNull();
+});
+
+test("a cut along the slices opens at the one in hand; another sprite opens whole", async () => {
+  unfold(true);
+  selectNode(slicePath(2));
+  await sleep(60);
+  await cutFrom("Front");
+  expect(readout()).toBe("#2");
+  loadSprite(structuredClone(CUBE), "other.json");
+  await sleep(60);
+  expect(slider()).toBeNull();
 });

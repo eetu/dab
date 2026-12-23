@@ -1,10 +1,11 @@
+import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { fromJson, type SpriteFile, toJson } from "dab-core";
+import { fromJson, recutSlices, type SpriteFile, toJson } from "dab-core";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { createServer } from "../src/server";
@@ -13,12 +14,14 @@ import { ruled } from "../src/text";
 
 let root: string;
 let client: Client;
+let store: Store;
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), "dab-mcp-"));
   const [a, b] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: "test", version: "0" });
-  await Promise.all([createServer(await Store.open(root)).connect(a), client.connect(b)]);
+  store = await Store.open(root);
+  await Promise.all([createServer(store).connect(a), client.connect(b)]);
 });
 
 afterEach(async () => {
@@ -110,6 +113,29 @@ describe("the dab MCP server", () => {
     });
     expect(ok.error).toBe(false);
     expect((await disk("sign")).frames[0]).toEqual(["AB"]);
+  });
+
+  test("what was read is still there to compare with after the editor has saved a hundred times", async () => {
+    const sign = (row: string) => ({ name: "sign", w: 2, h: 1, palette: PAL, frames: [[row]] });
+    await put("sign", sign("AB"));
+    const read = versionIn((await call("read_sprite", { file: "sign" })).text);
+    const editor = store.another();
+    let v = read;
+    for (let i = 0; i < 100; i++)
+      v = (await editor.save("sign", v, sign(i % 2 ? "AA" : "BB"))).version;
+    expect((await call("diff", { file: "sign", from: read })).text).toContain("B→A 1");
+  });
+
+  test("of two writes based on one version, one is refused", async () => {
+    const sign = (row: string) => ({ name: "sign", w: 2, h: 1, palette: PAL, frames: [[row]] });
+    await put("sign", sign("AB"));
+    const { version } = await store.load("sign");
+    const both = await Promise.allSettled([
+      store.save("sign", version, sign("AA")),
+      store.another().save("sign", version, sign("BB")),
+    ]);
+    expect(both.map((x) => x.status)).toEqual(["fulfilled", "rejected"]);
+    expect((await disk("sign")).frames[0]).toEqual(["AA"]);
   });
 
   test("nothing outside the folder can be named", async () => {
@@ -327,6 +353,79 @@ describe("the dab MCP server", () => {
     const unseen = await call("diff", { file: "sign", from: "0123456789ab" });
     expect(unseen.error).toBe(true);
     expect(unseen.text).toContain("is not one this server has seen");
+  });
+
+  // Two high, two across, three deep: a corner of the middle slice was painted B.
+  const BLOCK: SpriteFile = {
+    ...{ name: "block", w: 2, h: 2, palette: PAL, frames: [["AA", "AA"]] },
+    slices: [{ frames: [["AA", "AA"]] }, { frames: [["AA", "AA"]] }],
+  };
+  const PAINTED = {
+    ...BLOCK,
+    slices: [{ frames: [["AB", "AA"]] }, { frames: [["AA", "AA"]] }],
+  };
+
+  test("a diff goes into the slices, and says what became what", async () => {
+    await put("block", BLOCK);
+    const seen = versionIn((await call("read_sprite", { file: "block" })).text);
+    await put("block", PAINTED);
+    const { text } = await call("diff", { file: "block", from: seen });
+    expect(text).toMatch(/#1:\s+frame 0: 1 cell, x 0–1, y 0–1 \(A→B 1\)/);
+    expect(text).not.toContain("#2");
+  });
+
+  test("a diff across another cut is of the same places, not of the grids", async () => {
+    await put("block", BLOCK);
+    const seen = versionIn((await call("read_sprite", { file: "block" })).text);
+    await put("block", recutSlices(PAINTED, "down"));
+    const { text } = await call("diff", { file: "block", from: seen });
+    expect(text).toContain("cut back → down");
+    expect(text).toContain("cells changed: 1 on frame 0");
+    expect(text).not.toContain("size");
+    expect(text).not.toContain("#1");
+  });
+
+  test("a diff can be from what git has, which no server need have seen", async () => {
+    await put("block", BLOCK);
+    expect((await call("diff", { file: "block", from: "committed" })).text).toContain(
+      "is not committed",
+    );
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
+    git("init");
+    git("add", ".");
+    git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "--no-gpg-sign", "-m", "a");
+    await put("block", PAINTED);
+    const { text } = await call("diff", { file: "block", from: "committed" });
+    expect(text).toContain("(A→B 1)");
+  });
+
+  test("mirror draws one side from the other, or only what was drawn there since", async () => {
+    await put("block", BLOCK);
+    const seen = versionIn((await call("read_sprite", { file: "block" })).text);
+    const front = {
+      frames: [["BA", "AA"]],
+      slices: [BLOCK.slices![0], { frames: [["AA", "AB"]] }],
+    };
+    await put("block", { ...BLOCK, ...front });
+    const v = versionIn((await call("read_sprite", { file: "block" })).text);
+    const none = await call("mirror", { file: "block", version: v, from: "front", node: "#1" });
+    expect(none.text).toContain("pass slices [1]");
+
+    const some = await call("mirror", { file: "block", version: v, from: "front", since: seen });
+    expect(some.text).toContain("1 cells of the back drawn from the front, 1 of them over");
+    expect(some.text).toContain("1 only the back has had drawn since are left");
+    expect((await disk("block")).slices?.[1].frames).toEqual([["BA", "AB"]]);
+
+    const all = { file: "block", version: versionIn(some.text), from: "front" };
+    await call("batch", { ...all, ops: [{ tool: "mirror", args: { from: "front" } }] });
+    expect((await disk("block")).slices?.[1].frames).toEqual([["BA", "AA"]]);
+  });
+
+  test("a flip takes the slices with it", async () => {
+    await put("block", PAINTED);
+    const v = versionIn((await call("read_sprite", { file: "block" })).text);
+    await call("transform", { file: "block", version: v, op: "flip", axis: "h" });
+    expect((await disk("block")).slices?.[0].frames).toEqual([["BA", "AA"]]);
   });
 
   test("a batch is one write: one version in, one out, however many ops", async () => {

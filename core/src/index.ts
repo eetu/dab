@@ -44,6 +44,7 @@ export * from "./geometry.ts";
 export * from "./image.ts";
 export * from "./json.ts";
 export * from "./levels.ts";
+export * from "./mirror.ts";
 export * from "./palette.ts";
 export * from "./parts.ts";
 export * from "./perspective.ts";

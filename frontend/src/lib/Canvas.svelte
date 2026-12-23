@@ -45,6 +45,7 @@
     hasSelection,
     isSelected,
     moveParts,
+    neighbourSlices,
     nodeOrigin,
     nudgeSelection,
     paint,
@@ -82,6 +83,7 @@
   import { twoFingers, zoomAndPan } from "./gestures";
   import Loupe from "./Loupe.svelte";
   import { type MenuItem, openMenu, typing } from "./menu.svelte";
+  import { openMirror } from "./mirror.svelte";
   import { panels, toggleLoupe } from "./panels.svelte";
   import { openPartDialog } from "./partdialog.svelte";
   import PerspectiveBar from "./PerspectiveBar.svelte";
@@ -728,6 +730,7 @@
       items.push({ kind: "separator" });
       items.push({ label: "Flip horizontal", disabled: !!why, run: () => flipSelection("h") });
       items.push({ label: "Flip vertical", disabled: !!why, run: () => flipSelection("v") });
+      items.push({ label: "Mirror…", disabled: !!why, run: openMirror });
       items.push({ label: "Rotate…", disabled: !!why, run: () => beginTurn(false) });
       items.push({
         label: "New part from this…",
@@ -840,6 +843,7 @@
       editor.onion && editor.frame > 0 && drawable && !turning.on
         ? node.frames[editor.frame - 1]
         : null;
+    const beside = editor.neighbours && drawable && !turning.on ? neighbourSlices() : {};
     const pts = preview;
     const hint = aim?.shape ?? [];
     const mq = dragged;
@@ -862,6 +866,10 @@
     // art, which after Duplicate it is. Both are the painter's business:
     // setting globalAlpha around the call did nothing, since paintRows sets it.
     if (prev) paintRows(g, prev, node, origin.x, origin.y, variant, "ghost", 0.45);
+    if (beside.before)
+      paintRows(g, beside.before, node, origin.x, origin.y, variant, "ghost", 0.45);
+    if (beside.after)
+      paintRows(g, beside.after, node, origin.x, origin.y, variant, "ghostNext", 0.45);
     paintAssembly(g, sprite, -box.x, -box.y, paintOpts);
     // The brush as it would land, in the colours it would land in, clipped to
     // the node it can write to: the stamp a click is about to make.

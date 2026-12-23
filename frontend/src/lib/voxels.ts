@@ -4,7 +4,7 @@
 // shoulder, so a top, a side and a front read apart in one colour. One ray a pixel, so the
 // edges stay hard, as the art's own.
 
-import type { Voxels } from "dab-core";
+import type { Voxels, Way } from "dab-core";
 
 /** Where the view is looking from: turned about the subject's height (yaw, its right side
  *  coming toward you) and raised over it (pitch), radians. 0, 0 is square in front. */
@@ -26,6 +26,8 @@ const LIGHT = (() => {
 /** How lit a face turned from the light is, and one facing it. */
 const SHADOW = 0.55;
 const SUN = 1;
+/** How lit what is seen past a cut is, of what it would be. */
+const PAST = 0.75;
 
 type Vec = readonly [number, number, number];
 
@@ -35,6 +37,15 @@ type Vec = readonly [number, number, number];
 export type Look = { zoom: number; at: Vec };
 
 export const WHOLE: Look = { zoom: 1, at: [0, 0, 0] };
+
+/** A cut across the subject, seen without the half toward the viewer. `at` is the first layer
+ *  left, counted from the `face` as its slices are when it is drawn from there. */
+export type Section = { face: Way; at: number };
+
+const AXIS: Record<Way, 0 | 1 | 2> = { left: 0, down: 1, back: 2 };
+
+/** How many layers a cut from `face` has to go through. */
+export const layersOf = (v: Voxels, face: Way): number => [v.w, v.h, v.d][AXIS[face]];
 
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -83,25 +94,65 @@ export function zoomed(
   return { zoom, at: [at[0] * back, at[1] * back, at[2] * back] };
 }
 
+/** What `section` leaves of the grid's box, from `lo` to `hi`, for a viewer looking along `dir`:
+ *  cut `across` an axis (-1 for none), with the plane at `plane` on it. */
+function leftBy(v: Voxels, dir: readonly number[], section?: Section | null) {
+  const lo = [0, 0, 0];
+  const hi = [v.w, v.h, v.d];
+  if (!section) return { lo, hi, across: -1, plane: 0 };
+  const across = AXIS[section.face];
+  // Rows are counted from the top as the face's layers are; the front and the right side are the
+  // far ends of theirs.
+  const down = section.face === "down";
+  const layer = down ? section.at : hi[across] - 1 - section.at;
+  const near = dir[across] > 0 || (!dir[across] && down);
+  const plane = near ? layer : layer + 1;
+  (near ? lo : hi)[across] = plane;
+  return { lo, hi, across, plane };
+}
+
+/** From a viewer at `e`, the way a ray goes through the grid's own cells: x across, y down the
+ *  rows, z from the back slice. */
+const alongOf = (e: Vec): Vec => [-e[0], e[1], -e[2]];
+
+/** The corners of the plane `v` is cut in, a voxel outside it all round, in voxels right and
+ *  down of `at`. Nothing left of the subject is ever before it. */
+export function planeOf(v: Voxels, orbit: Orbit, at: Vec, section: Section): [number, number][] {
+  const { e, r, u } = axesOf(orbit);
+  const { across, plane } = leftBy(v, alongOf(e), section);
+  const size = [v.w, v.h, v.d];
+  const [a, b] = [0, 1, 2].filter((axis) => axis !== across);
+  return [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+  ].map(([i, j]) => {
+    const p = [plane, plane, plane];
+    p[a] = i ? size[a] + 1 : -1;
+    p[b] = j ? size[b] + 1 : -1;
+    const from: Vec = [p[0] - v.w / 2 - at[0], v.h / 2 - p[1] - at[1], p[2] - v.d / 2 - at[2]];
+    return [dot(from, r), -dot(from, u)];
+  });
+}
+
 /** What a ray met: how far along it, and which way the face it came in by looks (an axis, and
- *  the ray's sign along it). */
-type Met = { t: number; axis: number; sign: number };
+ *  the ray's sign along it), and whether that is where the subject is cut. */
+type Met = { t: number; axis: number; sign: number; cut: boolean };
 
 /** Rays into `v` from `orbit`: for one `sx` voxels right and `sy` up of the subject's middle, the
  *  first voxel's word, or 0, and in `met` how it was met. */
-function raysInto(v: Voxels, orbit: Orbit) {
+function raysInto(v: Voxels, orbit: Orbit, section?: Section | null) {
   const { e, r, u } = axesOf(orbit);
-  // In the grid's own cells (x across, y down the rows, z from the back slice), a ray goes the
-  // other way from `e`.
-  const dir = [-e[0], e[1], -e[2]];
+  const dir = alongOf(e);
   const far = Math.hypot(v.w, v.h, v.d);
-  const size = [v.w, v.h, v.d];
+  const { lo, hi, across } = leftBy(v, dir, section);
   const step = dir.map((c) => (c > 0 ? 1 : c < 0 ? -1 : 0));
   const reach = dir.map((c) => (c ? Math.abs(1 / c) : Number.POSITIVE_INFINITY));
   const o = [0, 0, 0];
   const cell = [0, 0, 0];
   const next = [0, 0, 0];
-  const met: Met = { t: 0, axis: 0, sign: 0 };
+  const met: Met = { t: 0, axis: 0, sign: 0, cut: false };
   const cast = (sx: number, sy: number): number => {
     // Its start, out past the subject toward the viewer, in grid cells.
     o[0] = v.w / 2 + e[0] * far + r[0] * sx + u[0] * sy;
@@ -113,11 +164,11 @@ function raysInto(v: Voxels, orbit: Orbit) {
     let axis = 0;
     for (let a = 0; a < 3; a++) {
       if (!dir[a]) {
-        if (o[a] < 0 || o[a] >= size[a]) return 0;
+        if (o[a] < lo[a] || o[a] >= hi[a]) return 0;
         continue;
       }
-      const t0 = (0 - o[a]) / dir[a];
-      const t1 = (size[a] - o[a]) / dir[a];
+      const t0 = (lo[a] - o[a]) / dir[a];
+      const t1 = (hi[a] - o[a]) / dir[a];
       if (Math.min(t0, t1) > enter) {
         enter = Math.min(t0, t1);
         axis = a;
@@ -128,7 +179,7 @@ function raysInto(v: Voxels, orbit: Orbit) {
     // Cell by cell along it (Amanatides & Woo), from where it comes in.
     for (let a = 0; a < 3; a++) {
       const p = o[a] + dir[a] * (enter + 1e-7);
-      const c = clamp(Math.floor(p), 0, size[a] - 1);
+      const c = clamp(Math.floor(p), lo[a], hi[a] - 1);
       cell[a] = c;
       next[a] = step[a]
         ? enter + ((step[a] > 0 ? c + 1 : c) - p) / dir[a]
@@ -141,6 +192,7 @@ function raysInto(v: Voxels, orbit: Orbit) {
         met.t = t;
         met.axis = axis;
         met.sign = step[axis];
+        met.cut = t === enter && axis === across;
         return word;
       }
       axis = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : next[1] < next[2] ? 1 : 2;
@@ -148,7 +200,7 @@ function raysInto(v: Voxels, orbit: Orbit) {
       if (t > leave) return 0;
       cell[axis] += step[axis];
       next[axis] += reach[axis];
-      if (cell[axis] < 0 || cell[axis] >= size[axis]) return 0;
+      if (cell[axis] < lo[axis] || cell[axis] >= hi[axis]) return 0;
     }
   };
   return { cast, met, far, e };
@@ -156,36 +208,39 @@ function raysInto(v: Voxels, orbit: Orbit) {
 
 /** The point of the subject's surface seen where `at` is, to turn about: `at` itself where
  *  nothing is. */
-export function surfaceAt(v: Voxels, orbit: Orbit, at: Vec): Vec {
+export function surfaceAt(v: Voxels, orbit: Orbit, at: Vec, section?: Section | null): Vec {
   if (!v.w || !v.h || !v.d) return at;
   const { r, u } = axesOf(orbit);
-  const { cast, met, far, e } = raysInto(v, orbit);
+  const { cast, met, far, e } = raysInto(v, orbit, section);
   if (!cast(dot(at, r), dot(at, u))) return at;
   const by = far - met.t - dot(at, e);
   return [at[0] + e[0] * by, at[1] + e[1] * by, at[2] + e[2] * by];
 }
 
 /** `v` from `orbit`, `side` pixels square at `scale` pixels a voxel, `at` in its middle; what no
- *  voxel covers is clear. */
+ *  voxel covers is clear. Cut by `section`, the cut itself is in the art's own colours and what is
+ *  seen past it darker, so what is solid there reads apart from what lies behind. */
 export function renderVoxels(
   v: Voxels,
   orbit: Orbit,
   side: number,
   scale: number,
   at: Vec = WHOLE.at,
+  section?: Section | null,
 ): ImageData {
   const out = new ImageData(side, side);
   if (!v.w || !v.h || !v.d) return out;
   const { r, u } = axesOf(orbit);
   const [cx, cy] = [dot(at, r), dot(at, u)];
-  const { cast, met } = raysInto(v, orbit);
+  const { cast, met } = raysInto(v, orbit, section);
+  const past = section ? PAST : SUN;
   for (let py = 0; py < side; py++)
     for (let px = 0; px < side; px++) {
       const word = cast(cx + (px + 0.5 - side / 2) / scale, cy + (side / 2 - py - 0.5) / scale);
       if (!word) continue;
       // The face looks back along the ray; rows run down, the light's y up.
       const lit = Math.max(0, (met.axis === 1 ? met.sign : -met.sign) * LIGHT[met.axis]);
-      const k = SHADOW + (SUN - SHADOW) * lit;
+      const k = met.cut ? SUN : (SHADOW + (SUN - SHADOW) * lit) * past;
       const i = 4 * (py * side + px);
       out.data[i] = (word & 255) * k;
       out.data[i + 1] = ((word >>> 8) & 255) * k;

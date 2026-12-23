@@ -70,6 +70,8 @@ export const editor = $state({
    *  while they are being drawn. A desk pref, like the grid. */
   tile: false,
   onion: true,
+  /** The slices either side of the one being drawn, faint, on a sprite in depth. */
+  neighbours: true,
   playing: false,
   fps: 6,
   /** The play head, driven by the preview and read by the frame strip, so both

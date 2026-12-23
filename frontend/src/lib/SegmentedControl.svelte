@@ -59,6 +59,7 @@
     background: var(--halo-bg-light);
   }
   .seg.fill {
+    box-sizing: border-box;
     width: 100%;
   }
   .seg.fill button {

@@ -7,7 +7,7 @@ import { endPerspective, perspective } from "./perspective.svelte";
 import { dropFloat, floating, selection } from "./selection.svelte";
 import { editor } from "./state.svelte";
 import { allNodes, partAt, pathKey, resolvePart } from "./tree.svelte";
-import { endTurn, turning } from "./turn.svelte";
+import { cancelTurn, endTurn, turning } from "./turn.svelte";
 
 // Opening a document, and pointing the tools at a node in it. Both end every
 // state measured in the old terms — the turn, the float, the selection.
@@ -58,10 +58,19 @@ export const holdingWork = (): boolean =>
  * what is on disk.
  */
 export function adoptFromDisk(sprite: SpriteFile) {
+  putBack(sprite);
+  editor.dirty = false;
+}
+
+/** The whole document replaced by another copy of it, as one step undo can take back. A mode or a
+ *  float over the old one ends: the next nudge of it would put back what it was lifted from. */
+export function putBack(sprite: SpriteFile) {
+  cancelTurn();
+  endPerspective();
+  dropFloat();
   closeMenu();
   commit(sprite);
   settle();
-  editor.dirty = false;
 }
 
 /**

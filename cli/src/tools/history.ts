@@ -2,11 +2,22 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   bestOffset,
   carryEdits,
+  type CellEdit,
   frameEdits,
   fromJson,
   isPartRef,
+  mirrorSide,
+  opposite,
+  recutSlices,
+  type Side,
+  SIDES,
+  sidesOf,
+  sliceBody,
+  sliceOf,
   type SpriteBody,
   type SpriteFile,
+  uncuttable,
+  wayOf,
 } from "dab-core";
 import { z } from "zod";
 
@@ -19,27 +30,36 @@ import { arg, guard, registerWrite, say, summarise } from "./common";
 // read or written — the one the model last saw — since that is what "what did
 // they change" means.
 
-const from = z
+/** In place of a version: the file as git last committed it. */
+const COMMITTED = "committed";
+const since = z
   .string()
-  .describe("A version you read or wrote earlier — the file as it was before the change");
+  .describe(`A version you read or wrote earlier, or "${COMMITTED}": as git has it`);
 
 /** The file as it was at `version`, from what this server has seen. */
 function earlier(store: Store, file: string, version: string): SpriteFile {
-  const text =
+  return parsedAt(
     store.textAt(file, version) ??
-    fail(
-      `${file} at version ${version} is not one this server has seen — it keeps every version ` +
-        `it read or wrote since it started. Read the file now, and measure from that.`,
-      "missing",
-    );
+      fail(
+        `${file} at version ${version} is not one this server has seen — it keeps every version ` +
+          `it read or wrote since it started. Read the file now, and measure from that.`,
+        "missing",
+      ),
+    file,
+    version,
+  );
+}
+
+function parsedAt(text: string, file: string, version: string): SpriteFile {
   const parsed = fromJson(text);
   if ("errors" in parsed) fail(`${file} at version ${version} no longer parses as a sprite`);
   return parsed.sprite;
 }
 
-/** Every node of a sprite with its path: the sprite, its levels, its own parts. */
+/** Every node of a sprite with its path: the sprite, its slices, its levels, its own parts. */
 function nodes(s: SpriteBody): Map<string, SpriteBody> {
   const out = new Map<string, SpriteBody>([["", s]]);
+  s.slices?.forEach((_, i) => out.set(`#${i + 1}`, sliceBody(s, i + 1)!));
   for (const l of s.levels ?? []) out.set(`@${l.name}`, l);
   const walk = (n: SpriteBody, path: string[]) => {
     for (const p of n.parts ?? []) {
@@ -53,14 +73,34 @@ function nodes(s: SpriteBody): Map<string, SpriteBody> {
   return out;
 }
 
-/** Up to this many frames are shown as grids; the rest are named. */
+/** Up to this many of a node's frames are shown as grids, a sprite's slices counted with its own;
+ *  the rest are named. */
 const SHOWN = 4;
 
-/** One node's changes: the summary, then each changed frame before and after. */
-function nodeDiff(a: SpriteBody, b: SpriteBody): string[] {
-  const out = summarise(a, b);
+/** `a` cut the way `b` is, so that the same slice is the same place in the thing, and what to say
+ *  of it. Slices only stacked another way turn the thing, and stay as they are drawn. */
+function cutAs(a: SpriteFile, b: SpriteFile): { before: SpriteFile; said?: string } {
+  const [was, is] = [wayOf(a), wayOf(b)];
+  if (was === is || uncuttable(a) || uncuttable(b)) return { before: a };
+  const drawn = (s: SpriteFile) => JSON.stringify([s.frames, s.slices?.map((l) => l.frames)]);
+  return drawn(a) === drawn(b)
+    ? { before: a, said: `slices ${was} → ${is}: as drawn, so the thing is turned` }
+    : { before: recutSlices(a, is), said: `cut ${was} → ${is}; compared as it is cut now` };
+}
+
+/** What became what, the most first. */
+function swaps(cells: readonly CellEdit[]): string {
+  const n = new Map<string, number>();
+  for (const { was, now } of cells) n.set(`${was}→${now}`, (n.get(`${was}→${now}`) ?? 0) + 1);
+  const most = [...n].sort((x, y) => y[1] - x[1]);
+  const named = most.slice(0, 6).map(([swap, count]) => `${swap} ${count}`);
+  return named.join(", ") + (most.length > 6 ? " …" : "");
+}
+
+/** Each changed frame, before and after; `shown` counts the grids. */
+function frameDiff(a: SpriteBody, b: SpriteBody, shown: { n: number }): string[] {
+  const out: string[] = [];
   if (a.w !== b.w || a.h !== b.h) return out;
-  let shown = 0;
   for (let f = 0; f < Math.min(a.frames.length, b.frames.length); f++) {
     const cells = frameEdits(a.frames[f], b.frames[f]);
     if (!cells.length) continue;
@@ -70,8 +110,10 @@ function nodeDiff(a: SpriteBody, b: SpriteBody): string[] {
     const y0 = Math.max(0, Math.min(...ys) - 1);
     const x1 = Math.min(b.w - 1, Math.max(...xs) + 1);
     const y1 = Math.min(b.h - 1, Math.max(...ys) + 1);
-    const head = `frame ${f}: ${cells.length} cell${cells.length === 1 ? "" : "s"}, x ${x0}–${x1}, y ${y0}–${y1}`;
-    if (shown++ >= SHOWN) {
+    const head =
+      `frame ${f}: ${cells.length} cell${cells.length === 1 ? "" : "s"}, ` +
+      `x ${x0}–${x1}, y ${y0}–${y1} (${swaps(cells)})`;
+    if (shown.n++ >= SHOWN) {
       out.push(head);
       continue;
     }
@@ -84,32 +126,40 @@ function nodeDiff(a: SpriteBody, b: SpriteBody): string[] {
 }
 
 export function registerHistory(server: McpServer, store: Store) {
+  const from = async (file: string, version: string): Promise<SpriteFile> => {
+    if (version !== COMMITTED) return earlier(store, file, version);
+    const text = await store.committed(file);
+    return parsedAt(text ?? fail(`${file} is not committed in git`, "missing"), file, version);
+  };
+
   server.registerTool(
     "diff",
     {
       description:
         "What changed in a file between a version you read or wrote and now (or `to`): per " +
-        "node — the sprite, its parts, its levels — the size, palette and animation changes, " +
-        "and each changed frame's cells before and after, ruled. The way to see what the " +
-        "person drew in the editor since you last looked.",
+        "node — the sprite, its slices, its parts, its levels — the size, palette and animation " +
+        "changes, and each changed frame's cells: what became what, and the first few before and " +
+        "after, ruled. Slices cut another way since are compared place for place. The way to see " +
+        "what the person drew in the editor since you last looked.",
       inputSchema: {
         file: arg.file,
-        from,
+        from: since,
         to: z.string().optional().describe("Another version to compare with; default: now"),
         node: z.string().optional().describe("Only this node and what is inside it"),
       },
     },
     guard(async (a) => {
-      const before = earlier(store, a.file, a.from);
       const now = a.to ? null : await store.load(a.file);
       const after = now?.sprite ?? earlier(store, a.file, a.to!);
+      const { before, said } = cutAs(await from(a.file, a.from), after);
       const label = now?.file ?? a.file;
       const toVersion = now?.version ?? a.to!;
       const only = parseNode(a.node).join("/");
       const inside = (key: string) => !a.node || key === only || key.startsWith(`${only}/`);
       const was = nodes(before);
       const is = nodes(after);
-      const lines: string[] = [];
+      const lines: string[] = said ? [said] : [];
+      const own = { n: 0 };
       for (const key of new Set([...was.keys(), ...is.keys()])) {
         if (!inside(key)) continue;
         const name = where(label, key ? key.split("/") : []);
@@ -118,7 +168,10 @@ export function registerHistory(server: McpServer, store: Store) {
         if (!x) lines.push(`${name}: added, ${y!.w}×${y!.h}`);
         else if (!y) lines.push(`${name}: removed`);
         else {
-          const d = nodeDiff(x, y);
+          // A slice has the sprite's palette, animations and size: those are said once, there.
+          const slice = key.startsWith("#");
+          const shown = slice || !key ? own : { n: 0 };
+          const d = [...(slice ? [] : summarise(x, y)), ...frameDiff(x, y, shown)];
           if (d.length) lines.push(`${name}:`, ...d.map((l) => l.replace(/^/gm, "  ")));
         }
       }
@@ -145,7 +198,7 @@ export function registerHistory(server: McpServer, store: Store) {
         file: arg.file,
         version: arg.version,
         node: arg.node,
-        from,
+        from: since,
         frame: arg.frame.describe("The frame the edit was made on"),
         to: z
           .array(
@@ -160,8 +213,8 @@ export function registerHistory(server: McpServer, store: Store) {
         force: z.boolean().optional().describe("Paint over what the target has; default false"),
       },
     },
-    (a) => {
-      const base = earlier(store, a.file, a.from);
+    async (a) => {
+      const base = await from(a.file, a.from);
       return {
         node: a.node,
         fn: (n, { label, notes }) => {
@@ -198,6 +251,77 @@ export function registerHistory(server: McpServer, store: Store) {
             );
           }
           return { ...n, frames };
+        },
+      };
+    },
+  );
+  registerWrite(
+    server,
+    store,
+    "mirror",
+    {
+      description:
+        "Draw one half over the other as its mirror image, for a thing drawn on one side only: " +
+        "`from` is the side to keep, of the thing as it stands, whichever way its slices are cut " +
+        "(front and back are for a sprite with slices). With `since`, only what that side has " +
+        "had drawn since a version goes over, and what only the other side has had drawn stays. " +
+        "The middle is the grid's unless `at` says. Narrow it to a region (x, y, w, h), to " +
+        "`slices` or to `frames`. Holes go over as well as cells.",
+      inputSchema: {
+        file: arg.file,
+        version: arg.version,
+        node: arg.node,
+        from: z.enum(SIDES as [Side, ...Side[]]),
+        since: since.optional(),
+        at: z
+          .number()
+          .multipleOf(0.5)
+          .optional()
+          .describe("The middle: a column, row or slice, or a half between two of them"),
+        x: z.number().int().min(0).optional(),
+        y: z.number().int().min(0).optional(),
+        w: z.number().int().min(1).optional(),
+        h: z.number().int().min(1).optional(),
+        slices: z.array(z.number().int().min(0)).optional().describe("0 is the sprite's own grid"),
+        frames: z.array(arg.frame).optional(),
+      },
+    },
+    async (a) => {
+      const path = parseNode(a.node);
+      if (sliceOf(path) !== null) {
+        fail(
+          `a slice is one layer of the sprite: leave node out, and pass slices [${path[0].slice(1)}]`,
+        );
+      }
+      const base = a.since ? await from(a.file, a.since) : null;
+      return {
+        node: a.node,
+        fn: (n, { label, notes }) => {
+          const has = sidesOf(n);
+          if (!has.includes(a.from)) {
+            fail(`${label} has no ${a.from} half; it can be mirrored from ${has.join(", ")}`);
+          }
+          for (const f of a.frames ?? []) checkFrame(n, label, f);
+          const was = base ? findNode(base, `${label} at ${a.since}`, path) : undefined;
+          const [x0, y0] = [a.x ?? 0, a.y ?? 0];
+          const [x1, y1] = [x0 + (a.w ?? n.w), y0 + (a.h ?? n.h)];
+          const done = mirrorSide(n, a.from, {
+            at: a.at,
+            frames: a.frames,
+            since: was,
+            only: (x, y, slice) =>
+              x >= x0 && x < x1 && y >= y0 && y < y1 && (a.slices?.includes(slice) ?? true),
+          });
+          const to = opposite(a.from);
+          notes.push(
+            `${done.changed} cells of the ${to} drawn from the ${a.from}, ${done.over} of them over ` +
+              `something else`,
+          );
+          if (done.kept) notes.push(`${done.kept} only the ${to} has had drawn since are left`);
+          if (done.off) notes.push(`${done.off} would be off the grid`);
+          if (n.parts?.length)
+            notes.push("its parts are placed over it, not drawn into it, so they stay");
+          return done.body;
         },
       };
     },

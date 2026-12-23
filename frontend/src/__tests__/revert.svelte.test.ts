@@ -7,7 +7,7 @@ import { mount, unmount } from "svelte";
 import { beforeEach, expect, test } from "vitest";
 
 import App from "../App.svelte";
-import { editor, history, loadSprite, paint } from "../lib/editor.svelte";
+import { editor, history, loadSprite, paint, undoEdit } from "../lib/editor.svelte";
 import { clearDraft, forgetSaved, rememberDraft, rememberSaved } from "../lib/persist";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -67,30 +67,10 @@ test("after a reload the work is back, and undo is not — so Revert is offered"
   expect(button?.disabled).toBe(false);
 });
 
-test("Revert asks first, and a dismissal changes nothing", async () => {
+test("Revert puts back what was saved, clears the draft with it, and is one step to undo", async () => {
   app = await reloadOnto(EDITED, SAVED);
   revertButton(app.host)!.click();
   await sleep(60);
-  const dialog = document.querySelector(".veil, dialog, [role=dialog]");
-  expect(dialog).toBeTruthy();
-  // Escape is the dismissal every dialog here takes.
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  await sleep(60);
-  expect(editor.sprite.frames[0]).toEqual(["AABB", "BBBB"]);
-  expect(editor.dirty).toBe(true);
-});
-
-test("confirming puts back what is on disk, and clears the draft with it", async () => {
-  app = await reloadOnto(EDITED, SAVED);
-  revertButton(app.host)!.click();
-  await sleep(60);
-  const confirm = [...document.querySelectorAll("button")].find(
-    (b) => b.textContent?.trim() === "Discard",
-  );
-  expect(confirm).toBeTruthy();
-  confirm!.click();
-  await sleep(80);
 
   expect(editor.sprite.frames[0]).toEqual(["AA..", "...."]);
   expect(editor.dirty).toBe(false);
@@ -99,6 +79,10 @@ test("confirming puts back what is on disk, and clears the draft with it", async
   expect(recallDraft()).toBe(null);
   // And with nothing unsaved, there is nothing to revert.
   expect(revertButton(app.host)).toBeUndefined();
+
+  undoEdit();
+  expect(editor.sprite.frames[0]).toEqual(["AABB", "BBBB"]);
+  expect(editor.dirty).toBe(true);
 });
 
 test("a sprite that has never been saved has nothing to go back to, and says so", async () => {

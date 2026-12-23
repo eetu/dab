@@ -8,7 +8,7 @@
   let { open, onclose, onexample }: Props = $props();
 
   const KEYS: [string, string][] = [
-    ["⌘S", "Save in place (Chrome and Edge), or download"],
+    ["⌘S", "Save now: in place, or as a download"],
     ["⌘Z / ⇧⌘Z", "Undo / redo"],
     ["⌘A / ⌘C / ⌘X / ⌘V", "Select all, copy, cut, paste; the whole frame if nothing is selected"],
     ["Esc", "Cancel the drag, the playing or the paste, then deselect"],
@@ -16,7 +16,7 @@
     ["⌫", "Delete the selection or the picked part"],
     [", / .", "Previous / next frame"],
     ["P / N", "Play or stop · onion skin"],
-    ["T", "Front, top or side of a sprite in depth"],
+    ["T / ⇧N", "A sprite in depth: front, top or side · the slices either side"],
     ["Space-drag / ⌘-wheel", "Pan · zoom at the cursor (0 fits, + and − step)"],
     ["⌥-click", "Take the colour under the cursor, with any tool"],
     ["⌘B / ⌘⌥B / ⌘J", "Show or hide the left panel, the right panel, the frames"],
@@ -29,8 +29,9 @@
       <h3>The idea</h3>
       <p>
         A sprite is rows of characters and a palette, saved as JSON. <code>.</code> is transparent,
-        and <code>#rrggbbaa</code> is a colour you can see through. Open a folder, draw, and ⌘S saves
-        in place. Unsaved work survives a reload, and Revert goes back to the file.
+        and <code>#rrggbbaa</code> is a colour you can see through. Under your dev server a sprite saves
+        itself as you draw, and Revert goes back to how it was when you opened it. In a folder you open
+        yourself, ⌘S saves in place.
       </p>
       <h3>Right-click everything</h3>
       <p>
@@ -55,7 +56,7 @@
         voxel further on, and the sprite's ⋯ adds one. Front, Top and Side in the header cut the
         same voxels along another axis, so you can draw a car's flank, its roof and its nose each
         flat on. The 3D panel shows the whole thing: drag to turn it, pinch to zoom in on a detail,
-        and it turns about that.
+        and it turns about that. Cut it from a side there to look inside.
       </p>
       <h3>Colours</h3>
       <p>

@@ -46,6 +46,14 @@ export const FACES: Record<Way, { side: string; next: string }> = {
 /** Whether the open sprite is a thing in depth, to be drawn from more than one side. */
 export const inDepth = (): boolean => !!(editor.sprite.slices?.length || editor.sprite.stack);
 
+/** The slices before and after the one in hand, as this frame of them is drawn. */
+export function neighbourSlices(): { before?: string[]; after?: string[] } {
+  const n = editor.path.length ? sliceOf(editor.path) : 0;
+  if (n === null) return {};
+  const all = [editor.sprite, ...(editor.sprite.slices ?? [])];
+  return { before: all[n - 1]?.frames[editor.frame], after: all[n + 1]?.frames[editor.frame] };
+}
+
 /** Its slices going `way` from its grid, as they are drawn. */
 export function stackSlices(way: Way) {
   const next = stackSlicesIn(editor.sprite, way);

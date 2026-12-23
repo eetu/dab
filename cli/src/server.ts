@@ -14,8 +14,8 @@ const INSTRUCTIONS = `dab sprites: JSON files of rows of characters plus the pal
 - Coordinates are zero-based, x right and y down, in the pixels of the node named.
 - A node is the sprite (omit \`node\`), a part by path ("doorL/handle"), or a level ("@far").
 - Every read returns a version; every write must quote the one it was based on, and answers
-  with the next. A refused write means the file changed (often the person saved it in the
-  editor) — read it again.
+  with the next. The editor saves as the person draws, so a refused write is most often them
+  drawing: \`diff\` from your version shows what, and the edit goes on top of it.
 - Rows are the working representation: read_frame to see coordinates, put_rows / set_pixels /
   draw to write. render is for looking — at a frame, a strip, or a lineup of sprites at one scale.
 - One write is one change in the file and one undo step in the editor, so a change made of

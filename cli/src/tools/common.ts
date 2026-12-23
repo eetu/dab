@@ -105,7 +105,10 @@ export async function editNode(store: Store, t: Target, plan: Plan): Promise<Res
 
 /** The write tools, by name: what each takes, and the plan it makes — so a
  *  batch takes the same arguments as the tools it is made of. */
-export const writes = new Map<string, { schema: z.ZodType; plan: (args: never) => Plan }>();
+export const writes = new Map<
+  string,
+  { schema: z.ZodType; plan: (args: never) => Plan | Promise<Plan> }
+>();
 
 /** Register a write tool: the tool itself, and its entry in `writes`. */
 export function registerWrite<S extends z.ZodRawShape>(
@@ -113,13 +116,15 @@ export function registerWrite<S extends z.ZodRawShape>(
   store: Store,
   name: string,
   config: { description: string; inputSchema: S },
-  plan: (args: z.infer<z.ZodObject<S>>) => Plan,
+  plan: (args: z.infer<z.ZodObject<S>>) => Plan | Promise<Plan>,
 ) {
   writes.set(name, { schema: z.object(config.inputSchema), plan });
   server.registerTool(
     name,
     config,
-    guard(async (a: z.infer<z.ZodObject<S>>) => editNode(store, a as Target, plan(a))) as never,
+    guard(async (a: z.infer<z.ZodObject<S>>) =>
+      editNode(store, a as Target, await plan(a)),
+    ) as never,
   );
 }
 

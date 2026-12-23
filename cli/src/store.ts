@@ -1,6 +1,8 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 
 import {
   fromJson,
@@ -43,8 +45,9 @@ export const versionOf = (text: string): string =>
 export function checkVersion(file: string, base: string, current: string): void {
   if (base === current) return;
   fail(
-    `${file} changed on disk since version ${base} (it is now ${current}) — someone saved it. ` +
-      `Read it again and redo the edit against what is there now.`,
+    `${file} changed on disk since version ${base} (it is now ${current}), as it does when the ` +
+      `person draws. Read it again, or \`diff\` from that version, and redo the edit on what is ` +
+      `there now.`,
     "stale",
     current,
   );
@@ -59,6 +62,19 @@ const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === "ENOENT";
 /** Versions of a file kept for `diff` and `carry`, the newest this many. */
 const KEPT = 64;
 
+/** The last write to each file, whichever store it is through: they go one at a time, or two based
+ *  on one version could both find it still there. */
+const writing = new Map<string, Promise<unknown>>();
+
+async function inTurn<T>(abs: string, write: () => Promise<T>): Promise<T> {
+  const mine = (writing.get(abs) ?? Promise.resolve()).then(write);
+  const done = mine.catch(() => {});
+  writing.set(abs, done);
+  await done;
+  if (writing.get(abs) === done) writing.delete(abs);
+  return mine;
+}
+
 export class Store {
   /** Every version of a file this store has read or written, by file then
    *  version — what "since the version I read" is measured from. */
@@ -68,6 +84,12 @@ export class Store {
 
   static async open(root: string): Promise<Store> {
     return new Store(await realpath(root));
+  }
+
+  /** The same folder for someone else: the versions they read and write are not among those that
+   *  this one's reader has seen. */
+  another(): Store {
+    return new Store(this.root);
   }
 
   private remember(rel: string, text: string): void {
@@ -84,6 +106,17 @@ export class Store {
     const name = file.endsWith(".json") ? file : `${file}.json`;
     const rel = path.relative(this.root, path.resolve(this.root, name)).split(path.sep).join("/");
     return this.seen.get(rel)?.get(version) ?? null;
+  }
+
+  /** `file` as git last committed it, or null: no repository, or never committed. */
+  async committed(file: string): Promise<string | null> {
+    const { abs } = await this.locate(file);
+    const args = ["cat-file", "blob", `HEAD:./${path.basename(abs)}`];
+    const options = { cwd: path.dirname(abs), maxBuffer: 1 << 26 };
+    return promisify(execFile)("git", args, options).then(
+      (r) => r.stdout,
+      () => null,
+    );
   }
 
   /** `file` as a path inside the root: `car`, `car.json` and `cars/car.json`
@@ -145,6 +178,10 @@ export class Store {
     if (errors.length) {
       fail(`that edit would make ${rel} invalid:\n- ${errors.join("\n- ")}`, "invalid");
     }
+    return inTurn(abs, () => this.write(rel, abs, base, sprite));
+  }
+
+  private async write(rel: string, abs: string, base: string | null, sprite: SpriteFile) {
     const now = await this.current(abs);
     if (now !== null) this.remember(rel, now);
     if (base === null && now !== null) {
