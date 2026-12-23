@@ -6,6 +6,11 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The cross-section moves by its dashed line** in the 3D panel, and you draw on the slice it is cut
+  at, from whichever side it is cut. The eye beside the slider turns that off.
+
 ## [0.2.7] - 2026-12-23
 
 ### Added

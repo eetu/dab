@@ -43,6 +43,16 @@ test("close up on its roof, in 3D", async () => {
   await rig.shot("63-depth-close");
 });
 
+test("cut across, the slice it is cut at in hand", async () => {
+  if (panels.folded.voxels) toggleFold("voxels");
+  const rig = await open(deep());
+  onTestFinished(rig.stop);
+  await rig.click('[aria-label="Cut it across"] [aria-label="Front"]');
+  await rig.shot("64-depth-cut");
+  await rig.click('[aria-label="Cut it across"] [aria-label="Side"]');
+  await rig.shot("64-depth-cut-side");
+});
+
 test("the help", async () => {
   const rig = await open(deep());
   onTestFinished(rig.stop);

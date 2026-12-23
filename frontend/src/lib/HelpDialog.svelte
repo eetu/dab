@@ -56,7 +56,9 @@
         voxel further on, and the sprite's ⋯ adds one. Front, Top and Side in the header cut the
         same voxels along another axis, so you can draw a car's flank, its roof and its nose each
         flat on. The 3D panel shows the whole thing: drag to turn it, pinch to zoom in on a detail,
-        and it turns about that. Cut it from a side there to look inside.
+        and it turns about that. Cut it from a side there to look inside, and drag the dashed line
+        to move the cut. The canvas turns to that side and shows the slice it is cut at, unless you
+        shut the eye beside the slider.
       </p>
       <h3>Colours</h3>
       <p>
