@@ -10,6 +10,7 @@ import { mount, unmount } from "svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import App from "../App.svelte";
+import { settle } from "../lib/dialog.svelte";
 import { editor, history, loadSprite, undoEdit } from "../lib/editor.svelte";
 import {
   Conflict,
@@ -41,11 +42,16 @@ function fakeApi() {
   const disk = new Map<string, { text: string; version: string }>();
   const write = (file: string, text: string) => disk.set(file, { text, version: `v${++n}` });
   const calls: Call[] = [];
+  /** Whether the dev server runs. */
+  const server = { up: true };
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
   const fetch = async (url: string, init: RequestInit = {}) => {
-    const path = new URL(url, location.href).pathname;
+    if (!server.up) throw new TypeError("Failed to fetch");
+    const { pathname: path, searchParams } = new URL(url, location.href);
+    const meant = searchParams.get("root");
+    if (meant && meant !== ROOT) return json(409, { error: "another folder" });
     if (!path.startsWith("/__dab/api/files")) return new Response("", { status: 404 });
     const file = decodeURIComponent(path.slice("/__dab/api/files/".length));
     const headers = (init.headers ?? {}) as Record<string, string>;
@@ -71,7 +77,7 @@ function fakeApi() {
     write(file, String(init.body));
     return json(200, { file, version: disk.get(file)!.version, changed: true });
   };
-  return { disk, write, calls, fetch };
+  return { disk, write, calls, fetch, server };
 }
 
 let api: ReturnType<typeof fakeApi>;
@@ -80,8 +86,12 @@ let api: ReturnType<typeof fakeApi>;
 class FakeFeed {
   static open: FakeFeed[] = [];
   onmessage: ((e: MessageEvent<string>) => void) | null = null;
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  readyState = 1;
   constructor(readonly url: string) {
     FakeFeed.open.push(this);
+    queueMicrotask(() => this.onopen?.());
   }
   close() {
     FakeFeed.open = FakeFeed.open.filter((f) => f !== this);
@@ -96,13 +106,23 @@ function theyWrote(file: string, rows: string) {
   }
 }
 
+/** Draw `rows` in the editor, unsaved. */
+function draw(rows: string) {
+  editor.sprite = { ...editor.sprite, frames: [[rows]] };
+  editor.dirty = true;
+}
+
 beforeEach(() => {
   api = fakeApi();
   api.write("sign.json", toJson(sign("AB")));
   vi.stubGlobal("fetch", api.fetch);
   vi.stubGlobal("EventSource", FakeFeed);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  // Nothing saves itself behind a question, so one left open is not left for the next test.
+  settle(null);
+});
 
 test("a served folder is found, and a save quotes the version it was listed at", async () => {
   const folder = (await servedFolder())!;
@@ -341,4 +361,209 @@ test("this tab's own save coming back on the feed is not news", async () => {
   } finally {
     stop();
   }
+});
+
+/** The header's word on the open sprite: Unsaved, Saving… or Saved. */
+const label = (host: HTMLElement) => host.querySelector("header button.save")?.textContent?.trim();
+const disk = (file = "sign.json") => JSON.parse(api.disk.get(file)!.text).frames[0];
+const puts = () => api.calls.filter((c) => c.method === "PUT").length;
+
+test("an open file saves itself once you pause, one write for a run of edits", async () => {
+  const { host, stop } = await openSign();
+  try {
+    expect(label(host)).toBe("Saved");
+    for (const rows of [".B", "BB", "BA"]) {
+      draw(rows);
+      await sleep(100);
+      expect(label(host)).toBe("Saving…");
+    }
+    expect(puts()).toBe(0);
+    await sleep(600);
+    expect(disk()).toEqual(["BA"]);
+    expect(puts()).toBe(1);
+    expect(label(host)).toBe("Saved");
+    expect(editor.dirty).toBe(false);
+  } finally {
+    stop();
+  }
+});
+
+test("what it saved, undo takes back on disk too, and so does the model's write", async () => {
+  const { stop } = await openSign();
+  try {
+    theyWrote("sign.json", "AA");
+    await sleep(60);
+    undoEdit();
+    await sleep(600);
+    expect(disk()).toEqual(["AB"]);
+    expect(editor.sprite.frames[0]).toEqual(["AB"]);
+  } finally {
+    stop();
+  }
+});
+
+test("Revert goes back to the file as it was opened, and after a reload still does", async () => {
+  const revert = (host: HTMLElement) =>
+    [...host.querySelectorAll("header button")].find((b) => b.textContent?.trim() === "Revert") as
+      HTMLButtonElement | undefined;
+  const row = (host: HTMLElement) =>
+    [...host.querySelectorAll("button")].find((b) => b.title === "Open sign.json") ??
+    [...host.querySelectorAll<HTMLElement>("li button")].find((b) =>
+      b.textContent?.includes("sign"),
+    )!;
+  let app = await mountApp();
+  try {
+    loadSprite({ ...sign(".."), name: "untitled" }, null);
+    await sleep(20);
+    row(app.host).click();
+    await sleep(60);
+    expect(editor.file).toBe("sign.json");
+    expect(revert(app.host)).toBeUndefined();
+    draw("BB");
+    await sleep(600);
+    expect(disk()).toEqual(["BB"]);
+    expect(revert(app.host)).toBeTruthy();
+
+    app.stop();
+    app = await mountApp();
+    expect(editor.sprite.frames[0]).toEqual(["BB"]);
+    revert(app.host)!.click();
+    await sleep(600);
+    expect(disk()).toEqual(["AB"]);
+    expect(label(app.host)).toBe("Saved");
+    undoEdit();
+    expect(editor.sprite.frames[0]).toEqual(["BB"]);
+  } finally {
+    app.stop();
+  }
+});
+
+test("a file someone else wrote is in the way until you choose: Save asks, Revert takes theirs", async () => {
+  const { host, stop } = await openSign();
+  try {
+    draw("BB");
+    theyWrote("sign.json", "AA");
+    await sleep(700);
+    expect(disk()).toEqual(["AA"]);
+    expect(label(host)).toBe("Unsaved");
+    draw(".B"); // and drawing on does not write over it either
+    await sleep(700);
+    expect(disk()).toEqual(["AA"]);
+    expect(puts()).toBe(0);
+
+    [...host.querySelectorAll("header button")]
+      .find((b) => b.textContent?.trim() === "Revert")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await sleep(20);
+    expect(editor.sprite.frames[0]).toEqual(["AA"]);
+    expect(label(host)).toBe("Saved");
+    undoEdit();
+    expect(editor.sprite.frames[0]).toEqual([".B"]);
+  } finally {
+    stop();
+  }
+});
+
+test("a rename moves the file, but not onto another sprite's", async () => {
+  api.write("boat.json", toJson(sign("AA", "boat")));
+  const { host, stop } = await openSign();
+  try {
+    editor.sprite = { ...editor.sprite, name: "boat" };
+    editor.dirty = true;
+    await sleep(600);
+    expect(editor.status).toContain("boat.json already exists");
+    expect(label(host)).toBe("Unsaved");
+    expect(disk("boat.json")).toEqual(["AA"]);
+
+    editor.sprite = { ...editor.sprite, name: "board" };
+    await sleep(600);
+    expect([...api.disk.keys()].sort()).toEqual(["board.json", "boat.json"]);
+    expect(editor.file).toBe("board.json");
+    expect(label(host)).toBe("Saved");
+  } finally {
+    stop();
+  }
+});
+
+test("the server stops and comes back: the work is kept, and saved when it can be", async () => {
+  const { host, stop } = await openSign();
+  try {
+    api.server.up = false;
+    FakeFeed.open[0].onerror?.();
+    draw("BB");
+    await sleep(2700);
+    expect(host.textContent).toContain("Folder: sprites, offline");
+    expect(label(host)).toBe("Unsaved");
+    expect(editor.dirty).toBe(true);
+    (host.querySelector("header button.save") as HTMLButtonElement).click();
+    await sleep(60);
+    expect(editor.status).toContain("not saved — the dev server is not running");
+
+    api.server.up = true;
+    FakeFeed.open[0].onopen?.();
+    await sleep(700);
+    expect(host.textContent).not.toContain("offline");
+    expect(disk()).toEqual(["BB"]);
+    expect(label(host)).toBe("Saved");
+  } finally {
+    stop();
+  }
+});
+
+test("a file changed while the server was gone is not written over when it is back", async () => {
+  const { host, stop } = await openSign();
+  try {
+    api.server.up = false;
+    draw("BB");
+    await sleep(700);
+    api.write("sign.json", toJson(sign("AA")));
+    api.server.up = true;
+    FakeFeed.open[0].onopen?.();
+    await sleep(700);
+    expect(disk()).toEqual(["AA"]);
+    expect(editor.sprite.frames[0]).toEqual(["BB"]);
+    expect(editor.status).toContain("your edits are kept, and Save asks first");
+    expect(label(host)).toBe("Unsaved");
+  } finally {
+    stop();
+  }
+});
+
+test("a clean file that changed while the server was gone, or unheard, is followed", async () => {
+  const { stop } = await openSign();
+  try {
+    api.write("sign.json", toJson(sign("AA"))); // no word of it on the feed
+    theyWrote("boat.json", "AB");
+    await sleep(60);
+    expect(editor.sprite.frames[0]).toEqual(["AA"]);
+    expect(history.undo).toBe(1);
+  } finally {
+    stop();
+  }
+});
+
+test("a draft comes back based on what it was drawn on, so it does not save itself over a newer file", async () => {
+  rememberDraft(sign("BB"), "sign.json", ROOT, "v0");
+  const { host, stop } = await mountApp();
+  try {
+    expect(editor.sprite.frames[0]).toEqual(["BB"]);
+    expect(editor.status).toContain("sign.json has changed on disk since");
+    await sleep(600);
+    expect(label(host)).toBe("Unsaved");
+    (host.querySelector("header button.save") as HTMLButtonElement).click();
+    await sleep(80);
+    const buttons = [...document.querySelectorAll("button")].map((b) => b.textContent?.trim());
+    expect(buttons).toContain("Overwrite");
+    expect(api.disk.get("sign.json")!.text).toBe(toJson(sign("AB")));
+  } finally {
+    stop();
+  }
+});
+
+test("a tab whose server now serves another folder saves nothing into it", async () => {
+  const folder = (await servedFolder())! as Folder & { kind: "served" };
+  await listSprites(folder);
+  const elsewhere = { ...folder, id: "/work/other/src/sprites" };
+  await expect(saveSprite(elsewhere, sign("BB"), "sign.json")).rejects.toThrow("another folder");
+  expect(api.disk.get("sign.json")!.text).toBe(toJson(sign("AB")));
 });

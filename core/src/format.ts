@@ -45,11 +45,16 @@ export type SpriteBody = {
   /** What lies behind its own grid, a voxel deep each, front to back — see
    *  `Slice`. The sprite itself carries them; a part or a level does not. */
   slices?: Slice[];
-  /** Which way its slices go from its grid: `back` (unless given), the grid its front and each
-   *  slice a voxel further from the eye; or `down`, the grid its top seen from above (its first
-   *  row the back, its last the front) and each slice a voxel lower. The sprite itself says. */
-  stack?: "back" | "down";
+  /** Which way its slices go from its grid (`Way`), `back` unless given. The sprite itself says. */
+  stack?: Way;
 };
+
+/**
+ * Which way a sprite's slices go from its grid, a voxel a slice: `back`, the grid its front;
+ * `down`, the grid its top seen from above (first row the back, last the front); `left`, the
+ * grid its side seen from the right (first column the front, last the back).
+ */
+export type Way = "back" | "down" | "left";
 
 /**
  * One layer of a sprite in depth: the subject a voxel further back than the one in
@@ -60,9 +65,8 @@ export type SpriteBody = {
  * move. Only frames: a slice is the same grid further back, so its size, palette,
  * variants and animations are the sprite's — one palette colours the whole thing,
  * and a cell's colour is still `variant?.[ch] ?? palette[ch]`. A `name` is a label
- * for whoever draws it ("tread"); its path is still its place, `#n`. Stacked `down`
- * (`SpriteBody.stack`), a slice is the subject a voxel lower than the one above it,
- * seen from above: a duck drawn a floor at a time, the top of its head first.
+ * for whoever draws it ("tread"); its path is still its place, `#n`. Slices may go
+ * another way than back (`Way`): a duck drawn a floor at a time, the top of its head first.
  */
 export type Slice = { name?: string; frames: string[][] };
 

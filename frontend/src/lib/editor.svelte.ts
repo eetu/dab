@@ -41,6 +41,8 @@ export {
   newSprite,
   pickAllParts,
   pickNode,
+  pickParts,
+  putBack,
   rename,
   selectNode,
 } from "./editor/document.svelte";
@@ -49,6 +51,7 @@ export { exportImage, type ExportKind, exportPlan } from "./editor/export.svelte
 export { addFrame, duplicateFrame, moveFrame, removeFrame } from "./editor/frames.svelte";
 export { canRedo, canUndo, history, redoEdit, undoEdit } from "./editor/history.svelte";
 export { addLevel, removeLevel, renameLevel } from "./editor/levels.svelte";
+export { mirrored, mirrorFrom, mirrorSides } from "./editor/mirror.svelte";
 export {
   addColour,
   adoptFromBundle,
@@ -97,6 +100,8 @@ export {
   stampPerspective,
 } from "./editor/perspective.svelte";
 export {
+  afloat,
+  boxOn,
   clearSelection,
   clipboard,
   dropPaste,
@@ -111,14 +116,25 @@ export {
   selectColourAt,
   selection,
   selectShapeAt,
+  selectShapes,
 } from "./editor/selection.svelte";
-export { addSlice, removeSlice, renameSlice, stackSlices } from "./editor/slices.svelte";
+export {
+  addSlice,
+  FACES,
+  inDepth,
+  neighbourSlices,
+  recutSlices,
+  removeSlice,
+  renameSlice,
+  stackSlices,
+} from "./editor/slices.svelte";
 export { editor, type Tool, TOOLS } from "./editor/state.svelte";
 export {
   activeHidden,
   activeNode,
   activeRef,
   allNodes,
+  blocked,
   frameOf,
   nodeOrigin,
   parentNode,

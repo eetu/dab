@@ -133,7 +133,7 @@
     class:across={turning.axis === "x"}
     style:left={turning.axis === "y" ? `${(origin.x + turning.hinge) * px}px` : "0"}
     style:top={turning.axis === "x" ? `${(origin.y + turning.hinge) * px}px` : "0"}
-    title="Drag the hinge — the line the art turns about"
+    title="Drag the hinge"
     aria-label="Hinge"
     onpointerdown={(e) => {
       e.stopPropagation();

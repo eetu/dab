@@ -18,6 +18,10 @@ import { type Refusal, type Store, ToolError } from "./store";
 //   GET    /events         server-sent events: { file, version } each time a
 //                          sprite in the root is written or removed (null)
 //
+// `?root=` on any of them is the folder it is meant for: a tab outlives the
+// server it was opened from, and the next one on the port may serve another
+// project, which answers 409.
+//
 // A stale write is 412 with the version on disk now.
 
 const STATUS: Record<Refusal, number> = {
@@ -33,7 +37,9 @@ const LIMIT = 4 << 20;
 
 type Next = (err?: unknown) => void;
 
-export function filesApi(store: Store) {
+export function filesApi(served: Store) {
+  // Its own: the editor saves as it is drawn in, and `diff` is for the versions a model has read.
+  const store = served.another();
   const changes = feed(store);
   return (req: IncomingMessage, res: ServerResponse, next?: Next) => {
     handle(store, changes, req, res, next).catch((e: unknown) => {
@@ -59,6 +65,10 @@ async function handle(
   // The API writes files: it answers this machine, and only under a name for
   // it, so neither the LAN (`vite --host`) nor a rebinding page can reach it.
   if (!local(req)) return send(res, 403, { error: "dab's files answer only on this machine" });
+  const meant = url.searchParams.get("root");
+  if (meant !== null && meant !== store.root) {
+    return send(res, 409, { error: `this serves ${store.root}, not ${meant}` });
+  }
   if (head === "events") return changes.subscribe(res);
   const file = rest.map(decodeURIComponent).join("/");
 
@@ -146,10 +156,10 @@ function feed(store: Store) {
       res.writeHead(200, {
         "content-type": "text/event-stream",
         "cache-control": "no-cache",
-        connection: "keep-alive",
       });
-      res.write(": dab\n\n");
       clients.add(res);
+      // How soon to try again when this server stops and starts, in ms.
+      res.write("retry: 1000\n: dab\n\n");
       if (!watcher) start();
       // A comment now and then, so nothing between here and the tab decides
       // the connection is idle.
@@ -183,7 +193,9 @@ const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
  *  here that can write a file answers, and nothing else. */
 export function local(req: IncomingMessage): boolean {
   if (!LOOPBACK.has(req.socket.remoteAddress ?? "")) return false;
-  const host = (req.headers.host ?? "").replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
+  // Over https Vite speaks HTTP/2, which says the host as `:authority`.
+  const said = req.headers.host ?? (req.headers[":authority"] as string | undefined) ?? "";
+  const host = said.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
   return host === "localhost" || host.endsWith(".localhost") || LOOPBACK.has(host);
 }
 

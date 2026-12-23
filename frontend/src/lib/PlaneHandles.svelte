@@ -84,7 +84,7 @@
     class="anchor"
     style:left={`${(origin.x + perspective.x) * px}px`}
     style:top={`${(origin.y + perspective.y) * px}px`}
-    title="Drag the anchor — where the plane is pinned, and true size"
+    title="Drag the anchor: the plane is at true size here"
     aria-label="Plane anchor"
     onpointerdown={dragAnchor}
   ></button>

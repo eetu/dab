@@ -12,14 +12,13 @@
   let { open, onclose }: Props = $props();
 
   const KINDS = [
-    { id: "png", label: "PNG", hint: "The frame on screen, every colour and its opacity" },
-    { id: "gif", label: "GIF", hint: "The run that plays, at the play bar's fps" },
+    { id: "png", label: "PNG", hint: "The frame on screen" },
+    { id: "gif", label: "GIF", hint: "The run that plays" },
   ];
   const SCALES = [1, 2, 4, 8].map((k) => ({
     id: k,
     label: `×${k}`,
-    hint:
-      k === 1 ? "One pixel per pixel — what a game draws from" : "Each pixel repeated, to look at",
+    hint: k === 1 ? "For a game" : "To look at",
   }));
 
   let kind = $state<ExportKind>("png");
@@ -76,13 +75,11 @@
     </p>
   {/if}
   <p class="note">
-    What the canvas shows: parts as they are posed, hidden ones left out, in the colourway on
-    screen. Indexed — the colours are the palette's, nothing is quantised.
+    As the canvas shows it: parts as posed, hidden ones left out, in the variant on screen.
   </p>
   {#if glass}
     <p class="warn">
-      GIF is see-through or not: a colour half opaque or more draws solid, less is left out. PNG
-      keeps every alpha.
+      GIF has no partial opacity: colours under half are left out, the rest are solid. PNG keeps it.
     </p>
   {/if}
 

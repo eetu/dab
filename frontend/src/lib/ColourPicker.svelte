@@ -158,7 +158,7 @@
         }}
       />
       <output>{Math.round((alpha / 255) * 100)}%</output>
-      <label class="native" title="System colour picker — eyedropper, swatches">
+      <label class="native" title="System colour picker">
         <input
           type="color"
           value={rgb}

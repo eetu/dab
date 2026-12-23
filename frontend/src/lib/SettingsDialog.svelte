@@ -22,10 +22,7 @@
       onchange={(id) => setTheme(id as (typeof THEMES)[number]["id"])}
     />
   </div>
-  <p class="note">
-    Auto follows the system. The drawing surface stays dark either way — pixels are judged against a
-    dark plate, and the checker says what is transparent.
-  </p>
+  <p class="note">The canvas stays dark in either.</p>
 
   {#snippet footer()}
     <span class="gap"></span>

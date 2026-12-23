@@ -56,11 +56,19 @@ export default function dab(options: Options): Plugin {
         });
       }
       const port = options.mcp ?? MCP_PORT;
-      const mcp =
-        port === false ? null : await listenMcp(store, port, built ? openEditor : undefined);
-      if (mcp?.server) server.httpServer?.once("close", () => close(mcp.server));
-
-      server.httpServer?.once("listening", () => {
+      const http = server.httpServer;
+      let closed = false;
+      http?.once("close", () => (closed = true));
+      const start = async () => {
+        // A test run that loads this config is no place to draw in, and MCP would keep it running.
+        const mcp =
+          port === false || process.env.VITEST
+            ? null
+            : await listenMcp(store, port, built ? openEditor : undefined);
+        if (mcp?.server) {
+          if (closed) close(mcp.server);
+          else http?.once("close", () => close(mcp.server));
+        }
         // After Vite's own banner, which is printed once it is listening.
         setTimeout(() => {
           log.info(
@@ -78,7 +86,12 @@ export default function dab(options: Options): Plugin {
             );
           }
         }, 0);
-      });
+      };
+      const begin = () => void start().catch((e) => log.error(`dab: MCP did not start: ${e}`));
+      // Not before Vite listens: it restarts by making its new self first and only then closing
+      // the old one, which has the port until it does.
+      if (http) http.once("listening", begin);
+      else begin();
     },
   };
 }

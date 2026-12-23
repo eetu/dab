@@ -50,6 +50,8 @@ export type Folder =
       writing: Set<string>;
     };
 
+type Served = Folder & { kind: "served" };
+
 /** Where dab's Vite plugin serves the folder. */
 export const API = "/__dab/api";
 
@@ -62,6 +64,27 @@ export class Conflict extends Error {
   ) {
     super(`${file} changed on disk`);
   }
+}
+
+/** The dev server does not answer, or answers for another folder. */
+export class Away extends Error {
+  constructor(why = "the dev server is not running; your edits stay in this tab") {
+    super(why);
+  }
+}
+
+/** A request to the server for this folder. It is stopped and started while the tab lives on, so
+ *  each says which folder it means: what answers may be nothing, or another project's. */
+async function ask(folder: Served, path: string, init: RequestInit = {}): Promise<Response> {
+  const url = `${API}/${path}?root=${encodeURIComponent(folder.id)}`;
+  const res = await fetch(url, init).catch(() => {
+    throw new Away();
+  });
+  if (res.status === 409) throw new Away("the dev server here serves another folder now");
+  if (res.status !== 204 && !res.headers.get("content-type")?.includes("json")) {
+    throw new Away();
+  }
+  return res;
 }
 
 /** Write over what a conflict found — after asking. */
@@ -83,36 +106,59 @@ export async function servedFolder(): Promise<Folder | null> {
   }
 }
 
-/**
- * A served folder's changes as they happen — the model writing a sprite,
- * another tab saving one — each with its version now, or null once it is
- * gone. This tab's own writes are left out: they answer for themselves.
- */
-export function watchFolder(
-  folder: Folder,
-  on: (file: string, version: string | null) => void,
-): () => void {
+/** What a served folder says, as it happens. */
+type Watch = {
+  /** A file is another version now, or gone (null): the model wrote it, or another tab. This
+   *  tab's own writes are left out, since they answer for themselves. */
+  changed: (file: string, version: string | null) => void;
+  /** The server is listening, for the first time or again: what changed before is not told. */
+  here: () => void;
+  /** It has been gone for longer than a restart takes. */
+  away: () => void;
+};
+
+/** Longer than a dev server takes to restart itself, ms. */
+const RESTART = 2500;
+
+export function watchFolder(folder: Folder, on: Watch): () => void {
   if (folder.kind !== "served" || typeof EventSource === "undefined") return () => {};
-  const source = new EventSource(`${API}/events`);
-  source.onmessage = (e: MessageEvent<string>) => {
-    const { file, version } = JSON.parse(e.data) as { file: string; version: string | null };
-    if (folder.writing.has(file)) return;
-    // Already known: this tab's own write, answered before the feed caught up —
-    // or a file it deleted, which it has already forgotten.
-    if (version === null ? !folder.versions.has(file) : folder.versions.get(file) === version) {
-      return;
-    }
-    on(file, version);
+  let source: EventSource;
+  let again: ReturnType<typeof setTimeout> | undefined;
+  let gone: ReturnType<typeof setTimeout> | undefined;
+  const listen = () => {
+    source = new EventSource(`${API}/events?root=${encodeURIComponent(folder.id)}`);
+    source.onopen = () => {
+      clearTimeout(gone);
+      gone = undefined;
+      on.here();
+    };
+    source.onerror = () => {
+      gone ??= setTimeout(on.away, RESTART);
+      // The browser tries a lost connection again, but gives up on one that was answered with
+      // something else: a server still starting, or another project's.
+      if (source.readyState === 2) again = setTimeout(listen, 2000);
+    };
+    source.onmessage = (e: MessageEvent<string>) => {
+      const { file, version } = JSON.parse(e.data) as { file: string; version: string | null };
+      if (folder.writing.has(file)) return;
+      // Already known: this tab's own write, answered before the feed caught up —
+      // or a file it deleted, which it has already forgotten.
+      if (version === null ? !folder.versions.has(file) : folder.versions.get(file) === version) {
+        return;
+      }
+      on.changed(file, version);
+    };
   };
-  return () => source.close();
+  listen();
+  return () => {
+    clearTimeout(again);
+    clearTimeout(gone);
+    source.close();
+  };
 }
 
 /** A served write, marked in flight for as long as it is. */
-async function writing<T>(
-  folder: Folder & { kind: "served" },
-  file: string,
-  run: () => Promise<T>,
-) {
+async function writing<T>(folder: Served, file: string, run: () => Promise<T>) {
   folder.writing.add(file);
   try {
     return await run();
@@ -154,20 +200,25 @@ export async function ensureWritable(folder: Folder): Promise<boolean> {
   return r === "granted";
 }
 
-export type Entry = { file: string; sprite: SpriteFile };
+/** `version` is what a served file was when listed. */
+export type Entry = { file: string; sprite: SpriteFile; version?: string };
 export type LoadResult = { entries: Entry[]; problems: { file: string; errors: string[] }[] };
+/** `before` is what a served folder's `versions` were until this listing. */
+export type Listed = LoadResult & { before?: Map<string, string> };
 
 type Listing = LoadResult & { entries: (Entry & { version: string })[] };
 
-/** Every *.json in the folder that parses as a sprite, plus what didn't. */
-export async function listSprites(folder: Folder): Promise<LoadResult> {
+/** Every *.json in the folder that parses as a sprite, plus what didn't. A served folder's
+ *  `versions` follow. */
+export async function listSprites(folder: Folder): Promise<Listed> {
   if (folder.kind === "served") {
-    const res = await fetch(`${API}/files`);
+    const res = await ask(folder, "files");
     if (!res.ok) throw new Error(`${folder.name} could not be listed`);
     const { entries, problems } = (await res.json()) as Listing;
+    const before = new Map(folder.versions);
     folder.versions.clear();
     for (const e of entries) folder.versions.set(e.file, e.version);
-    return { entries: entries.map(({ file, sprite }) => ({ file, sprite })), problems };
+    return { entries, problems, before };
   }
   const entries: Entry[] = [];
   const problems: { file: string; errors: string[] }[] = [];
@@ -191,7 +242,7 @@ export async function saveToFolder(folder: Folder, sprite: SpriteFile): Promise<
     // Marked until the new version is recorded, not just until the answer
     // starts: in between, the feed's word on this write would read as news.
     return writing(folder, file, async () => {
-      const res = await fetch(`${API}/files/${encodeURIComponent(file)}`, {
+      const res = await ask(folder, `files/${encodeURIComponent(file)}`, {
         method: "PUT",
         body: toJson(sprite),
         headers: known ? { "if-match": `"${known}"` } : { "if-none-match": "*" },
@@ -238,12 +289,12 @@ export async function deleteFromFolder(folder: Folder, file: string): Promise<bo
     const known = folder.versions.get(file);
     if (!known) return false;
     return writing(folder, file, async () => {
-      const res = await fetch(`${API}/files/${encodeURIComponent(file)}`, {
+      const res = await ask(folder, `files/${encodeURIComponent(file)}`, {
         method: "DELETE",
         headers: { "if-match": `"${known}"` },
-      });
-      if (res.ok) folder.versions.delete(file);
-      return res.ok;
+      }).catch(() => null);
+      if (res?.ok) folder.versions.delete(file);
+      return !!res?.ok;
     });
   }
   try {

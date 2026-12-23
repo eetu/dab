@@ -118,6 +118,17 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   A slice's `name` is only a label in the tree and the tool listing; its path stays
   its place, because a slice's identity is how deep it is, and a name in the path
   would let renaming break what a consumer holds.
+- **One solid, three ways to cut it.** `recutSlices` (Front, Top and Side in the header, T, the
+  MCP's `recut`) cuts the slices anew along another axis without moving a voxel, since a roof, a
+  flank and a nose are each drawn on a grid of their own; `stackSlices` only says which way the
+  slices as drawn go. It cuts the file, not the view, so every tool draws on the result unchanged.
+  Where a cut's cells lie in the box is `cuts.ts` alone, which `voxelsOf` reads too. A slice's
+  name goes with the slice it named, and a sprite with parts or levels is not cut: both lie on the
+  grid as it is. The control is in the header because a folded panel hides its buttons, and the 3D
+  panel starts folded.
+- **An edit both can make is one function in core.** The editor and the MCP call the same
+  `mirrorSide` and `flipBody`, so a person and a model get the same result and a fix reaches both.
+  A side in them is the thing's own (`Side`, `mirror.ts`), whichever way its slices are cut.
 - **A colour cycle is generated variants, one per phase.** `name 1` … `name n`,
   each naming only the characters it turns, so the format gains no key and a
   consumer no rule. A `cycles` key with a rate was the alternative and put timing
@@ -243,6 +254,9 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   the lightbox has done it. It keeps out of a turn: the mode rebuilds the frame
   from pristine art at every tick, and a ghost under that reads as part of what
   is being turned.
+- **A slice has a neighbour each way** (`neighbourSlices`, ⇧N, apart from the onion skin because a
+  sprite can have frames and slices both): the one before in the same blue, the one after in green
+  (`ghostNext`). Under the art, so they show where the neighbours reach past it.
 - **The surface plays; there is no second canvas.** P (or the strip's ▶) puts the
   canvas in the play mode: the run walks, the grid, ants, part boxes and onion go
   away, the tools are inert, and what is on screen is what a consumer draws.
@@ -272,6 +286,9 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   view of the subject, so it lives where the subject is described, and folding is
   how a rail already makes room — it starts folded. It fills the column at whole
   pixels a voxel; a drag in it turns it, and where it looks from is the desk's.
+  Cut across (`Section`), the half toward the viewer is gone whichever way it is
+  turned, and its layers are counted as the slices from that side are, so what is
+  seen in there has a slice's number.
 - **Prefs are the desk, document state is the drawing.** Tool, onion, grid, fps
   and backdrop persist globally (`sprite-editor:prefs`); the chrome — folded
   panels, hidden regions, the loupe's state — lives beside it
@@ -296,6 +313,10 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   served folder wins when present, and it is one project: a draft from
   anywhere else on that origin, the demo car included, is not restored over
   it, and neither the first-visit help nor the example opens.
+  Otherwise the File System Access API: Chrome/Edge write back to the opened
+  folder, other browsers get a download. That handle is persisted (IndexedDB) so a
+  dev-server reload comes back where it was — the permission is not, so a
+  re-grant click is expected after a cold start.
 - **A served folder says when its files change, and the open one follows.**
   The API's `/events` feed announces each write with its version; the editor
   ignores its own (in flight, or already known) and takes anyone else's. A
@@ -306,11 +327,25 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   asks. Replacing held work silently is the one thing this must never do.
   With nothing open and nothing drawn, a file that appears opens itself: the
   person is watching for what the model makes.
-  Otherwise the
-  File System Access API: Chrome/Edge write back to the opened folder, other
-  browsers get a download. That handle is persisted (IndexedDB) so a
-  dev-server reload comes back where it was — the permission is not, so a
-  re-grant click is expected after a cold start.
+- **The server and the tab come and go without each other.** `yarn dev` is
+  stopped and started under an open editor, so neither relies on what the other
+  was told: the files and their versions are the truth, and everything else is
+  said again when the feed opens. The editor then lists the folder and follows
+  what changed unheard (`refresh`, `follow` in App.svelte); the version an open
+  file or a restored draft is based on is moved only by taking the newer copy.
+  Every request names the folder it means (`?root=`), since the next server on
+  the port may be another project's.
+- **In a served folder the open file saves itself** (`saveNow`, `autosave` in
+  App.svelte), so what a model reads is what the person sees and there is no
+  unsaved state to tell it of: a refused write means they have drawn since, and
+  `diff` shows what. It is only for a served folder, because only there does a
+  write quote the version it replaces; a folder on disk and a download are saved
+  when you say. It waits out a stroke, a turn and an open question, and it stops
+  at a conflict: what is in the way is the person's to choose, Save over it or
+  Revert to it. Revert otherwise goes back to the file as it was opened, which a
+  reload of the tab keeps, or saving by itself would make every change permanent.
+  The API has its own `Store` (`another`): the versions `diff` keeps are the ones
+  a model has read, and an editor that saves this often would push them out.
 - **Undo holds whole sprites, not inverse operations.** A sprite is a handful of
   strings, so a hundred of them costs less than the machinery for correctly
   undoing a flood fill, and nothing can drift out of sync with the document.
@@ -329,9 +364,14 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   Shift adds and removes, a plain click goes back to one, Escape lets go of the
   set before it lets go of pixels. Removing the set does not confirm: undo puts
   it back, and only what undo cannot take back asks first.
-- **A selection belongs to the select tool.** Anything that selects arms it
-  (`setSelection`), and arming another tool lets go of the selection (`setTool`),
-  baking a paste. A marquee left behind under the pencil was state nobody was
+- **Move (V) takes what is under the pointer; Select (M) draws a box.** As in every
+  editor with the two. Move's one press picks a part, or where there is none a shape,
+  and carries it; a double-click goes deeper (part, shape in it, colour), a press on
+  nothing lets go, and a box from there picks what it touches. Select never changes
+  the node in hand. The hover tint shows what Move would take before it does.
+- **A selection belongs to Select and Move together.** What one boxes the other
+  carries. Anything that selects arms Select unless one of them is (`setSelection`),
+  and arming another tool lets go of the selection (`setTool`), baking a paste. A marquee left behind under the pencil was state nobody was
   looking at that the arrows and ⌫ still answered to. With nothing selected, copy
   and cut take the whole frame, and a paste with nothing selected lands where its
   block was copied from — so copying a frame onto the next is ⌘C . ⌘V. A float

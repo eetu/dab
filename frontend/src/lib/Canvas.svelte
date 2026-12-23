@@ -24,8 +24,11 @@
   import {
     activeNode,
     activeRef,
+    afloat,
     beginPerspective,
     beginTurn,
+    blocked,
+    boxOn,
     brush,
     canPlay,
     clearSelection,
@@ -42,6 +45,7 @@
     hasSelection,
     isSelected,
     moveParts,
+    neighbourSlices,
     nodeOrigin,
     nudgeSelection,
     paint,
@@ -54,6 +58,7 @@
     pickAt,
     pickedPaths,
     pickNode,
+    pickParts,
     playLength,
     readOnly,
     resolvePart,
@@ -64,6 +69,7 @@
     selection,
     selectNode,
     selectShapeAt,
+    selectShapes,
     setPlaying,
     shownFrame,
     shownVariant,
@@ -74,8 +80,10 @@
     turning,
     undoEdit,
   } from "./editor.svelte";
+  import { twoFingers, zoomAndPan } from "./gestures";
   import Loupe from "./Loupe.svelte";
   import { type MenuItem, openMenu, typing } from "./menu.svelte";
+  import { openMirror } from "./mirror.svelte";
   import { panels, toggleLoupe } from "./panels.svelte";
   import { openPartDialog } from "./partdialog.svelte";
   import PerspectiveBar from "./PerspectiveBar.svelte";
@@ -91,32 +99,31 @@
     /** Opens the flatten dialog — the file side lives with the folder, in App. */
     onflatten?: () => void;
   };
+  type Cell = { x: number; y: number };
+
   let { backdrop = "checker" as Backdrop, onflatten }: Props = $props();
 
   let pane: HTMLDivElement | null = $state(null);
   let canvas: HTMLCanvasElement | null = $state(null);
   let tiles: HTMLCanvasElement | null = $state(null);
-  let drag: { x: number; y: number } | null = $state(null);
-  let hover: { x: number; y: number } | null = $state(null);
+  let drag: Cell | null = $state(null);
+  let hover: Cell | null = $state(null);
+  /** The stage's cell under the pointer: what Move would take hold of. */
+  let over: Cell | null = $state(null);
   let shift = $state(false);
   let alt = $state(false);
-  let space = $state(false);
   let panning = $state(false);
-  /** The box being dragged out by the select tool, before it becomes a selection. */
-  let marquee: { from: { x: number; y: number }; to: { x: number; y: number } } | null =
-    $state(null);
-  /** A drag that is carrying the selection. `last` is where the block was when
-   *  the pointer last crossed a cell boundary, so travel is whole cells only. */
-  let moving: { last: { x: number; y: number } } | null = $state(null);
-  /** A drag that is carrying a whole PART by its placement. `origin` is where
-   *  the part sat when the drag began, so the whole drag is one undo entry the
-   *  way a stroke is. */
-  let placing: {
-    path: string[];
-    from: { x: number; y: number };
-    at: { x: number; y: number };
-    fresh: boolean;
-  } | null = $state(null);
+  /** The box being dragged out before it selects anything: in the active node's cells with
+   *  Select, in the stage's with Move. */
+  let marquee: { from: Cell; to: Cell } | null = $state(null);
+  /** A drag that is carrying the selection, from one cell to the `last` it crossed into,
+   *  so travel is whole cells only. `again`: the block was on the move already, and rides
+   *  on the undo entry of its first drag. */
+  let moving: { from: Cell; last: Cell; again: boolean } | null = $state(null);
+  /** A drag that is carrying the picked parts by their placement. `at` is the sprite's
+   *  cell it has got to; `fresh` until it has moved, so the whole drag is one undo entry
+   *  the way a stroke is. */
+  let placing: { at: Cell; fresh: boolean } | null = $state(null);
   let flashOn = $state(false);
 
   // A fresh selection flashes: on a dense sprite a one-pixel dashed outline is
@@ -213,59 +220,50 @@
     return { x: o.x - box.x, y: o.y - box.y };
   });
 
-  // Live pointers, so two fingers can be told from one. Screen coordinates,
-  // relative to the pane.
-  let pointers: { id: number; x: number; y: number }[] = [];
-  let pinch: { dist: number; mx: number; my: number } | null = null;
-
   const at = (e: PointerEvent | WheelEvent | { clientX: number; clientY: number }) => {
     const r = pane?.getBoundingClientRect();
     return r ? { x: e.clientX - r.left, y: e.clientY - r.top } : { x: 0, y: 0 };
   };
 
-  function setPointer(id: number, p: { x: number; y: number }) {
-    const found = pointers.find((q) => q.id === id);
-    if (found) {
-      found.x = p.x;
-      found.y = p.y;
-    } else pointers.push({ id, ...p });
-  }
+  const fingers = twoFingers((factor, p) => zoomBy(factor, at(p)), panBy);
 
-  function pinchState() {
-    const [a, b] = pointers;
+  const within = (p: Cell, size: { w: number; h: number }) =>
+    p.x >= 0 && p.y >= 0 && p.x < size.w && p.y < size.h;
+
+  /** Pointer position in the canvas's own pixels, on it or off it. Floor, not
+   *  round: the pixel under the cursor is the one you are pointing at, not the
+   *  nearest boundary. */
+  function spotAt(e: MouseEvent): Cell {
+    const r = canvas?.getBoundingClientRect();
+    if (!r) return { x: -1, y: -1 };
     return {
-      dist: Math.hypot(b.x - a.x, b.y - a.y),
-      mx: (a.x + b.x) / 2,
-      my: (a.y + b.y) / 2,
+      x: Math.floor(((e.clientX - r.left) / r.width) * box.w),
+      y: Math.floor(((e.clientY - r.top) / r.height) * box.h),
     };
   }
+  const stageAt = (e: MouseEvent): Cell | null => {
+    const p = spotAt(e);
+    return within(p, box) ? p : null;
+  };
 
-  /** Pointer position in the canvas's own pixels. Floor, not round: the pixel
-   *  under the cursor is the one you are pointing at, not the nearest boundary. */
-  function stageAt(e: PointerEvent): { x: number; y: number } | null {
-    const el = canvas;
-    if (!el) return null;
-    const r = el.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - r.left) / r.width) * box.w);
-    const y = Math.floor(((e.clientY - r.top) / r.height) * box.h);
-    return x >= 0 && y >= 0 && x < box.w && y < box.h ? { x, y } : null;
-  }
-
-  /** Pointer position in the ACTIVE node's own pixels, or null when it is
-   *  outside that node — where the painting tools have nothing to write to. */
-  function cellAt(e: PointerEvent): { x: number; y: number } | null {
-    const p = stageAt(e);
-    if (!p) return null;
-    const x = p.x - origin.x;
-    const y = p.y - origin.y;
-    return x >= 0 && y >= 0 && x < node.w && y < node.h ? { x, y } : null;
-  }
+  /** Pointer position in the ACTIVE node's own pixels, on its grid or off it. */
+  const nodeSpot = (e: MouseEvent): Cell => {
+    const p = spotAt(e);
+    return { x: p.x - origin.x, y: p.y - origin.y };
+  };
+  /** The same, or null when it is outside that node — where the painting tools
+   *  have nothing to write to. */
+  const cellAt = (e: MouseEvent): Cell | null => {
+    const p = nodeSpot(e);
+    return within(p, node) ? p : null;
+  };
 
   const isBlank = (rows: string[]) => rows.every((r) => !/[^.]/.test(r));
 
   /** The deepest part under a stage pixel that has something drawn there, or
-   *  `[]` for the sprite itself. Clicking the thing you want to draw on is the
-   *  loop, so this answers "which node did that click mean?".
+   *  `base` for the sprite itself, or the level or slice in its place. Clicking the
+   *  thing you want to draw on is the loop, so this answers "which node did that
+   *  click mean?".
    *
    *  A part with nothing in the frame it is showing is hit by its whole BOX
    *  instead. A blank part draws no pixels, so by the pixel rule it could never
@@ -273,8 +271,6 @@
    *  It does swallow clicks on whatever is under it, which is the trade: that
    *  lasts exactly until you draw the first pixel in it. */
   function nodeUnder(at: { x: number; y: number }): string[] | null {
-    // A level has no parts to find under the pointer.
-    if (base.length) return null;
     let best: string[] | null = null;
     const walk = (n: SpriteBody, ox: number, oy: number, path: string[]) => {
       const rows = n.frames[frameOf(path, n)] ?? [];
@@ -283,7 +279,7 @@
       const inside = x >= 0 && y >= 0 && x < n.w && y < n.h;
       // You cannot click what is not drawn — but its children are still there.
       if (inside && !editor.hidden[pathKey(path)]) {
-        if (isBlank(rows) ? path.length > 0 : rows[y]?.[x] !== TRANSPARENT) best = path;
+        if (isBlank(rows) ? isPart(path) : rows[y]?.[x] !== TRANSPARENT) best = path;
       }
       for (const p of n.parts ?? []) {
         const sub = [...path, p.name];
@@ -303,9 +299,10 @@
         walk(p, ox + p.x, oy + p.y, sub);
       }
     };
-    walk(sprite, -box.x, -box.y, []);
+    walk(sprite, -box.x, -box.y, base);
     return best;
   }
+  const isPart = (path: string[]) => path.length > base.length;
 
   /**
    * Parts showing an empty frame, as boxes on the stage.
@@ -335,12 +332,10 @@
   const isShape = (t: string) => t === "line" || t === "rect" || t === "ellipse";
 
   function down(e: PointerEvent) {
-    setPointer(e.pointerId, at(e));
     // A second finger takes the gesture away from the tools: abort whatever the
     // first one was drawing rather than finishing it under a pinch.
-    if (pointers.length >= 2) {
-      drag = null;
-      if (pointers.length === 2) pinch = pinchState();
+    if (fingers.down(e)) {
+      letGo();
       return;
     }
     // A turn in progress owns the canvas — every tool would be writing to a
@@ -348,10 +343,10 @@
     // capturing here stole the pointer from anything floating over the pane,
     // which is what killed the rotate bar's buttons. Panning stays available,
     // and takes its own capture below.
-    if (turning.on && !space && e.button !== 1) return;
+    if (turning.on && !viewport.hand && e.button !== 1) return;
     // The perspective brush owns it the same way, and a click there is a stamp
     // rather than any tool's. Panning stays, as it does for a turn.
-    if (perspective.on && !space && e.button !== 1) {
+    if (perspective.on && !viewport.hand && e.button !== 1) {
       const c = e.button === 0 ? cellAt(e) : null;
       if (c) stampPerspective(c);
       return;
@@ -359,7 +354,7 @@
     // So does playing: a stroke on a frame that is about to be replaced by the
     // next one lands on whichever frame the interval happened to be showing.
     // Panning and zooming stay — looking at it is the point.
-    if (editor.playing && !space && e.button !== 1) return;
+    if (editor.playing && !viewport.hand && e.button !== 1) return;
     // Capture so a stroke that leaves the canvas still ends on this element.
     // Guarded: a pointer id the browser doesn't know — a synthetic event from a
     // test, or a device that has already released — throws here, and an
@@ -369,56 +364,26 @@
     } catch {
       /* not a live pointer; the stroke still works, it just isn't captured */
     }
-    if (space || e.button === 1) {
+    if (viewport.hand || e.button === 1) {
       panning = true;
       return;
     }
     if (e.button !== 0) return;
     shift = e.shiftKey;
     alt = e.altKey;
-    // Move carries a whole PART. Its own tool because the select tool already
-    // moves something — a block of pixels — and one drag meaning two different
-    // things depending on what is under it is exactly the confusion this had.
-    // It is also the only way to pick up a borrowed part, which has no pixels
-    // of its own to select.
-    if (editor.tool === "move") {
-      const s = stageAt(e);
-      if (!s) return;
-      const found = nodeUnder(s);
-      if (!found?.length) {
-        if (found) selectNode(found);
-        return;
-      }
-      // Shift adds the part to the picked set or takes it out, and that is all
-      // the press does; a press on a part already picked with others carries
-      // the whole set, and on any other part picks that one alone.
-      if (e.shiftKey) {
-        pickNode(found);
-        return;
-      }
-      if (!(editor.picked.length > 1 && editor.picked.includes(pathKey(found)))) selectNode(found);
-      placing = { path: found, from: s, at: s, fresh: true };
-      return;
-    }
-    // Select reaches the whole assembly: clicking the thing you want to draw on
-    // is the loop, and a click that lands on another part means that part. Every
-    // other tool is confined to the active node, so a stray click on the body
-    // while drawing a door does nothing rather than painting the wrong grid.
+    if (editor.tool === "move") return grab(e);
+    // Select is about the active node's pixels, and only those: a press inside the
+    // selection carries it, one anywhere else, on the grid or off it, starts a box.
     if (editor.tool === "select") {
-      const s = stageAt(e);
-      if (!s) return;
-      const found = nodeUnder(s);
-      if (found && pathKey(found) !== pathKey(editor.path)) {
-        selectNode(found);
-        return;
-      }
+      if (blocked()) return;
+      const p = nodeSpot(e);
+      if (!shift && isSelected(p.x, p.y)) carry(p);
+      else marquee = { from: p, to: p };
+      gesture.abort = abortGesture;
+      return;
     }
     const p = cellAt(e);
-    if (!p) {
-      // Outside the node with the select tool: a click on nothing is "never mind".
-      if (editor.tool === "select") selectShapeAt(-1, -1);
-      return;
-    }
+    if (!p) return;
     // Painting on something you cannot see is how a stroke ends up on the wrong
     // node without anyone noticing. Say so rather than swallowing it.
     if (nodeHidden) {
@@ -429,24 +394,73 @@
     // ⌥ over a brush takes the colour and leaves the tool where it was — the
     // pick is the one thing you want mid-stroke, and switching to the picker to
     // get it costs two keys and your place. Select keeps ⌥ for its box, which
-    // then takes only the painted cells; Move never reaches this line.
-    if (alt && editor.tool !== "select") return pickAt(p.x, p.y);
-    if (editor.tool === "picker") return pickAt(p.x, p.y);
+    // then takes only the painted cells.
+    if (alt || editor.tool === "picker") return pickAt(p.x, p.y);
     if (editor.tool === "fill") return fillAt(p.x, p.y);
-    if (editor.tool === "select") {
-      // Inside an existing selection the drag carries it; anywhere else it
-      // starts a new box. Same button, and where you press says which you meant.
-      if (hasSelection() && isSelected(p.x, p.y)) moving = { last: p };
-      else marquee = { from: p, to: p };
-      gesture.abort = abortGesture;
-      return;
-    }
     drag = p;
     gesture.abort = abortGesture;
     if (!isShape(editor.tool)) {
       paint([[p.x, p.y]], true);
       committed = true;
     }
+  }
+
+  /**
+   * Move's press: it takes hold of what is under it, and the same drag carries it.
+   *
+   * What is under it is the selection, else a part, which goes by its placement, else
+   * the shape drawn there, which goes by its pixels. Shift adds to what is picked or
+   * takes out of it, and that is all the press does. On nothing, it lets go of
+   * everything and starts a box.
+   */
+  function grab(e: PointerEvent) {
+    const s = spotAt(e);
+    const held = nodeSpot(e);
+    gesture.abort = abortGesture;
+    if (!shift && drawable && isSelected(held.x, held.y)) {
+      return carry(held);
+    }
+    const found = nodeUnder(s);
+    if (!found) {
+      if (!shift) selectNode(base);
+      marquee = { from: s, to: s };
+      return;
+    }
+    if (isPart(found)) {
+      if (shift) return pickNode(found);
+      // One already picked with others carries them all; any other is picked alone.
+      if (!(editor.picked.length > 1 && editor.picked.includes(pathKey(found)))) selectNode(found);
+      placing = { at: { x: s.x + box.x, y: s.y + box.y }, fresh: true };
+      return;
+    }
+    if (pathKey(found) !== pathKey(editor.path)) selectNode(found);
+    const p = nodeSpot(e);
+    selectShapeAt(p.x, p.y, shift);
+    if (!shift) carry(p);
+  }
+
+  const carry = (from: Cell) => (moving = { from, last: from, again: afloat() });
+
+  /** What a box dragged with Move takes: the parts drawn in it, or the shapes where
+   *  there are none. */
+  function pickIn(from: Cell, to: Cell, add: boolean) {
+    const parts: string[] = [];
+    const cells: [number, number][] = [];
+    for (let y = Math.max(0, Math.min(from.y, to.y)); y <= Math.max(from.y, to.y); y++) {
+      if (y >= box.h) break;
+      for (let x = Math.max(0, Math.min(from.x, to.x)); x <= Math.max(from.x, to.x); x++) {
+        if (x >= box.w) break;
+        const found = nodeUnder({ x, y });
+        if (!found) continue;
+        const key = pathKey(found);
+        if (!isPart(found)) cells.push([x + box.x, y + box.y]);
+        else if (!parts.includes(key)) parts.push(key);
+      }
+    }
+    if (parts.length) return pickParts([...(add ? editor.picked : []), ...parts]);
+    if (!cells.length) return;
+    if (pathKey(base) !== pathKey(editor.path)) selectNode(base);
+    selectShapes(cells, add);
   }
 
   /** Whether the gesture in progress has already written to the document — a
@@ -461,9 +475,19 @@
    * that has already written is exactly one undo; one that has not (a marquee
    * being dragged out, a shape still previewing) just lets go of its state. The
    * only exit a wrong rectangle used to have was finish-then-undo.
+   *
+   * A block goes back to where this drag took it from, its marquee with it, and one
+   * on the move before it stays so.
    */
   function abortGesture() {
-    if (committed) undoEdit();
+    if (moving) nudgeSelection(moving.from.x - moving.last.x, moving.from.y - moving.last.y);
+    if (committed && !moving?.again) undoEdit();
+    letGo();
+  }
+
+  /** Forget the drag in progress, keeping what it has written. */
+  function letGo() {
+    panning = false;
     drag = null;
     marquee = null;
     moving = null;
@@ -473,38 +497,43 @@
   }
 
   function move(e: PointerEvent) {
-    if (pointers.some((q) => q.id === e.pointerId)) setPointer(e.pointerId, at(e));
-    if (pinch && pointers.length >= 2) {
-      const next = pinchState();
-      if (pinch.dist > 0) zoomBy(next.dist / pinch.dist, { x: next.mx, y: next.my });
-      panBy(next.mx - pinch.mx, next.my - pinch.my);
-      pinch = next;
-      return;
-    }
+    if (fingers.move(e)) return;
     if (panning) {
       panBy(e.movementX, e.movementY);
       return;
     }
     if (placing) {
-      const s = stageAt(e);
-      if (!s || (s.x === placing.at.x && s.y === placing.at.y)) return;
-      moveParts(s.x - placing.at.x, s.y - placing.at.y, placing.fresh);
+      const s = spotAt(e);
+      const to = { x: s.x + box.x, y: s.y + box.y };
+      if (to.x === placing.at.x && to.y === placing.at.y) return;
+      const was = box;
+      moveParts(to.x - placing.at.x, to.y - placing.at.y, placing.fresh);
       committed = true;
-      placing = { ...placing, at: s, fresh: false };
+      placing = { at: to, fresh: false };
+      // The stage grows with a part that leaves it, and is centred: held still, or the
+      // cells would slide away under the pointer.
+      panBy(
+        (box.x + box.w / 2 - was.x - was.w / 2) * px,
+        (box.y + box.h / 2 - was.y - was.h / 2) * px,
+      );
       return;
     }
     const p = cellAt(e);
     hover = p;
+    over = stageAt(e);
     shift = e.shiftKey;
     alt = e.altKey;
-    if (moving && p) {
-      if (p.x !== moving.last.x || p.y !== moving.last.y) committed = true;
-      nudgeSelection(p.x - moving.last.x, p.y - moving.last.y);
-      moving.last = p;
+    // Off the grid too: a block goes over the edge with the pointer, and comes back whole.
+    if (moving) {
+      const to = nodeSpot(e);
+      if (to.x === moving.last.x && to.y === moving.last.y) return;
+      committed = true;
+      nudgeSelection(to.x - moving.last.x, to.y - moving.last.y);
+      moving.last = to;
       return;
     }
-    if (marquee && p) {
-      marquee = { from: marquee.from, to: p };
+    if (marquee) {
+      marquee = { from: marquee.from, to: editor.tool === "move" ? spotAt(e) : nodeSpot(e) };
       return;
     }
     if (!drag || !p) return;
@@ -516,8 +545,7 @@
   }
 
   function up(e: PointerEvent) {
-    pointers = pointers.filter((q) => q.id !== e.pointerId);
-    if (pointers.length < 2) pinch = null;
+    fingers.up(e);
     panning = false;
     const travelled = committed;
     committed = false;
@@ -528,20 +556,23 @@
       return;
     }
     if (moving) {
-      // A press inside the selection that never travelled is a click like any
-      // other, and picks the shape under it — or a marquee carried over from
-      // another frame, or a whole-frame paste, would swallow every click.
-      if (!travelled && p) selectShapeAt(p.x, p.y);
       moving = null;
+      if (travelled) return;
+      // A press on the selection that went nowhere is a click: Select lets go, and Move
+      // picks the shape under it, or a marquee carried over from another frame would
+      // swallow every click. A block on the move is what was clicked already.
+      if (editor.tool === "select") clearSelection();
+      else if (p && !afloat()) selectShapeAt(p.x, p.y);
       return;
     }
     if (marquee) {
-      const end = p ?? marquee.to;
-      // A press that never left its cell is a click, and a click picks the shape
-      // under it. Anything with travel in it is the box it drew.
-      if (end.x === marquee.from.x && end.y === marquee.from.y) selectShapeAt(end.x, end.y);
-      else selectBox(marquee.from, end, e.altKey);
+      const { from, to } = marquee;
       marquee = null;
+      const still = from.x === to.x && from.y === to.y;
+      if (editor.tool === "move") {
+        if (!still) pickIn(from, to, e.shiftKey);
+      } else if (!still) selectBox(from, to, e.altKey, e.shiftKey);
+      else if (!e.shiftKey) clearSelection();
       return;
     }
     if (drag && p && isShape(editor.tool)) paint(strokePoints(editor.tool, drag, p, shift), true);
@@ -579,7 +610,7 @@
    *  with the reason on a single frame rather than missing. */
   const playItem = (): MenuItem => ({
     label: "Play",
-    hint: canPlay() ? "P" : "a single frame has nothing to play",
+    hint: canPlay() ? "P" : "only one frame",
     disabled: !canPlay(),
     run: () => setPlaying(true),
   });
@@ -602,12 +633,14 @@
     };
   }
 
-  /** Double-click with Select takes every cell of the colour under it: the
-   *  first click picked the shape, the second widens it to the colour. */
-  function pickColour(e: MouseEvent) {
-    if (editor.tool !== "select" || turning.on || perspective.on || editor.playing) return;
-    const c = cellAt(e as PointerEvent);
-    if (c) selectColourAt(c.x, c.y);
+  /** A double-click with Move goes one deeper than the click: from a part to the shape
+   *  in it, and from a shape to every cell of the colour under the pointer. */
+  function deeper(e: MouseEvent) {
+    if (editor.tool !== "move" || e.shiftKey || turning.on || perspective.on || !drawable) return;
+    const c = cellAt(e);
+    if (!c) return;
+    if (hasSelection()) selectColourAt(c.x, c.y);
+    else selectShapeAt(c.x, c.y);
   }
 
   function canvasMenu(e: MouseEvent) {
@@ -644,7 +677,7 @@
       ]);
       return;
     }
-    const s = stageAt(e as unknown as PointerEvent);
+    const s = stageAt(e);
     // The surround: at low zoom most of the pane is outside the stage box, and
     // the verbs that need no cell still apply there.
     if (!s) {
@@ -697,6 +730,7 @@
       items.push({ kind: "separator" });
       items.push({ label: "Flip horizontal", disabled: !!why, run: () => flipSelection("h") });
       items.push({ label: "Flip vertical", disabled: !!why, run: () => flipSelection("v") });
+      items.push({ label: "Mirror…", disabled: !!why, run: openMirror });
       items.push({ label: "Rotate…", disabled: !!why, run: () => beginTurn(false) });
       items.push({
         label: "New part from this…",
@@ -739,51 +773,14 @@
   /** A cancelled pointer (an OS gesture taking over, a lost capture) must not
    *  commit, and must not leave a stale finger wedging a phantom pinch. */
   function cancel(e: PointerEvent) {
-    pointers = pointers.filter((q) => q.id !== e.pointerId);
-    if (pointers.length < 2) pinch = null;
-    panning = false;
-    drag = null;
-    marquee = null;
-    moving = null;
-    placing = null;
-    committed = false;
-    gesture.abort = null;
+    fingers.up(e);
+    letGo();
   }
 
-  // Chromium and Firefox deliver a trackpad pinch as ctrl+wheel; ⌘/ctrl+wheel is
-  // the mouse zoom. A plain wheel — including a two-finger scroll — pans.
-  const WHEEL_ZOOM_SENS = 0.01;
-  function wheel(e: WheelEvent) {
-    e.preventDefault();
-    if (e.ctrlKey || e.metaKey) {
-      // Clamp so one big mouse notch can't jump the whole zoom range.
-      const dz = Math.max(-50, Math.min(50, e.deltaY));
-      zoomBy(Math.exp(-dz * WHEEL_ZOOM_SENS), at(e));
-    } else {
-      panBy(-e.deltaX, -e.deltaY);
-    }
-  }
-
-  // Safari sends a trackpad pinch as WebKit gesture events rather than a
-  // ctrl+wheel. `scale` is cumulative since gesturestart, so zoom by the step
-  // ratio. Bound through Svelte's event system so the viewport change is
-  // flushed to the DOM with the gesture.
-  const PINCH_GAIN = 1.6;
-  type GestureLike = Event & { scale: number; clientX: number; clientY: number };
-  let gestureLast = 1;
-  const gestures = {
-    ongesturestart: (e: Event) => {
-      e.preventDefault();
-      gestureLast = (e as GestureLike).scale || 1;
-    },
-    ongesturechange: (e: Event) => {
-      e.preventDefault();
-      const g = e as GestureLike;
-      if (gestureLast > 0 && g.scale > 0) zoomBy((g.scale / gestureLast) ** PINCH_GAIN, at(g));
-      gestureLast = g.scale;
-    },
-    ongestureend: (e: Event) => e.preventDefault(),
-  };
+  const gestures = zoomAndPan(
+    (factor, p) => zoomBy(factor, at(p)),
+    (dx, dy) => (panBy(dx, dy), true),
+  );
 
   // Space held = pan, the way every editor with a canvas does it.
   function keydown(e: KeyboardEvent) {
@@ -791,19 +788,19 @@
     const t = e.target as HTMLElement;
     if (e.code === "Space" && !(t?.tagName === "INPUT" || t?.isContentEditable)) {
       e.preventDefault();
-      space = true;
+      viewport.hand = true;
     }
   }
   const keyup = (e: KeyboardEvent) => {
     alt = e.altKey;
-    if (e.code === "Space") space = false;
+    if (e.code === "Space") viewport.hand = false;
   };
 
   // A modifier held while the window loses focus never sends its keyup — ⌥-tab
   // away and the canvas would come back armed for a pick it was never asked for.
   const blur = () => {
     alt = false;
-    space = false;
+    viewport.hand = false;
   };
 
   /** Whether a click would sample rather than paint, for the cursor to say so
@@ -813,13 +810,13 @@
   );
 
   // Fit on load and on a pane resize — but never once the zoom has been touched
-  // by hand, or the view would snap back mid-edit.
+  // by hand, or the view would snap back mid-edit, nor while a part is being carried.
   $effect(() => {
     void box.w;
     void box.h;
     void viewport.paneW;
     void viewport.paneH;
-    if (!viewport.manual) untrack(fitStage);
+    if (!viewport.manual && !placing) untrack(fitStage);
   });
   // Turning the tiles on or off refits even a hand-set view: the copies are
   // what was just asked to be seen.
@@ -846,9 +843,10 @@
       editor.onion && editor.frame > 0 && drawable && !turning.on
         ? node.frames[editor.frame - 1]
         : null;
+    const beside = editor.neighbours && drawable && !turning.on ? neighbourSlices() : {};
     const pts = preview;
-    const hint = hoverShape;
-    const mq = marquee;
+    const hint = aim?.shape ?? [];
+    const mq = dragged;
     const ink = editor.tool === "eraser" ? TRANSPARENT : editor.ink;
     // The variant changes what every cell looks like, and a playing cycle changes
     // it at every tick.
@@ -868,6 +866,10 @@
     // art, which after Duplicate it is. Both are the painter's business:
     // setting globalAlpha around the call did nothing, since paintRows sets it.
     if (prev) paintRows(g, prev, node, origin.x, origin.y, variant, "ghost", 0.45);
+    if (beside.before)
+      paintRows(g, beside.before, node, origin.x, origin.y, variant, "ghost", 0.45);
+    if (beside.after)
+      paintRows(g, beside.after, node, origin.x, origin.y, variant, "ghostNext", 0.45);
     paintAssembly(g, sprite, -box.x, -box.y, paintOpts);
     // The brush as it would land, in the colours it would land in, clipped to
     // the node it can write to: the stamp a click is about to make.
@@ -903,9 +905,9 @@
     // cursor travel, so it has to stay out of the way of the art.
     // Cool rather than white, so a hover is never mistaken for a selection: one
     // is what you would get, the other is what you have.
-    if (hint.length && drawable) {
+    if (hint.length) {
       g.fillStyle = "rgba(150,205,255,0.16)";
-      for (const [hx, hy] of hint) g.fillRect(origin.x + hx, origin.y + hy, 1, 1);
+      for (const [hx, hy] of hint) g.fillRect(hx - box.x, hy - box.y, 1, 1);
     }
     const sel = selection.cells;
     if (sel.size && drawable) {
@@ -916,16 +918,9 @@
       }
     }
     // The box being dragged out, before it is a selection.
-    if (mq && drawable) {
-      const x0 = Math.min(mq.from.x, mq.to.x);
-      const y0 = Math.min(mq.from.y, mq.to.y);
+    if (mq) {
       g.fillStyle = "rgba(255,255,255,0.22)";
-      g.fillRect(
-        origin.x + x0,
-        origin.y + y0,
-        Math.abs(mq.to.x - mq.from.x) + 1,
-        Math.abs(mq.to.y - mq.from.y) + 1,
-      );
+      g.fillRect(mq.x, mq.y, mq.w, mq.h);
     }
   });
 
@@ -956,15 +951,43 @@
     return strokePoints(editor.tool, drag, hover, shift);
   });
 
-  /** What a click would select, under the cursor. Answering "which pixels does
-   *  this take?" before the click is cheaper than answering it afterwards with an
-   *  undo — and on a sprite where two shapes touch by a corner, the difference
-   *  between them is a pixel you cannot see until something shows you. */
-  const hoverShape = $derived.by(() => {
-    if (perspective.on || editor.tool !== "select" || !hover || marquee || moving || placing)
-      return [];
-    return shapePoints(node.frames[frameOf(editor.path, node)] ?? [], hover.x, hover.y);
+  /** The box being dragged out, on the stage: Select's only where there is grid to select. */
+  const dragged = $derived.by(() => {
+    if (!marquee) return null;
+    const { from, to } = marquee;
+    if (editor.tool === "move") {
+      const [x, y] = [Math.min(from.x, to.x), Math.min(from.y, to.y)];
+      return { x, y, w: Math.abs(to.x - from.x) + 1, h: Math.abs(to.y - from.y) + 1 };
+    }
+    const b = boxOn(from, to);
+    return b && { x: origin.x + b.x0, y: origin.y + b.y0, w: b.x1 - b.x0 + 1, h: b.y1 - b.y0 + 1 };
   });
+
+  /** What Move would take, under the pointer: a part's box, or a shape in the sprite's own
+   *  cells. Seen before the click it costs nothing; seen after, an undo — and where two
+   *  shapes touch by a corner, the pixel between them shows only like this. */
+  const aim = $derived.by(() => {
+    if (editor.tool !== "move" || !over || marquee || moving || placing) return null;
+    if (turning.on || perspective.on || editor.playing) return null;
+    if (drawable && isSelected(over.x - origin.x, over.y - origin.y)) return null;
+    const path = nodeUnder(over);
+    if (!path || editor.picked.includes(pathKey(path))) return null;
+    if (!isPart(path)) {
+      const rows = sprite.frames[frameOf(base, sprite)] ?? [];
+      return { shape: shapePoints(rows, over.x + box.x, over.y + box.y), part: null };
+    }
+    const part = partAt(path);
+    const body = part && (isPartRef(part) ? resolvePart(part.use) : part);
+    const o = nodeOrigin(path);
+    return body
+      ? { shape: [], part: { x: o.x - box.x, y: o.y - box.y, w: body.w, h: body.h } }
+      : null;
+  });
+
+  /** Whether a press would carry the selection rather than start a box. */
+  const carries = $derived.by(
+    () => editor.tool === "select" && !!hover && !marquee && isSelected(hover.x, hover.y),
+  );
 
   /** How the assembly is drawn while a node is being edited: the node full, the
    *  rest by the chosen underlay, so the first thing the view says is which
@@ -989,16 +1012,17 @@
   bind:this={pane}
   bind:clientWidth={viewport.paneW}
   bind:clientHeight={viewport.paneH}
-  class:panning={panning || space}
+  class:panning={panning || viewport.hand}
   class:picking
+  class:arrow={editor.tool === "move"}
+  class:carries
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
   onpointercancel={cancel}
-  onpointerleave={() => (hover = null)}
+  onpointerleave={() => (hover = over = null)}
   oncontextmenu={canvasMenu}
-  ondblclick={pickColour}
-  onwheel={wheel}
+  ondblclick={deeper}
   {...gestures}
   role="application"
   aria-label="Sprite canvas"
@@ -1052,6 +1076,15 @@
         style:height={`${c.h * px}px`}
       ></div>
     {/each}
+    {#if aim?.part}
+      <div
+        class="node aim"
+        style:left={`${aim.part.x * px}px`}
+        style:top={`${aim.part.y * px}px`}
+        style:width={`${aim.part.w * px}px`}
+        style:height={`${aim.part.h * px}px`}
+      ></div>
+    {/if}
     {#if hasSelection() && drawable}
       <!-- The extent, as a marching outline. Sits outside the cells by a hair so
            it never hides the edge pixels it is describing. -->
@@ -1088,6 +1121,9 @@
     position: relative;
     overflow: hidden;
     touch-action: none; /* the gestures are ours */
+    /* A box dragged from the surround must not select the page's text. */
+    -webkit-user-select: none;
+    user-select: none;
     background: #101014;
   }
   .pane.panning {
@@ -1199,6 +1235,10 @@
   .node.borrowed {
     outline: 1px dashed rgba(150, 205, 255, 0.75);
   }
+  /* What a click would take: tinted as a shape under the pointer is. */
+  .node.aim {
+    background: rgba(150, 205, 255, 0.16);
+  }
   /* Marching ants: four dashed gradients, one per edge, with the dash phase
      animated. The box itself must not move a hair — it is describing which cells
      are selected — so what travels is the pattern, not the element. */
@@ -1265,6 +1305,12 @@
       url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M2.5 13.5l.5-2.2 6.2-6.2 1.7 1.7-6.2 6.2z" fill="%23fff" stroke="%23000" stroke-linejoin="round"/><rect x="9.6" y="2.4" width="4.4" height="3" rx="1.5" transform="rotate(45 11.8 3.9)" fill="%23fff" stroke="%23000"/></svg>')
         2 14,
       crosshair;
+  }
+  .arrow canvas {
+    cursor: default;
+  }
+  .carries canvas {
+    cursor: move;
   }
   .panning canvas {
     cursor: grab;

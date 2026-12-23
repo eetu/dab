@@ -289,7 +289,7 @@
       title: "Rename animation",
       label: "Name",
       value: from,
-      note: "What a consumer asks for instead of remembering which frames meant what.",
+      note: "A game plays it by this name.",
       confirm: "Rename",
     });
     if (to) renameAnimation(from, to);
@@ -339,7 +339,7 @@
       {
         label: turning.on ? "Turn this frame" : "Rotate…",
         hint: parted
-          ? "a node with parts does not turn — flatten it first"
+          ? "parts do not turn — flatten first"
           : perspective.on
             ? "put the perspective brush down first"
             : (why ?? undefined),
@@ -395,7 +395,7 @@
       { label: `Go to frame ${list[j] + 1}`, run: () => (editor.frame = list[j]) },
       {
         label: "Hold longer",
-        hint: why ?? "the same frame twice in a row is a pause",
+        hint: why ?? undefined,
         disabled: !!why,
         run: at([...list.slice(0, j + 1), list[j], ...list.slice(j + 1)]),
       },
@@ -423,20 +423,20 @@
     openMenu(e, name, [
       {
         label: playing ? "Stop" : list.length > 1 ? "Play" : "Show",
-        hint: list.length > 1 ? undefined : "one frame — a state, not a movement",
+        hint: list.length > 1 ? undefined : "one frame",
         run: () => toggleRun(name),
       },
       { label: "Rename…", disabled: !!why, run: () => void rename(name) },
       { kind: "separator" },
       {
         label: "Reverse",
-        hint: why ?? (list.length > 1 ? undefined : "one frame reads the same either way"),
+        hint: why ?? (list.length > 1 ? undefined : "one frame"),
         disabled: !!why || list.length < 2,
         run: () => setAnimationFrames(name, [...list].reverse()),
       },
       {
         label: `Hold frame ${editor.frame + 1}`,
-        hint: why ?? "twice in a row is a pause",
+        hint: why ?? undefined,
         disabled: !!why,
         run: () => appendToAnimation(name, editor.frame),
       },
@@ -484,7 +484,7 @@
         active={editor.playing}
         disabled={!canPlay(node)}
         label={editor.playing ? "Stop" : "Play"}
-        hint={canPlay(node) ? "Play on the canvas (P)" : "A single frame has nothing to play"}
+        hint={canPlay(node) ? "Play on the canvas (P)" : "Only one frame"}
         onclick={() => setPlaying(!editor.playing)}
       >
         {#if editor.playing}<Pause size={13} />{:else}<Play size={13} />{/if}
@@ -493,7 +493,7 @@
         size="sm"
         active={editor.onion}
         label="Onion skin"
-        hint="Show the frame before this one, faint"
+        hint="The frame before, faint (N)"
         onclick={() => (editor.onion = !editor.onion)}
       >
         <Eclipse size={13} />
@@ -569,7 +569,7 @@
         class="name trackhead"
         style:grid-row={2}
         aria-expanded={tracksOpen}
-        title={tracksOpen ? "Fold the parts away" : "What each part shows at each frame"}
+        title={tracksOpen ? "Fold the parts" : "What each part shows at each frame"}
         onclick={() => toggleFold(FOLD)}
       >
         {#if tracksOpen}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
@@ -601,9 +601,7 @@
               class:hidden={!!editor.hidden[pathKey(t.path)]}
               style:grid-column={i + 2}
               style:grid-row={row}
-              title={t.borrowed
-                ? `${name} borrows another sprite — click to pick it up`
-                : `${name} shows its frame ${f + 1} here — click to draw it`}
+              title={t.borrowed ? `${name} borrows another sprite` : `${name}, frame ${f + 1}`}
               onpointerenter={() => (linked = i)}
               onpointerleave={() => (linked === i ? (linked = null) : null)}
               onclick={() => drawCel(t, f)}
@@ -643,7 +641,6 @@
           size="sm"
           active={playing}
           label={playing ? `Stop ${name}` : list.length > 1 ? `Play ${name}` : `Show ${name}`}
-          hint={list.length > 1 ? undefined : "One frame — a state, not a movement"}
           onclick={() => toggleRun(name)}
         >
           {#if playing}<Pause size={11} />{:else}<Play size={11} />{/if}
@@ -654,7 +651,7 @@
           class="label"
           onclick={() => (editor.animation = name)}
           ondblclick={() => void rename(name)}
-          title={`${name} — click to show its steps, double-click to rename`}
+          title="Click for its steps, double-click to rename"
         >
           {name}
         </button>
@@ -675,8 +672,8 @@
             ? `Take frame ${i + 1} out of ${name}`
             : `Put frame ${i + 1} in ${name}`}
           title={at.length
-            ? `Frame ${i + 1} is in ${name}${held ? ` ${at.length}× — a hold` : ""} — click to take it out, drag to sweep a run`
-            : `Click to put frame ${i + 1} in ${name}, or drag a run`}
+            ? `Frame ${i + 1}${held ? ` ×${at.length}` : ""} — click to take it out, drag for a run`
+            : `Click to put frame ${i + 1} in, drag for a run`}
           onpointerdown={(e) => sweepDown(e, name, i)}
           onpointerenter={() => sweepOver(name, i)}
           onpointerup={() => sweepUp(name, list)}
@@ -708,7 +705,7 @@
               class:dropbefore={mark.before}
               class:dropafter={mark.after}
               class:head={playing && editor.playhead % list.length === j}
-              title={`Step ${j + 1} — frame ${f + 1}. Drag to reorder, click to go there.`}
+              title={`Step ${j + 1}, frame ${f + 1} — drag to reorder`}
               draggable="true"
               ondragstart={(e) => liftStep(e, name, j)}
               ondragover={(e) => dragOver(e, "step", j, name)}
@@ -734,7 +731,7 @@
     <button
       class="add"
       style:grid-row={afterLanes}
-      title={`Name frame ${editor.frame + 1} as an animation — a consumer asks for it by name`}
+      title={`New animation, from frame ${editor.frame + 1}`}
       onclick={() => addAnimation(nextName())}
     >
       <Plus size={11} /> animation

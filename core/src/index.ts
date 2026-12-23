@@ -35,6 +35,7 @@
 export * from "./blocks.ts";
 export * from "./carry.ts";
 export * from "./colour.ts";
+export { uncuttable, wayOf, WAYS } from "./cuts.ts";
 export * from "./cycles.ts";
 export * from "./flatten.ts";
 export * from "./format.ts";
@@ -43,6 +44,7 @@ export * from "./geometry.ts";
 export * from "./image.ts";
 export * from "./json.ts";
 export * from "./levels.ts";
+export * from "./mirror.ts";
 export * from "./palette.ts";
 export * from "./parts.ts";
 export * from "./perspective.ts";

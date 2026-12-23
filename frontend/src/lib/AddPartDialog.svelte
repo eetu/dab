@@ -89,7 +89,7 @@
     <label class="pick">
       <input type="radio" bind:group={how} value="blank" />
       <span class="what">Blank grid</span>
-      <span class="why">An empty canvas to draw into</span>
+      <span class="why">Empty, to draw in</span>
     </label>
 
     <label class="pick" class:off={!selected}>
@@ -97,7 +97,7 @@
       <span class="what">Copy the selection</span>
       <span class="why">
         {selected
-          ? `${size}, from every frame. The body keeps its pixels, so trimming this part shows them through.`
+          ? `${size}, from every frame. ${where} keeps its pixels.`
           : "Select a box on the canvas first"}
       </span>
     </label>
@@ -150,8 +150,7 @@
 
   {#if tooDeep}
     <p class="deep">
-      Parts nest at most {MAX_PART_DEPTH} deep, and {where} is already there — add this one to a part
-      higher up.
+      Parts nest at most {MAX_PART_DEPTH} deep. Add this one to a part higher up.
     </p>
   {/if}
 

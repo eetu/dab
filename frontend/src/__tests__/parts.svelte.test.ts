@@ -272,7 +272,7 @@ test("hiding the body leaves its parts, which is the reason to hide it", async (
 });
 
 test("a hidden node cannot be clicked, but what is under it still can", async () => {
-  editor.tool = "select";
+  editor.tool = "move";
   await clickStage(1, 0);
   expect(editor.path).toEqual(["door"]);
 
@@ -391,13 +391,35 @@ test("select marquees pixels; it is Move that carries the part", async () => {
   expect(hasSelection()).toBe(true);
 });
 
-test("select picks the part under the cursor, so you draw on what you clicked", async () => {
-  editor.tool = "select";
+test("Move picks the part under the cursor, so you draw on what you clicked", async () => {
+  editor.tool = "move";
   await clickStage(1, 0);
   expect(editor.path).toEqual(["door"]);
+  expect(hasSelection(), "a part is picked whole, not by its pixels").toBe(false);
   // And back to the body by clicking a pixel the door does not cover.
   await clickStage(3, 1);
   expect(editor.path).toEqual([]);
+  // Select stays with the node in hand, whatever it is dragged over.
+  editor.tool = "select";
+  await clickStage(1, 0);
+  expect(editor.path).toEqual([]);
+});
+
+test("a double-click with Move goes into the part, to the shape under it", async () => {
+  editor.tool = "move";
+  await clickStage(1, 0);
+  const canvas = app.host.querySelector("[data-testid=canvas]") as HTMLCanvasElement;
+  const r = canvas.getBoundingClientRect();
+  canvas.dispatchEvent(
+    new MouseEvent("dblclick", {
+      bubbles: true,
+      clientX: r.left + (1.5 / canvas.width) * r.width,
+      clientY: r.top + (0.5 / canvas.height) * r.height,
+    }),
+  );
+  await sleep(30);
+  expect(editor.path).toEqual(["door"]);
+  expect(hasSelection()).toBe(true);
 });
 
 test("dragging a part rewrites its placement, in one undo entry", async () => {
@@ -619,7 +641,7 @@ test("a part with nothing in it yet is visible, and can be picked and placed", a
 
   // And it is reachable by that box: a blank part has no pixel to aim at.
   selectNode([]);
-  editor.tool = "select";
+  editor.tool = "move";
   await clickStage(0, 0);
   expect(editor.path).toEqual([name]);
 });

@@ -145,11 +145,17 @@ slice together. A path names one by its place, `["#1"]` the slice right behind
 the front, whatever it is called, so a part's name cannot start with `#`. The
 name is a label for whoever draws it.
 
-`"stack": "down"` turns the slices the other way: the sprite's grid is its top,
-seen from above (its first row the back, its last the front), and each slice the
-subject a voxel lower, down to its bottom: a duck drawn a floor at a time. Without
-it, or with `"back"`, the slices go back from the front. Either way a reader gets
-the same thing the right way up (`voxelsOf`).
+`"stack"` says which way the slices go from the sprite's grid, a voxel each:
+
+| `stack`                 | the grid is                   | across        | down          |
+| ----------------------- | ----------------------------- | ------------- | ------------- |
+| `"back"` (unless given) | the front                     | left to right | top to bottom |
+| `"down"`                | the top, seen from above      | left to right | back to front |
+| `"left"`                | the side, seen from the right | front to back | top to bottom |
+
+`voxelsOf` gives a reader the same thing the right way up whichever it is, and
+`recutSlices` turns one into another with the voxels kept, so a thing can be drawn on
+from its front, its top and its side.
 
 ## How dab writes a file
 

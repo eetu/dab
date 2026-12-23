@@ -94,7 +94,7 @@ export function setMaterial(ch: string, name: string) {
   }
   if ((activeNode().materials?.[ch] ?? null) === to) return;
   commitColours((n) => setMaterialIn(n, ch, to));
-  editor.status = to ? `${ch} is ${to}` : `${ch} is made of nothing in particular`;
+  editor.status = to ? `${ch} is ${to}` : `${ch} has no material`;
 }
 
 /** Reorder the palette. The order is the file's — what `toJson` writes and what

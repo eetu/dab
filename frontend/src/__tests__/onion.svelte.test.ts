@@ -4,7 +4,7 @@
 // turned frame, and the untouched copy behind it at 28%. It reads as one frame
 // holding both, which is exactly what it is.
 import { mount, unmount } from "svelte";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test } from "vitest";
 
 import App from "../App.svelte";
 import {
@@ -14,6 +14,7 @@ import {
   duplicateFrame,
   editor,
   loadSprite,
+  selectNode,
   setTurn,
   turning,
 } from "../lib/editor.svelte";
@@ -89,4 +90,33 @@ test("and it keeps out of a turn, which is where it read as one frame", async ()
   await sleep(40);
   // Applied, the onion comes back — the previous frame is a real neighbour again.
   expect(pixel(0, 0)[3]).toBeGreaterThan(0);
+});
+
+test("a slice shows the ones either side, each in its own wash, until told not to", async () => {
+  const [A, B, C] = ["A...", ".A..", "..A."].map((row) => [row, "....", "....", "...."]);
+  loadSprite({ ...BLOCK, frames: [A], slices: [{ frames: [B] }, { frames: [C] }] }, "deep.json");
+  onTestFinished(() => {
+    editor.neighbours = true;
+  });
+  selectNode(["#1"]);
+  await sleep(60);
+  expect(pixel(1, 0), "the slice in hand is not drawn as it is").toEqual([255, 0, 0, 255]);
+  const [r, g, b, a] = pixel(0, 0);
+  expect(a).toBeGreaterThan(0);
+  expect(b, "the slice before is not blue").toBeGreaterThan(Math.max(r, g));
+  const after = pixel(2, 0);
+  expect(after[1], "the slice after is not green").toBeGreaterThan(Math.max(after[0], after[2]));
+
+  // The front has only one behind it, and the last only one before.
+  selectNode([]);
+  await sleep(60);
+  expect([pixel(1, 0)[3] > 0, pixel(2, 0)[3]]).toEqual([true, 0]);
+  selectNode(["#2"]);
+  await sleep(60);
+  expect([pixel(0, 0)[3], pixel(1, 0)[3] > 0]).toEqual([0, true]);
+
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "N", shiftKey: true, bubbles: true }));
+  await sleep(60);
+  expect(editor.neighbours).toBe(false);
+  expect(pixel(1, 0)[3], "still there when turned off").toBe(0);
 });

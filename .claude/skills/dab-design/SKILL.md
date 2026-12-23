@@ -41,6 +41,7 @@ One meaning per mark, everywhere it appears:
 | white tint on cells                  | selected cells                                           |
 | cool blue (`rgba(150, 205, 255, …)`) | an aid: hover hint, rotate arm, perspective grid, guides |
 | blue-washed frame behind             | the onion skin (`ghost` in `render.ts`)                  |
+| blue and green washed slices behind  | the slices before and after (`ghost`, `ghostNext`)       |
 | accent border                        | selected / active (frame, part row, swatch, lane cell)   |
 | accent border, no fill               | picked with the selected part                            |
 | dashed border                        | borrowed (`use`), or a frame a turn session has angled   |

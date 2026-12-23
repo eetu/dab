@@ -80,14 +80,17 @@ export function recallFile(): string | null {
  * `folder` is the served folder it was drawn in, by its path, if any: a dev
  * server's folder is one project, and a draft from anywhere else is not its
  * work — including another project whose folder is also called `sprites`.
+ * `base` is the version of the file it was drawn on, there: the file may have
+ * changed by the time the draft comes back, and saving it is then a question.
  */
 export function rememberDraft(
   sprite: SpriteFile,
   file: string | null,
   folder: string | null = null,
+  base?: string,
 ) {
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ file, folder, sprite: toJson(sprite) }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ file, folder, base, sprite: toJson(sprite) }));
   } catch {
     /* quota or private mode — nothing to do but carry on */
   }
@@ -148,7 +151,8 @@ export function recallDrafts(folder: string | null = null): {
 }
 
 /**
- * The document as it last stood on disk — opened or saved.
+ * The document as it last stood on disk — opened or saved; in a served folder,
+ * which it saves itself into, as it was when it was opened.
  *
  * Undo lives in memory, so a reload leaves the restored draft with nothing
  * behind it: the work is safely back but there is no way to decide against it.
@@ -159,6 +163,7 @@ export function recallDrafts(folder: string | null = null): {
 export function rememberSaved(sprite: SpriteFile, file: string | null) {
   try {
     localStorage.setItem(SAVED_KEY, JSON.stringify({ file, sprite: toJson(sprite) }));
+    sessionStorage.setItem(SAVED_KEY, file ?? "");
   } catch {
     /* quota or private mode — Revert is then simply unavailable */
   }
@@ -174,6 +179,16 @@ export function forgetSaved() {
 
 export function recallSaved(): Held | null {
   return recall(SAVED_KEY);
+}
+
+/** Whether what Revert would go back to is `file` as this tab had it before a reload, rather than
+ *  as some earlier visit did. */
+export function savedHere(file: string): boolean {
+  try {
+    return sessionStorage.getItem(SAVED_KEY) === file && savedFile() === file;
+  } catch {
+    return false;
+  }
 }
 
 /** What Revert would go back to, named — or null if there is nothing to go back
@@ -202,6 +217,7 @@ export function savedFile(): string | null {
 export type Prefs = {
   tool?: string;
   onion?: boolean;
+  neighbours?: boolean;
   grid?: boolean;
   tile?: boolean;
   fps?: number;
@@ -230,18 +246,23 @@ export function recallPrefs(): Prefs {
   }
 }
 
-type Held = { file: string | null; folder?: string | null; sprite: SpriteFile };
+type Held = {
+  file: string | null;
+  folder?: string | null;
+  base?: string;
+  sprite: SpriteFile;
+};
 
 function recall(key: string): Held | null {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
-    const held = JSON.parse(raw) as { file: string | null; folder?: string | null; sprite: string };
+    const held = JSON.parse(raw) as Omit<Held, "sprite"> & { sprite: string };
     const parsed = fromJson(held.sprite);
     // One that no longer parses is dropped rather than resurrected: the format
     // may have moved on since it was written.
     if ("errors" in parsed) return null;
-    return { file: held.file, folder: held.folder ?? null, sprite: parsed.sprite };
+    return { ...held, folder: held.folder ?? null, sprite: parsed.sprite };
   } catch {
     return null;
   }

@@ -6,6 +6,59 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Front, Top, Side:** a sprite with slices can be drawn on from any of the three. The header's
+  switch (or T) cuts the same voxels along another axis; the `slice` tool's `recut` does it for a
+  model, and `recutSlices` in `@anarkisti/dab/core` for a script.
+- **Zoom and pan in the 3D panel:** pinch or ⌘-wheel zooms at the pointer, a scroll or Space-drag
+  pans, and it turns about what is in the middle, so a detail stays in sight.
+- **The slices either side** of the one you draw show faintly behind it, the one before blue and the
+  one after green. ⇧N or the button beside Front, Top, Side turns them off.
+- **A cross-section in the 3D panel:** cut across from the front, the top or the side and move the
+  cut along, to look inside for holes and walls that stop short. A dashed line shows the plane, and
+  it opens at the slice in hand.
+- **Mirror…** in the sprite's and the selection's menus draws one half over the other as its mirror
+  image: left, right, top, bottom, front or back, through every slice, or only what is selected.
+- **`mirror`**, an MCP tool: the same for a model, and with `since` only what has been drawn on one
+  side since a version goes over. `mirrorSide` in `@anarkisti/dab/core` for a script.
+- `diff`, `carry` and `mirror` take `committed` for a version: the file as git has it.
+- **It saves itself:** under your dev server the open sprite is written half a second after you
+  pause, so a model always sees what you have drawn. The Save button is now a label: Saving…, Saved,
+  or Unsaved when it needs you, because the file changed on disk or the name is taken.
+- The header says when the dev server has stopped. Your edits stay in the tab, and are saved when it
+  is back unless the file has changed meanwhile.
+- `"stack": "left"`: the sprite's grid is its side, seen from the right, and its slices go left.
+
+### Changed
+
+- **Move (V) is the arrow:** a click takes what is under the pointer, a part or a shape, and the
+  same press drags it, so it works on a sprite without parts and on a slice too. A double-click goes
+  deeper: the shape in a part, then its colour. A box dragged from nothing picks what it touches.
+- **Select (M) only draws boxes:** a click deselects. A box can start and end off the grid, and
+  Shift adds to the selection.
+- Move and Select share the selection: box with M, carry with V.
+- **Revert** goes back to the file as you opened it, or takes the newer one on disk when that is in
+  the way. It no longer asks, since undo takes it back.
+- Shorter text throughout the editor: help, hints, notes and messages.
+- The 3D panel first looks from the right, with the three sides you can draw from in sight.
+
+### Fixed
+
+- A part dragged past the sprite's edge stays under the pointer, and Escape cancels the drag.
+- The editor no longer has a margin round it that made the page scroll.
+- The Vite plugin works on a dev server with `server.https`: it refused every file there.
+- MCP is back on its port after Vite restarts, and a test run that loads the config leaves it alone.
+- The header's controls are all one height.
+- `diff` said "no change" of what was drawn on a slice. It goes into them now, compares place for
+  place when the slices are cut another way, and says what became what.
+- A draft restored after a reload was saved over a file that had changed since it was drawn, without
+  asking.
+- Two files changed on disk at once could leave the open one as it was in the editor.
+- Renaming a sprite to another's name wrote over that one without asking.
+- A tab left open does not save into another project's folder that its port has come to serve.
+- Flipping a sprite, in the editor or by `transform`, turned its front over and left its slices.
+
 ## [0.2.6] - 2026-12-22
 
 ### Added

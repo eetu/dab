@@ -2,7 +2,7 @@
 // slices behind. What matters is that only a sprite with slices has the panel, that it
 // shows the slices in their order and follows a stroke on any of them, that a slice is
 // drawn on like any node, that a colour taken out while one is in hand is taken out of
-// them all, and that a drag turns it and is remembered.
+// them all, that a drag turns it and is remembered, and that a cut shows its inside.
 import { slicePath } from "dab-core";
 import { mount, unmount } from "svelte";
 import { beforeEach, expect, test } from "vitest";
@@ -13,8 +13,10 @@ import {
   editor,
   loadSprite,
   paint,
+  recutSlices,
   removeColour,
   selectNode,
+  undoEdit,
 } from "../lib/editor.svelte";
 import { panels, setVoxelOrbit, toggleFold } from "../lib/panels.svelte";
 
@@ -64,6 +66,37 @@ const middle = () => {
   const c = art()!;
   return [...c.getContext("2d")!.getImageData(c.width >> 1, c.height >> 1, 1, 1).data];
 };
+/** How many pixels of the view's middle row are covered. */
+const across = () => {
+  const c = art()!;
+  const row = c.getContext("2d")!.getImageData(0, c.height >> 1, c.width, 1).data;
+  return row.filter((v, i) => i % 4 === 3 && v).length;
+};
+/** The colour `dx`, `dy` from the middle of the view, as the palette's key; "." for none. */
+const seenAt = (dx: number, dy: number) => {
+  const c = art()!;
+  const at = [(c.width >> 1) + dx, (c.height >> 1) + dy] as const;
+  const [r, g, b, a] = c.getContext("2d")!.getImageData(...at, 1, 1).data;
+  if (!a) return ".";
+  return r > Math.max(g, b) ? "R" : g > b ? "G" : "B";
+};
+/** A pointer or wheel event's place, from the middle of the view. */
+const from = (dx: number, dy: number) => {
+  const box = art()!.getBoundingClientRect();
+  return {
+    clientX: box.left + box.width / 2 + dx,
+    clientY: box.top + box.height / 2 + dy,
+    bubbles: true,
+    cancelable: true,
+  };
+};
+/** A wheel over it, and whether it was taken from the page. */
+const wheel = async (dx: number, dy: number, init: WheelEventInit) => {
+  const e = new WheelEvent("wheel", { ...from(dx, dy), ...init });
+  art()!.dispatchEvent(e);
+  await sleep(40);
+  return e.defaultPrevented;
+};
 const panel = () => host.querySelector('[data-testid="voxels"]');
 
 test("only a sprite in depth has the panel; folded until asked for, then as wide as the column", async () => {
@@ -79,11 +112,10 @@ test("only a sprite in depth has the panel; folded until asked for, then as wide
   await sleep(60);
   const c = art()!;
   const room = (panel() as HTMLElement).clientWidth;
-  // Whole pixels a voxel, as many as fit a turn of it: one more would not.
-  const diagonal = Math.hypot(5, 5, 3);
-  const scale = Math.floor(room / Math.ceil(diagonal));
-  expect(c.width).toBe(Math.ceil(diagonal * scale));
-  expect((scale + 1) * Math.ceil(diagonal)).toBeGreaterThan(room);
+  expect([c.width, c.height]).toEqual([room, room]);
+  // Whole pixels a voxel, as many as fit a turn of it.
+  const scale = Math.floor(room / Math.ceil(Math.hypot(5, 5, 3)));
+  expect(across()).toBe(5 * scale);
 });
 
 test("shows the front square on, and what is behind it once it is drawn away", async () => {
@@ -150,4 +182,212 @@ test("a drag in it turns it, and where it looks from is remembered", async () =>
   const after = art()!.getContext("2d")!.getImageData(0, 0, c.width, c.height).data.join();
   expect(after, "turned, it shows something else").not.toBe(before);
   expect(panels.voxels.yaw).toBeCloseTo(60 * 0.012, 5);
+});
+
+/** The closest it is looked at, px a voxel. */
+const CLOSEST = 48;
+
+/** One green voxel on a blue front, up and to the right of its middle. */
+const SPOT = {
+  ...CUBE,
+  frames: [["BBBBB", "BBBGB", "BBBBB", "BBBBB", "BBBBB"]],
+  slices: [{ frames: [full("R")] }, { frames: [full("R")] }],
+};
+
+test("a pinch zooms on what is under it; a scroll pans once there is more than shows", async () => {
+  unfold(true);
+  loadSprite(structuredClone(SPOT), "spot.json");
+  await sleep(60);
+  const k = across() / 5;
+  expect(seenAt(k, -k)).toBe("G");
+  expect(await wheel(0, 0, { deltaY: 40 }), "whole, a scroll is the page's").toBe(false);
+  for (let i = 0; i < 3; i++) await wheel(k, -k, { deltaY: -50, ctrlKey: true });
+  for (const [dx, dy] of [
+    [0, 0],
+    [0.4, 0.4],
+    [-0.4, -0.4],
+  ])
+    expect(seenAt(k + dx * CLOSEST, -k + dy * CLOSEST), "the spot fills more, where it was").toBe(
+      "G",
+    );
+  expect(await wheel(0, 0, { deltaX: k, deltaY: -k }), "a scroll is its own now").toBe(true);
+  expect(seenAt(0, 0), "panned, the spot is in the middle").toBe("G");
+  for (let i = 0; i < 4; i++) await wheel(30, 30, { deltaY: 50, ctrlKey: true });
+  expect(across(), "zoomed out, it is whole again").toBe(5 * k);
+  expect(seenAt(k, -k)).toBe("G");
+});
+
+test("zoomed in, it turns about what is in the middle; Space-drag pans; another sprite opens whole", async () => {
+  unfold(true);
+  loadSprite(structuredClone(SPOT), "spot.json");
+  await sleep(60);
+  const k = across() / 5;
+  for (let i = 0; i < 3; i++) await wheel(k, -k, { deltaY: -50, ctrlKey: true });
+  await wheel(0, 0, { deltaX: k, deltaY: -k });
+  const drag = async (to: number) => {
+    art()!.dispatchEvent(new PointerEvent("pointerdown", { ...from(0, 0), pointerId: 1 }));
+    const by = { ...from(to, 0), pointerId: 1, movementX: to };
+    art()!.dispatchEvent(new PointerEvent("pointermove", by));
+    art()!.dispatchEvent(new PointerEvent("pointerup", by));
+    await sleep(40);
+  };
+  await drag(80);
+  expect(panels.voxels.yaw).toBeCloseTo(80 * 0.012, 5);
+  expect(seenAt(0, 0), "turned, the spot is still in the middle").toBe("G");
+  setVoxelOrbit({ yaw: 0, pitch: 0 });
+  window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " }));
+  await drag(CLOSEST);
+  window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " " }));
+  expect(panels.voxels.yaw, "a Space-drag does not turn it").toBe(0);
+  expect(seenAt(0, 0), "the spot went along with the hand").toBe("B");
+  loadSprite(structuredClone(CUBE), "cube.json");
+  await sleep(60);
+  expect(across()).toBe(5 * k);
+});
+
+test("two fingers zoom and pan it, and do not turn it", async () => {
+  unfold(true);
+  await sleep(60);
+  const k = across() / 5;
+  const finger = (type: string, pointerId: number, dx: number) =>
+    art()!.dispatchEvent(new PointerEvent(type, { ...from(dx, 0), pointerId }));
+  finger("pointerdown", 1, -20);
+  finger("pointerdown", 2, 20);
+  finger("pointermove", 1, -30);
+  finger("pointermove", 2, 30);
+  finger("pointerup", 1, -30);
+  finger("pointermove", 2, 60);
+  finger("pointerup", 2, 60);
+  await sleep(60);
+  expect(Math.abs(across() - 5 * k * 1.5)).toBeLessThan(1);
+  expect(panels.voxels).toEqual({ yaw: 0, pitch: 0 });
+  (host.querySelector('[aria-label="Fit to panel"]') as HTMLButtonElement).click();
+  await sleep(40);
+  expect(across()).toBe(5 * k);
+});
+
+test("T and the header go round its sides: another grid each, the thing in the panel the same", async () => {
+  unfold(true);
+  selectNode(slicePath(1));
+  await sleep(60);
+  const seen = () => {
+    const c = art()!;
+    return [...c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data].join();
+  };
+  const side = (name: string) =>
+    host.querySelector(
+      `[aria-label="Draw it from"] [aria-label="${name}"]`,
+    ) as HTMLButtonElement | null;
+  const at = () => [editor.sprite.stack, editor.sprite.w, editor.sprite.h, editor.path.length];
+  const press = async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "t" }));
+    await sleep(60);
+  };
+  const before = seen();
+  await press();
+  expect(at()).toEqual(["down", 5, 3, 0]);
+  expect(editor.sprite.frames[0]).toEqual(["RRRRR", "GGGGG", "BBBBB"]);
+  expect(side("Top")!.getAttribute("aria-pressed")).toBe("true");
+  expect(seen()).toBe(before);
+  await press();
+  expect(at()).toEqual(["left", 3, 5, 0]);
+  expect(editor.sprite.frames[0]).toEqual(Array.from({ length: 5 }, () => "BGR"));
+  expect(seen()).toBe(before);
+  side("Front")!.click();
+  await sleep(60);
+  expect(editor.sprite.frames).toEqual(CUBE.frames);
+  expect(editor.sprite.slices).toEqual(CUBE.slices);
+  undoEdit();
+  expect(editor.sprite.stack).toBe("left");
+});
+
+test("a cut opens on the first slice with anything in it", async () => {
+  const low = [".....", ".....", ...full("B").slice(2)];
+  loadSprite({ ...structuredClone(CUBE), frames: [low], slices: [{ frames: [low] }] }, "cube.json");
+  recutSlices("down");
+  expect(editor.path).toEqual(slicePath(2));
+  recutSlices("left");
+  expect(editor.path).toEqual([]);
+});
+
+test("the sides are offered whatever is folded, not for a flat sprite, and greyed with the reason", async () => {
+  const sides = () => [
+    ...host.querySelectorAll<HTMLButtonElement>('[aria-label="Draw it from"] button'),
+  ];
+  expect(sides().map((b) => [b.ariaLabel, b.disabled])).toEqual([
+    ["Front", false],
+    ["Top", false],
+    ["Side", false],
+  ]);
+  const part = { name: "lid", x: 0, y: 0, w: 1, h: 1, palette: { R: "#ff0000" }, frames: [["R"]] };
+  loadSprite({ ...structuredClone(CUBE), parts: [part] }, "cube.json");
+  await sleep(60);
+  expect(sides().map((b) => [b.disabled, b.title])).toEqual(
+    Array(3).fill([true, "its parts lie on this grid"]),
+  );
+  loadSprite({ ...structuredClone(CUBE), slices: undefined }, "flat.json");
+  await sleep(60);
+  expect(sides()).toEqual([]);
+});
+
+const cutFrom = async (label: string) => {
+  (
+    host.querySelector(`[aria-label="Cut it across"] [aria-label="${label}"]`) as HTMLButtonElement
+  ).click();
+  await sleep(40);
+};
+const slider = () => host.querySelector('[aria-label="Where it is cut"]') as HTMLInputElement;
+const cutTo = async (at: number) => {
+  slider().value = String(at);
+  slider().dispatchEvent(new Event("input", { bubbles: true }));
+  await sleep(40);
+};
+const readout = () => host.querySelector("output")?.textContent?.trim();
+
+test("cut across, it shows what is inside, the cut in the art's own colours", async () => {
+  unfold(true);
+  await sleep(60);
+  expect(slider(), "a cut nobody asked for").toBeNull();
+
+  await cutFrom("Front");
+  expect([slider().max, readout()]).toEqual(["2", "#1"]);
+  // Through the ring the red shows, darker for being behind the cut.
+  const [r, g, b] = middle();
+  expect([r > 100 && r < 255, g, b]).toEqual([true, 0, 0]);
+  await cutTo(2);
+  expect(readout()).toBe("#2");
+  expect(middle()).toEqual([255, 0, 0, 255]);
+
+  // From behind it is the other half that goes: the ring's back, and the front through it.
+  await cutTo(1);
+  setVoxelOrbit({ yaw: Math.PI, pitch: 0 });
+  await sleep(40);
+  expect(seenAt(0, 0)).toBe("B");
+
+  // The plane is drawn round the cube, a voxel out: square on, a square.
+  const plane = () => host.querySelector('[data-testid="voxels"] polygon')!.getBoundingClientRect();
+  const wide = plane().width;
+  expect([plane().height, wide > across()]).toEqual([wide, true]);
+  // Edge on, a line, where the cut is: the back face of the middle layer, half a voxel off.
+  setVoxelOrbit({ yaw: Math.PI / 2, pitch: 0 });
+  await sleep(40);
+  expect(plane().width).toBeLessThan(2);
+  expect(plane().height).toBeCloseTo(wide, 0);
+
+  // From the side its layers are no slices of this grid.
+  await cutFrom("Side");
+  expect([slider().max, readout()]).toEqual(["4", "2"]);
+  await cutFrom("Whole");
+  expect(slider()).toBeNull();
+});
+
+test("a cut along the slices opens at the one in hand; another sprite opens whole", async () => {
+  unfold(true);
+  selectNode(slicePath(2));
+  await sleep(60);
+  await cutFrom("Front");
+  expect(readout()).toBe("#2");
+  loadSprite(structuredClone(CUBE), "other.json");
+  await sleep(60);
+  expect(slider()).toBeNull();
 });

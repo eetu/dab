@@ -18,6 +18,7 @@ import {
   setTool,
   undoEdit,
 } from "../lib/editor.svelte";
+import { viewport } from "../lib/viewport.svelte";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -135,6 +136,62 @@ test("a Move drag that starts on a picked part carries the whole set", async () 
   expect([at("lampL").y, at("lampR").y]).toEqual([3, 3]);
   expect(history.undo).toBe(before + 1);
   expect(editor.picked).toEqual(["lampL", "lampR"]);
+});
+
+test("a part dragged off the sprite's edge stays under the pointer, and Escape puts it back", async () => {
+  setTool("move");
+  viewport.manual = false;
+  await sleep(40);
+  const canvas = host.querySelector('[data-testid="canvas"]') as HTMLCanvasElement;
+  const r = canvas.getBoundingClientRect();
+  const px = r.width / 12;
+  const point = (type: string, x: number, y: number) =>
+    canvas.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        pointerId: 1,
+        button: 0,
+        clientX: r.left + (x + 0.5) * px,
+        clientY: r.top + (y + 0.5) * px,
+      }),
+    );
+  point("pointerdown", 1, 1);
+  for (let x = 0; x >= -4; x--) {
+    point("pointermove", x, 1);
+    await sleep(20);
+    expect(at("lampL").x).toBe(x);
+  }
+  const body = canvas.getBoundingClientRect();
+  expect(body.width / px, "the same zoom, wider by what hangs out").toBeCloseTo(16, 3);
+  expect(body.right, "the body has not moved on the screen").toBeCloseTo(r.right, 0);
+  key("Escape");
+  await sleep(20);
+  expect(at("lampL").x).toBe(1);
+  point("pointerup", -4, 1);
+});
+
+test("a box with Move picks the parts it touches", async () => {
+  setTool("move");
+  editor.hidden[""] = true; // the body, so there is nothing under the press
+  await sleep(40);
+  const canvas = host.querySelector('[data-testid="canvas"]') as HTMLCanvasElement;
+  const r = canvas.getBoundingClientRect();
+  for (const [type, x, y] of [
+    ["pointerdown", 0, 0],
+    ["pointermove", 5, 3],
+    ["pointerup", 5, 3],
+  ] as const)
+    canvas.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        pointerId: 1,
+        button: 0,
+        clientX: r.left + ((x + 0.5) / 12) * r.width,
+        clientY: r.top + ((y + 0.5) / 8) * r.height,
+      }),
+    );
+  editor.hidden = {};
+  expect(editor.picked).toEqual(["lampL", "door"]);
 });
 
 test("Escape lets go of the set first, back to the part selected", () => {

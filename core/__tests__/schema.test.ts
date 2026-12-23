@@ -42,6 +42,7 @@ const accepted: [string, unknown][] = [
     { ...base(), slices: [{ name: "tread", frames: base().frames }, { frames: base().frames }] },
   ],
   ["slices stacked down", { ...base(), stack: "down", slices: [{ frames: base().frames }] }],
+  ["slices going left", { ...base(), stack: "left", slices: [{ frames: base().frames }] }],
   ["the example car, as shipped", car],
   ["the example wheel, as shipped", wheel],
 ];

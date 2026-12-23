@@ -171,12 +171,7 @@
     {#if folder}<span class="count">{entries.length}</span>{/if}
     <div class="acts">
       {#if onnew}
-        <IconButton
-          size="sm"
-          label="Add a sprite"
-          hint="A new sprite: its name and size"
-          onclick={onnew}
-        >
+        <IconButton size="sm" label="Add a sprite" onclick={onnew}>
           <Plus size={13} />
         </IconButton>
       {/if}
@@ -185,7 +180,7 @@
           size="sm"
           ghost
           label="Forget this folder"
-          hint={`Disconnect from ${folder.name} — files are not touched`}
+          hint={`Forget ${folder.name}; its files stay`}
           onclick={onforget}
         >
           <X size={12} />
@@ -199,10 +194,10 @@
     {#if !folder}
       <p class="note">
         {#if canWrite}
-          Open a sprites folder to load and save in place.
+          Open a folder of sprites to edit them in place.
         {:else}
-          This browser has no file-system access: drop a <code>.json</code> here to open one, and Save
-          downloads. Chrome or Edge writes in place.
+          This browser cannot write files: drop a <code>.json</code> to open it, and Save downloads. Chrome
+          and Edge edit in place.
         {/if}
       </p>
     {/if}

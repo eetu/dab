@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer, request, type Server } from "node:http";
+import * as http2 from "node:http2";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -44,6 +45,24 @@ const put = (file: string, sprite: SpriteFile, headers: Record<string, string>) 
   fetch(`${base}/files/${file}`, { method: "PUT", body: toJson(sprite), headers });
 
 describe("the files API", () => {
+  test("over HTTP/2, as a dev server on https speaks, it answers this machine alone too", async () => {
+    const api = filesApi(await Store.open(root));
+    const h2 = http2.createServer((req, res) => api(req as never, res as never));
+    await new Promise<void>((done) => h2.listen(0, "127.0.0.1", done));
+    const client = http2.connect(`http://127.0.0.1:${(h2.address() as AddressInfo).port}`);
+    const ask = (host: string) =>
+      new Promise((done) =>
+        client
+          .request({ ":path": "/files", ":authority": host })
+          .on("response", (h) => done(h[":status"]))
+          .resume(),
+      );
+    expect(await ask("localhost:5190")).toBe(200);
+    expect(await ask("evil.example")).toBe(403);
+    client.destroy();
+    await new Promise((done) => h2.close(done));
+  });
+
   test("lists the folder itself, each sprite with its version, and what did not load", async () => {
     const res = await fetch(`${base}/files`);
     const body = await res.json();
@@ -109,23 +128,45 @@ describe("the files API", () => {
     expect(status).toBe(403);
   });
 
-  test("announces each change to a sprite, with its version — whoever wrote it", async () => {
+  /** The change feed, as a tab listens to it: `until` reads on until `want` has been said, and
+   *  answers with all it has heard. */
+  async function listen() {
     const quit = new AbortController();
     const res = await fetch(`${base}/events`, { signal: quit.signal });
     expect(res.headers.get("content-type")).toBe("text/event-stream");
     const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
     let heard = "";
-    /** Read the feed until `want` has been said. */
     const until = async (want: string) => {
       while (!heard.includes(want)) heard += (await reader.read()).value ?? "";
+      return heard;
     };
     await until(": dab");
+    return { until, quit };
+  }
+
+  test("a request meant for another folder is refused: the server on a port is not always the same", async () => {
+    const here = encodeURIComponent(await realpath(root));
+    expect((await fetch(`${base}/files?root=${here}`)).status).toBe(200);
+    expect((await fetch(`${base}/files?root=%2Fanother`)).status).toBe(409);
+    expect((await fetch(`${base}/events?root=%2Fanother`)).status).toBe(409);
+    const lost = await fetch(`${base}/files/new.json?root=%2Fanother`, {
+      method: "PUT",
+      body: toJson(sign("AB")),
+      headers: { "if-none-match": "*" },
+    });
+    expect(lost.status).toBe(409);
+    expect((await fetch(`${base}/files/new.json`)).status).toBe(404);
+  });
+
+  test("announces each change to a sprite, with its version — whoever wrote it", async () => {
+    const { until, quit } = await listen();
 
     // Someone else — the model, another editor — writes the file.
     const theirs = toJson(sign("BB"));
     await writeFile(path.join(root, "sign.json"), theirs);
-    await until(versionOf(theirs));
-    expect(heard).toContain(`"file":"sign.json","version":"${versionOf(theirs)}"`);
+    expect(await until(versionOf(theirs))).toContain(
+      `"file":"sign.json","version":"${versionOf(theirs)}"`,
+    );
 
     // A write through the API is announced the same way, and a removal as null.
     const ours = toJson(sign("AA"));

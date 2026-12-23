@@ -199,19 +199,16 @@
     {#if onMidX && onMidY}
       Centred.
     {:else if crops}
-      Drag the art to choose which pixels survive — the shaded edges are lost.
+      Drag the art. The shaded edges are lost.
     {:else if grows}
-      Drag the art to place it in the new canvas.
+      Drag the art into place.
     {:else}
-      Crops or pads. Pixel art has no meaningful resample, so a bigger canvas means more room, not a
-      bigger drawing.
+      Crops or pads. The art keeps its size.
     {/if}
   </p>
 
   {#snippet footer()}
-    <button onclick={centre} disabled={!grows && !crops} title="Put the art in the middle">
-      Centre
-    </button>
+    <button onclick={centre} disabled={!grows && !crops} title="Centre the art"> Centre </button>
     <button
       onclick={fitParts}
       disabled={!(node.parts?.length ?? 0)}

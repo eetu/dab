@@ -86,9 +86,8 @@
   </div>
 
   <p class="note">
-    A start to draw over, not the art. Down keeps the silhouette whole, but a small detail is
-    outvoted by what surrounds it — those are what to draw back in. Up rounds diagonals. Neither
-    adds a colour, and it steps with the sprite: same frames, same animations.
+    A scaled copy to draw over: a smaller one loses its small details. It has the sprite's frames
+    and animations.
   </p>
   {#if name.trim() && taken(name.trim())}
     <p class="warn">There is already a level called <strong>{name.trim()}</strong>.</p>

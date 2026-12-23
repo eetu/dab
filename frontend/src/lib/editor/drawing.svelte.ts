@@ -9,7 +9,7 @@ import {
 
 import { commit } from "./history.svelte";
 import { perspective } from "./perspective.svelte";
-import { clearSelection, dropFloat } from "./selection.svelte";
+import { clearSelection, dropFloat, SELECTING } from "./selection.svelte";
 import { editor, type Tool } from "./state.svelte";
 import { blocked, rowsNow, withFrame } from "./tree.svelte";
 import { turning } from "./turn.svelte";
@@ -67,17 +67,17 @@ export function pickAt(x: number, y: number) {
 }
 
 /**
- * Arm a tool. Leaving Select lets go of the selection, baking a floating paste
- * the way any other "doing something else" does: a marquee left behind under
- * the pencil is state nobody is looking at, and the arrows and ⌫ would still
- * answer to it. The other half is in `setSelection` — anything that selects
- * arms Select — so a selection and the select tool always come together.
+ * Arm a tool. Select and Move share the selection: a box drawn with one is carried
+ * with the other. Any other tool lets go of it, baking a floating paste: a marquee
+ * left behind under the pencil is state nobody is looking at, and the arrows and ⌫
+ * would still answer to it. The other half is in `setSelection`: what selects arms
+ * one of the two.
  *
  * Inert during a mode: a turn owns the selection it is turning, and the
  * perspective brush owns every click on the canvas.
  */
 export function setTool(tool: Tool) {
   if (turning.on || perspective.on) return;
-  if (tool !== "select") clearSelection();
+  if (!SELECTING.includes(tool)) clearSelection();
   editor.tool = tool;
 }

@@ -8,20 +8,18 @@
   let { open, onclose, onexample }: Props = $props();
 
   const KEYS: [string, string][] = [
-    ["⌘S", "Save — writes the file in place (Chrome/Edge), downloads elsewhere"],
-    ["⌘Z / ⇧⌘Z", "Undo / redo — a whole drag, paste or turn is one entry"],
-    [
-      "⌘A / ⌘C / ⌘X / ⌘V",
-      "Select all, copy, cut, paste — with nothing selected, the whole frame; pastes float",
-    ],
-    ["Esc", "Abort the drag, stop playing, cancel the floating paste, then deselect"],
-    ["Arrows (⇧ ×10)", "Nudge the selection, or the selected part under Move; else step frames"],
-    ["⌫", "Delete the selection, or the selected part under Move"],
-    [", / .", "Previous / next frame, whatever is selected"],
-    ["P / N", "Play the sprite on the canvas itself, and stop · onion skin"],
+    ["⌘S", "Save now: in place, or as a download"],
+    ["⌘Z / ⇧⌘Z", "Undo / redo"],
+    ["⌘A / ⌘C / ⌘X / ⌘V", "Select all, copy, cut, paste; the whole frame if nothing is selected"],
+    ["Esc", "Cancel the drag, the playing or the paste, then deselect"],
+    ["Arrows (⇧ ×10)", "Nudge the selection or the picked part; otherwise step frames"],
+    ["⌫", "Delete the selection or the picked part"],
+    [", / .", "Previous / next frame"],
+    ["P / N", "Play or stop · onion skin"],
+    ["T / ⇧N", "A sprite in depth: front, top or side · the slices either side"],
     ["Space-drag / ⌘-wheel", "Pan · zoom at the cursor (0 fits, + and − step)"],
-    ["⌥-click", "Pick the colour under the cursor, from any tool"],
-    ["⌘B / ⌘⌥B / ⌘J", "Toggle parts and folder, the sprite panel, the frame strip"],
+    ["⌥-click", "Take the colour under the cursor, with any tool"],
+    ["⌘B / ⌘⌥B / ⌘J", "Show or hide the left panel, the right panel, the frames"],
   ];
 </script>
 
@@ -30,92 +28,59 @@
     <section>
       <h3>The idea</h3>
       <p>
-        A sprite is rows of characters plus a palette — text that diffs as art. <code>.</code> is
-        transparent; a colour is <code>#rrggbb</code> or <code>#rrggbbaa</code> for glass. Files are edited
-        in place: open a folder (Chrome/Edge), draw, ⌘S. Unsaved work survives reloads, and Revert goes
-        back to what is on disk.
+        A sprite is rows of characters and a palette, saved as JSON. <code>.</code> is transparent,
+        and <code>#rrggbbaa</code> is a colour you can see through. Under your dev server a sprite saves
+        itself as you draw, and Revert goes back to how it was when you opened it. In a folder you open
+        yourself, ⌘S saves in place.
       </p>
       <h3>Right-click everything</h3>
       <p>
-        Every row, thumbnail, swatch and the canvas answers with a menu of what applies there —
-        greyed verbs say why they cannot. The ⋯ on a row opens the same menu.
+        Every row, thumbnail and swatch has a menu, and so has the canvas. A ⋯ button opens the same
+        one, and a greyed item says why.
       </p>
       <h3>Parts</h3>
       <p>
-        The + over the sprites starts a new sprite; <em>Add part…</em> in the sprite's ⋯ (or any
-        row's menu) adds a part to what is selected. A part is a grid of its own at an offset — a
-        door, a wheel — with its own frames, so a door opens without multiplying the car's strip.
-        Inline for one subject; <em>use</em> borrows another sprite in the folder, so one wheel serves
-        every car. Move (V) drags a part; selecting a borrowed part is dashed — open its sprite to draw
-        on it. Shift-click rows (or parts, with Move) to pick several: the arrows, a drag and ⌫ move or
-        remove them together, and Esc goes back to one.
+        A part is a grid of its own placed on the sprite, such as a door or a lamp, with its own
+        frames. A borrowed part draws another sprite in the folder, so one wheel can serve every
+        car. With Move (V), click a part to pick it and drag it into place.
       </p>
-      <h3>Frames, animations, variants</h3>
+      <h3>Frames and animations</h3>
       <p>
-        Frames run along the bottom; onion skin shows the previous one. An animation names a run of
-        frames (<code>swing: 0 1 2</code>) and appears as a lane under them: click a cell to put
-        that frame in or take it out, drag to sweep a run, and a repeated frame is a hold. Drag a
-        thumbnail to reorder the strip, and the animations follow. Click an animation's name to see
-        its steps in playing order — point at one to light the frame it plays, drag them to reorder
-        the run itself, double-click the name to rename. Press play and the sprite runs
-        <em>on the canvas</em>: no grid, no marquee, the fps on a bar over the art, and Esc puts
-        your frame back. The loupe (last button on the rail) puts a small window over the canvas
-        showing the sprite at ×1 — how it reads at the size it is drawn, moving when it moves. Drag
-        it to another corner; − and + change the size. A sprite can have depth, for a game that
-        reads it as a model: <em>Add a slice behind</em> in its menu puts a copy of its grid a voxel
-        further back, a row under it in the tree to draw on like any part, sharing its palette and
-        frames; name one (tread, sidewall) from its menu, and <em>Slices go down</em> turns them
-        into floors under a top grid, for a thing better drawn from above. The 3D panel, under the
-        colours, shows what the grid and its slices make, from any side, at the frame on the strip,
-        as you draw: drag in it to turn it, double-click to look square on. Under a colour,
-        <em>made of</em> names what its character is made of (rubber, steel, glass) — a word a game
-        burns, melts or floats a thing by; a slice is made of what the sprite is. A variant
-        recolours characters without redrawing; pick one to preview it, and it is what a consumer
-        draws. Shift-click a second swatch to take a run of colours, and
-        <em>Cycle these</em>
-        rotates them — one variant per step, played with the frames, so water flows and lights chase without
-        a frame more. A cycle's colours follow the palette. The palette's ⋯ imports a Lospec
-        <code>.hex</code>
-        or GIMP
-        <code>.gpl</code> onto the free characters, and exports either.
+        An animation is a named run of frames, shown as a lane under the strip. Click a cell to put
+        that frame in or take it out, or drag across several. Click the name to reorder the steps. A
+        step repeated is a pause.
       </p>
-      <h3>Export</h3>
+      <h3>Depth</h3>
       <p>
-        <em>Export…</em> in the header hands the sprite to something that is not dab: an indexed PNG of
-        the frame on screen, or a GIF of the run that plays, at ×1 for a game or larger to look at. It
-        is what the canvas shows — parts as posed, hidden ones out, the colourway on screen.
+        Slices give a sprite depth, for a game that reads it as voxels. Each is the same grid one
+        voxel further on, and the sprite's ⋯ adds one. Front, Top and Side in the header cut the
+        same voxels along another axis, so you can draw a car's flank, its roof and its nose each
+        flat on. The 3D panel shows the whole thing: drag to turn it, pinch to zoom in on a detail,
+        and it turns about that. Cut it from a side there to look inside.
+      </p>
+      <h3>Colours</h3>
+      <p>
+        A variant recolours the sprite without redrawing it. To make colours rotate as it plays,
+        like water or lights, Shift-click a run of swatches and choose <em>Cycle these</em>. A
+        colour can be <em>made of</em> a material, which a game can burn, melt or float it by.
       </p>
       <h3>Levels</h3>
       <p>
-        A subject that comes nearer or goes farther is drawn at each size — the sprite's ⋯ → <em>
-          New level…
-        </em> makes a smaller (or larger) copy to draw over, listed under the parts. Click one to draw
-        on it. Levels step with the sprite: a frame added or moved anywhere is added or moved at every
-        size, and they play the sprite's animations. The loupe shows every size side by side.
+        A level is the sprite drawn at another size, for a subject seen near and far. It has the
+        sprite's frames and animations. <em>New level…</em> is in the sprite's ⋯.
       </p>
       <h3>Perspective</h3>
       <p>
-        Copy something, then right-click → <em>Perspective brush</em>. The clipboard becomes a brush
-        laid on a plane: lean it back into a floor or a road, swing it into a wall, set how near the
-        eye is, and drag the round anchor to where the plane is at true size. Each click stamps the
-        brush there — bigger where the plane comes toward you, smaller toward the horizon — and is
-        its own undo. A grid cell is one brush, so a stamp per cell tiles the plane. Esc puts the
-        brush down.
+        Copy something, then right-click → <em>Perspective brush</em>. Each click stamps the copy on
+        a plane you tilt into a floor or a wall. Drag the round anchor to where the plane is at true
+        size.
       </p>
       <h3>Turning</h3>
       <p>
-        Right-click → Rotate. <strong>Spin</strong> turns the art in the picture plane — drag the
-        round handle, which snaps at 90° (⌘ glides free). <strong>Swing</strong> and
-        <strong>Tilt</strong> are hinges: the art turns out of the picture and gets narrower about a
-        hinge line you drag onto it — a door opening toward you, a bonnet lifting. Set
-        <em>frames</em> and Apply writes the whole run, one frame per step, with an animation naming
-        it. The mode also stays open along the strip: pick another frame, give it its own angle, and
-        Apply puts the lot down at once — a frame the session has turned is outlined dashed. Rotate…
-        is on a frame's own menu too. Every step comes off the original, so the last frame is as
-        clean as the first and the palette settles. Quarter spins are exact; other angles invent
-        blend colours and the bar says how many before you pay. A sprite with parts does not turn
-        whole —
-        <em>Flatten to a sprite</em> bakes the assembly into one grid that does.
+        Right-click → <em>Rotate…</em> Spin turns the art flat, while Swing and Tilt turn it on a
+        hinge you can drag, like a door or a bonnet. Set <em>frames</em> to write the whole movement as
+        an animation. Quarter turns are exact; other angles add colours, and the bar counts them before
+        you apply. Flatten a sprite with parts first.
       </p>
     </section>
     <section>
@@ -143,7 +108,7 @@
           onexample();
           onclose();
         }}
-        title="A car with pop-up lights, doors and one wheel placed twice"
+        title="A car made of parts"
       >
         Open the example car
       </button>
