@@ -3,6 +3,7 @@ import { SvelteSet } from "svelte/reactivity";
 
 import { closeMenu } from "../menu.svelte";
 import { commit, resetHistory, settle } from "./history.svelte";
+import { resetMarks } from "./marks.svelte";
 import { endPerspective, perspective } from "./perspective.svelte";
 import { dropFloat, floating, selection } from "./selection.svelte";
 import { editor } from "./state.svelte";
@@ -39,6 +40,7 @@ export function loadSprite(sprite: SpriteFile, file: string | null) {
   editor.dirty = false;
   editor.ink = Object.keys(sprite.palette)[0] ?? TRANSPARENT;
   selection.cells = new SvelteSet();
+  resetMarks();
   resetHistory();
 }
 

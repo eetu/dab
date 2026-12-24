@@ -17,6 +17,7 @@
     [", / .", "Previous / next frame"],
     ["P / N", "Play or stop · onion skin"],
     ["T / ⇧N", "A sprite in depth: front, top or side · the slices either side"],
+    ["⇧K / ⌥K", "Show or hide the marks · clear them, or put them back"],
     ["Space-drag / ⌘-wheel", "Pan · zoom at the cursor (0 fits, + and − step)"],
     ["⌥-click", "Take the colour under the cursor, with any tool"],
     ["⌘B / ⌘⌥B / ⌘J", "Show or hide the left panel, the right panel, the frames"],
@@ -59,6 +60,11 @@
         and it turns about that. Cut it from a side there to look inside, and drag the dashed line
         to move the cut. The canvas turns to that side and shows the slice it is cut at, unless you
         shut the eye beside the slider.
+      </p>
+      <p>
+        To line up what you draw across slices, lay a mark (K) on one: a spot, a line, or from the
+        right-click menu the outline of a selection. It shows at the same place on every slice and
+        from every side. Press on a mark to take it off, and drag to take off others.
       </p>
       <h3>Colours</h3>
       <p>

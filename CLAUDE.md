@@ -257,6 +257,10 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
 - **A slice has a neighbour each way** (`neighbourSlices`, ⇧N, apart from the onion skin because a
   sprite can have frames and slices both): the one before in the same blue, the one after in green
   (`ghostNext`). Under the art, so they show where the neighbours reach past it.
+- **A mark is a place in the thing, not on a slice** (`editor/marks.svelte.ts`): `spotIn` finds its
+  cells again however the slices are cut. Marks are the desk's, kept per file in `localStorage`. An
+  edit that moves the art on its grid moves them by the `along` it gives `commit`, which undo and
+  redo run too.
 - **The surface plays; there is no second canvas.** P (or the strip's ▶) puts the
   canvas in the play mode: the run walks, the grid, ants, part boxes and onion go
   away, the tools are inert, and what is on screen is what a consumer draws.

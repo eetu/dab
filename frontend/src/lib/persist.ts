@@ -9,6 +9,8 @@
 
 import { fromJson, type SpriteFile, toJson } from "dab-core";
 
+import type { Mark } from "./editor/marks.svelte";
+
 const DB_NAME = "sprite-editor";
 const STORE = "handles";
 const FOLDER_KEY = "folder";
@@ -203,6 +205,32 @@ export function savedFile(): string | null {
     return null;
   }
 }
+
+// ---------- the marks ----------
+
+const MARKS_KEY = "sprite-editor:marks";
+
+const allMarks = (): Record<string, Mark[]> => {
+  try {
+    return JSON.parse(localStorage.getItem(MARKS_KEY) ?? "{}") as Record<string, Mark[]>;
+  } catch {
+    return {};
+  }
+};
+
+/** The marks laid on one file, by its folder and name. */
+export function rememberMarks(key: string, list: Mark[]) {
+  const all = allMarks();
+  if (list.length) all[key] = list;
+  else delete all[key];
+  try {
+    localStorage.setItem(MARKS_KEY, JSON.stringify(all));
+  } catch {
+    /* quota or private mode — the marks last as long as the tab */
+  }
+}
+
+export const recallMarks = (key: string): Mark[] => allMarks()[key] ?? [];
 
 // ---------- the workbench ----------
 

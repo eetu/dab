@@ -13,8 +13,13 @@ import { activeNode, blocked, colourPath, partAt, sharedPath } from "./tree.svel
 
 const MAX_UNDO = 200;
 
-let undo: SpriteFile[] = [];
-let redo: SpriteFile[] = [];
+/** What lies beside the document and moves with an edit to it (the marks): done before the
+ *  sprite changes, and taken back before it changes back. */
+export type Along = { go: () => void; back: () => void };
+type Step = { sprite: SpriteFile; along?: Along };
+
+let undo: Step[] = [];
+let redo: Step[] = [];
 
 export const canUndo = () => undo.length > 0;
 export const canRedo = () => redo.length > 0;
@@ -34,8 +39,8 @@ export function resetHistory() {
 }
 
 /** Snapshot before a change. Every mutation in the editor goes through this. */
-export function commit(next: SpriteFile) {
-  commitOver(cloneSprite(editor.sprite), next);
+export function commit(next: SpriteFile, along?: Along) {
+  commitOver(cloneSprite(editor.sprite), next, along);
 }
 
 /**
@@ -45,14 +50,15 @@ export function commit(next: SpriteFile) {
  * document at every angle — where the state to take back is the one from before
  * the mode opened, not the last thing shown.
  */
-export function commitOver(was: SpriteFile, next: SpriteFile) {
+export function commitOver(was: SpriteFile, next: SpriteFile, along?: Along) {
   // A successful edit retires whatever the status bar was still saying — a
   // message describes a moment, and this is a new one.
   editor.status = "";
   editor.statusBad = false;
-  undo.push(was);
+  undo.push({ sprite: was, along });
   if (undo.length > MAX_UNDO) undo = undo.slice(-MAX_UNDO);
   redo = [];
+  along?.go();
   editor.sprite = next;
   editor.dirty = true;
   syncHistory();
@@ -112,8 +118,9 @@ export function undoEdit() {
   // A float re-stamps its base on the next nudge, and that base is from before
   // the undo — keeping it would quietly put back what was just taken back.
   dropFloat();
-  redo.push(cloneSprite(editor.sprite));
-  editor.sprite = prev;
+  redo.push({ sprite: cloneSprite(editor.sprite), along: prev.along });
+  prev.along?.back();
+  editor.sprite = prev.sprite;
   editor.dirty = true;
   settle();
   syncHistory();
@@ -123,8 +130,9 @@ export function redoEdit() {
   const next = redo.pop();
   if (!next) return;
   dropFloat();
-  undo.push(cloneSprite(editor.sprite));
-  editor.sprite = next;
+  undo.push({ sprite: cloneSprite(editor.sprite), along: next.along });
+  next.along?.go();
+  editor.sprite = next.sprite;
   editor.dirty = true;
   settle();
   syncHistory();

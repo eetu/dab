@@ -35,7 +35,7 @@
 export * from "./blocks.ts";
 export * from "./carry.ts";
 export * from "./colour.ts";
-export { uncuttable, wayOf, WAYS } from "./cuts.ts";
+export { cutOf, type Spot, spotIn, uncuttable, wayOf, WAYS } from "./cuts.ts";
 export * from "./cycles.ts";
 export * from "./flatten.ts";
 export * from "./format.ts";

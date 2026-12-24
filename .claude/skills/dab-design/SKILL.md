@@ -33,19 +33,19 @@ both, never cheerful.
 
 One meaning per mark, everywhere it appears:
 
-| mark                                 | means                                                    |
-| ------------------------------------ | -------------------------------------------------------- |
-| checker under the art                | transparent — `.`                                        |
-| white marching ants                  | the marquee: what block operations act on                |
-| accent ants + status chip            | a floating paste — not yet yours                         |
-| white tint on cells                  | selected cells                                           |
-| cool blue (`rgba(150, 205, 255, …)`) | an aid: hover hint, rotate arm, perspective grid, guides |
-| blue-washed frame behind             | the onion skin (`ghost` in `render.ts`)                  |
-| blue and green washed slices behind  | the slices before and after (`ghost`, `ghostNext`)       |
-| accent border                        | selected / active (frame, part row, swatch, lane cell)   |
-| accent border, no fill               | picked with the selected part                            |
-| dashed border                        | borrowed (`use`), or a frame a turn session has angled   |
-| accent soft fill + accent border     | a frame in an animation lane                             |
+| mark                                 | means                                                   |
+| ------------------------------------ | ------------------------------------------------------- |
+| checker under the art                | transparent — `.`                                       |
+| white marching ants                  | the marquee: what block operations act on               |
+| accent ants + status chip            | a floating paste — not yet yours                        |
+| white tint on cells                  | selected cells                                          |
+| cool blue (`rgba(150, 205, 255, …)`) | an aid: hover hint, rotate arm, perspective grid, marks |
+| blue-washed frame behind             | the onion skin (`ghost` in `render.ts`)                 |
+| blue and green washed slices behind  | the slices before and after (`ghost`, `ghostNext`)      |
+| accent border                        | selected / active (frame, part row, swatch, lane cell)  |
+| accent border, no fill               | picked with the selected part                           |
+| dashed border                        | borrowed (`use`), or a frame a turn session has angled  |
+| accent soft fill + accent border     | a frame in an animation lane                            |
 
 Accent is unclaimed on the art itself, which is why a float takes it.
 

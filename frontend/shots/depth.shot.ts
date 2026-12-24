@@ -2,7 +2,7 @@
 import { expect, onTestFinished, test } from "vitest";
 import { page } from "vitest/browser";
 
-import { editor } from "../src/lib/editor.svelte";
+import { editor, resetMarks, selectNode, setTool } from "../src/lib/editor.svelte";
 import { panels, toggleFold } from "../src/lib/panels.svelte";
 import { open, SPRITES } from "./rig";
 
@@ -51,6 +51,20 @@ test("cut across, the slice it is cut at in hand", async () => {
   await rig.shot("64-depth-cut");
   await rig.click('[aria-label="Cut it across"] [aria-label="Side"]');
   await rig.shot("64-depth-cut-side");
+});
+
+test("marks laid on the front, seen four slices deeper", async () => {
+  const rig = await open(deep());
+  onTestFinished(() => (resetMarks(), setTool("pencil"), rig.stop()));
+  setTool("mark");
+  await rig.drag([[14, 4]]);
+  await rig.drag([
+    [3, 7],
+    [8, 2],
+  ]);
+  selectNode(["#4"]);
+  setTool("pencil");
+  await rig.shot("65-depth-marks");
 });
 
 test("the help", async () => {

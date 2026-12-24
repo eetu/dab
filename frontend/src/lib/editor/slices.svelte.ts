@@ -14,6 +14,7 @@ import {
 } from "dab-core";
 
 import { commit, settle } from "./history.svelte";
+import { turnMarks } from "./marks.svelte";
 import { clearSelection } from "./selection.svelte";
 import { editor } from "./state.svelte";
 
@@ -58,7 +59,7 @@ export function neighbourSlices(): { before?: string[]; after?: string[] } {
 export function stackSlices(way: Way) {
   const next = stackSlicesIn(editor.sprite, way);
   if (next === editor.sprite) return;
-  commit(next);
+  commit(next, turnMarks(way));
   editor.status = `this grid is the ${FACES[way].side} now`;
 }
 

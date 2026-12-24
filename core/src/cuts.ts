@@ -41,3 +41,20 @@ export const uncuttable = (s: SpriteBody): string | null => {
   if (s.parts?.length) return "its parts lie on this grid";
   return s.levels?.length ? "its levels are of this grid" : null;
 };
+
+/** A cell of a slice: which slice (0 the grid), its column and its row. */
+export type Spot = { slice: number; x: number; y: number };
+
+/** Where the voxel at `p`, of a `box` cut `from`, is once the box is cut `to`. */
+export function spotIn(from: Way, to: Way, box: Pick<Cut, "w" | "h" | "d">, p: Spot): Spot {
+  if (from === to) return p;
+  const [right, back] = [box.w - 1, box.d - 1];
+  const [x, y, z] =
+    from === "down"
+      ? [p.x, p.slice, p.y]
+      : from === "left"
+        ? [right - p.slice, p.y, back - p.x]
+        : [p.x, p.y, back - p.slice];
+  if (to === "down") return { slice: y, x, y: z };
+  return to === "left" ? { slice: right - x, x: back - z, y } : { slice: back - z, x, y };
+}
