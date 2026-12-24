@@ -374,9 +374,8 @@ test("cut across, it shows what is inside, the cut in the art's own colours", as
   expect(plane().width).toBeLessThan(2);
   expect(plane().height).toBeCloseTo(wide, 0);
 
-  // From the side its layers are no slices of this grid.
   await cutFrom("Side");
-  expect([slider().max, readout()]).toEqual(["4", "2"]);
+  expect([slider().max, readout()]).toEqual(["4", "#2"]);
   await cutFrom("Whole");
   expect(slider()).toBeNull();
 });
@@ -390,4 +389,119 @@ test("a cut along the slices opens at the one in hand; another sprite opens whol
   loadSprite(structuredClone(CUBE), "other.json");
   await sleep(60);
   expect(slider()).toBeNull();
+});
+
+/** Drags the cut's dashed line by `dx`, `dy`. */
+const dragCut = async (dx: number, dy: number) => {
+  const line = host.querySelector('[data-testid="voxels-cut"]')!;
+  const { left, top } = line.getBoundingClientRect();
+  const send = (type: string, x: number, y: number) =>
+    line.dispatchEvent(
+      new PointerEvent(type, { clientX: left + x, clientY: top + y, pointerId: 1, bubbles: true }),
+    );
+  send("pointerdown", 0, 0);
+  send("pointermove", dx / 2, dy / 2);
+  send("pointermove", dx, dy);
+  send("pointerup", dx, dy);
+  await sleep(40);
+};
+/** The side it is cut from, as the panel says. */
+const cutSide = () =>
+  host.querySelector('[aria-label="Cut it across"] [aria-pressed="true"]')?.ariaLabel;
+const eye = () =>
+  host.querySelector('[aria-label="Draw on the slice it is cut at"]') as HTMLButtonElement;
+
+test("the dashed line is dragged along the one way the cut goes, and stops at the ends", async () => {
+  unfold(true);
+  await sleep(60);
+  const k = across() / 5;
+  await cutFrom("Top");
+  expect(readout()).toBe("#2");
+  await dragCut(3 * k, k);
+  expect(readout(), "across is nothing to it").toBe("#3");
+  await dragCut(0, -2 * k);
+  expect(readout()).toBe("#1");
+  await dragCut(0, 40 * k);
+  expect(readout()).toBe("#4");
+  // Seen from its right side, deeper is to the right.
+  setVoxelOrbit({ yaw: Math.PI / 2, pitch: 0 });
+  await cutFrom("Front");
+  await dragCut(k, 0);
+  expect(readout()).toBe("#2");
+  // Straight on it has no way of its own on the picture: up is deeper.
+  setVoxelOrbit({ yaw: 0, pitch: 0 });
+  await sleep(40);
+  await dragCut(0, 16);
+  expect(readout()).toBe("0");
+  expect(panels.voxels, "and it does not turn").toEqual({ yaw: 0, pitch: 0 });
+});
+
+test("the slice it is cut at is the one in hand, both ways, unless the eye is shut", async () => {
+  unfold(true);
+  await sleep(60);
+  await cutFrom("Front");
+  expect(editor.path, "from the moment it is cut").toEqual(slicePath(1));
+  await cutTo(2);
+  expect(editor.path).toEqual(slicePath(2));
+  await cutTo(0);
+  expect(editor.path).toEqual([]);
+  selectNode(slicePath(1));
+  await sleep(40);
+  expect(readout()).toBe("#1");
+
+  eye().click();
+  await cutTo(2);
+  expect(editor.path).toEqual(slicePath(1));
+  selectNode([]);
+  await sleep(40);
+  expect(readout()).toBe("#2");
+  eye().click();
+  await sleep(40);
+  expect(editor.path, "opened, it takes in hand what is shown").toEqual(slicePath(2));
+});
+
+test("with the eye open the canvas is turned to the side it is cut from, and the cut to the canvas", async () => {
+  unfold(true);
+  await sleep(60);
+  await cutFrom("Top");
+  expect([editor.sprite.stack, editor.path, readout()]).toEqual(["down", slicePath(2), "#2"]);
+  await cutTo(4);
+  expect(editor.path).toEqual(slicePath(4));
+  recutSlices("left");
+  await sleep(40);
+  expect(cutSide(), "turned in the header").toBe("Side");
+  undoEdit();
+  await sleep(40);
+  expect(cutSide()).toBe("Top");
+
+  eye().click();
+  await cutFrom("Front");
+  expect(editor.sprite.stack, "shut, it only shows").toBe("down");
+  eye().click();
+  await sleep(40);
+  expect([editor.sprite.stack, editor.path]).toEqual([undefined, slicePath(1)]);
+});
+
+test("slices with names are turned only by the eye, and what cannot be turned says why", async () => {
+  unfold(true);
+  const named = CUBE.slices!.map((l) => ({ ...l, name: "back" }));
+  loadSprite({ ...structuredClone(CUBE), slices: named }, "cube.json");
+  await sleep(60);
+  await cutFrom("Top");
+  expect([editor.sprite.stack, eye().title]).toEqual([
+    undefined,
+    "Draw it from the top, on the slice it is cut at",
+  ]);
+  eye().click();
+  await sleep(40);
+  expect([editor.sprite.stack, editor.path]).toEqual(["down", slicePath(2)]);
+
+  const part = { name: "lid", x: 0, y: 0, w: 1, h: 1, palette: { R: "#ff0000" }, frames: [["R"]] };
+  loadSprite({ ...structuredClone(CUBE), parts: [part] }, "cube.json");
+  await sleep(60);
+  await cutFrom("Top");
+  expect([eye().disabled, eye().title]).toEqual([
+    true,
+    "Cannot be drawn from the top: its parts lie on this grid",
+  ]);
 });

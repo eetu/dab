@@ -111,6 +111,13 @@ function leftBy(v: Voxels, dir: readonly number[], section?: Section | null) {
   return { lo, hi, across, plane };
 }
 
+/** Where a cut from `face` goes on the picture as it is moved a layer on: voxels right and down.
+ *  Next to nothing, looked at straight on. */
+export function stepOf(orbit: Orbit, face: Way): [number, number] {
+  const { r, u } = axesOf(orbit);
+  return [-r[AXIS[face]], u[AXIS[face]]];
+}
+
 /** From a viewer at `e`, the way a ray goes through the grid's own cells: x across, y down the
  *  rows, z from the back slice. */
 const alongOf = (e: Vec): Vec => [-e[0], e[1], -e[2]];
