@@ -20,6 +20,7 @@
     ["T", "Draw a sprite in depth from the front, the top or the side"],
     ["⇧N", "Show or hide the slices either side"],
     ["⇧M", "Select through to the other side, or on this slice only"],
+    ["X", "Mirror: what you draw on one half goes on the other half too"],
     ["⇧K / ⌥K", "Show or hide the marks · clear them, or put them back"],
     ["Space-drag / ⌘-wheel", "Pan · zoom at the cursor (0 fits, + and − step)"],
     ["⌥-click", "Take the colour under the cursor, with any tool"],
@@ -77,6 +78,13 @@
         To line up what you draw across slices, lay a mark (K) on one: a spot, a line, or from the
         right-click menu the outline of a selection. It shows at the same place on every slice and
         from every side. Press on a mark to take it off, and drag to take off others.
+      </p>
+      <h3>Mirror</h3>
+      <p>
+        Press X to draw both halves at once, for a thing that is the same on both sides, such as a
+        car or a face. The row above the canvas says which halves are mirrored and how many cells
+        differ between them. What differs already, such as lettering on one side, stays until you
+        draw over it. To copy one half over the other in one go, choose <em>Mirror…</em>
       </p>
       <h3>Colours</h3>
       <p>

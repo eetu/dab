@@ -45,6 +45,7 @@ export function loadSprite(sprite: SpriteFile, file: string | null) {
   editor.shown = {};
   editor.hidden = {};
   editor.picked = [];
+  editor.mirrors = {};
   editor.dirty = false;
   editor.ink = Object.keys(sprite.palette)[0] ?? TRANSPARENT;
   emptySelection();

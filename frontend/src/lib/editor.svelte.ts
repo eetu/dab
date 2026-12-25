@@ -58,6 +58,16 @@ export {
 } from "./editor/drawing.svelte";
 export { exportImage, type ExportKind, exportPlan } from "./editor/export.svelte";
 export { addFrame, duplicateFrame, moveFrame, removeFrame } from "./editor/frames.svelte";
+export {
+  halvesNow,
+  imagesHere,
+  imagesNow,
+  mirrorNode,
+  slicesBeside,
+  toggleHalves,
+  toggleMirror,
+  unlikeNow,
+} from "./editor/halves";
 export { canRedo, canUndo, history, redoEdit, undoEdit } from "./editor/history.svelte";
 export { addLevel, removeLevel, renameLevel } from "./editor/levels.svelte";
 export {
@@ -124,6 +134,7 @@ export {
 export {
   afloat,
   boxOn,
+  cellsNow,
   cellsOf,
   clearSelection,
   clipboard,
@@ -192,6 +203,7 @@ export {
   turnFrame,
   turning,
 } from "./editor/turn.svelte";
+export { pickUnlike } from "./editor/unlike";
 export {
   addVariant,
   clearVariantColour,

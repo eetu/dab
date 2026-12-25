@@ -14,17 +14,22 @@
   import Pipette from "@lucide/svelte/icons/pipette";
   import Square from "@lucide/svelte/icons/square";
   import SquareDashed from "@lucide/svelte/icons/square-dashed";
+  import Mirror from "@lucide/svelte/icons/triangles-centerline-dashed-horizontal";
   import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import ZoomOut from "@lucide/svelte/icons/zoom-out";
 
   import {
     editor,
     goesThrough,
+    halvesNow,
     noThrough,
+    perspective,
     setTool,
+    toggleMirror,
     toggleThrough,
     type Tool,
     TOOLS,
+    turning,
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import { panels, toggleLoupe } from "./panels.svelte";
@@ -80,6 +85,21 @@
       </IconButton>
     {/if}
   {/each}
+
+  <div class="sep"></div>
+
+  <!-- Of every tool rather than one, so in a group of its own. -->
+  <IconButton
+    pill
+    label="Mirror"
+    hint="Mirror: what you draw on one half goes on the other half too (X)"
+    disabled={turning.on || perspective.on}
+    active={halvesNow().length > 0}
+    onclick={toggleMirror}
+  >
+    <Mirror size={18} />
+    <span class="key" class:lit={halvesNow().length > 0}>x</span>
+  </IconButton>
 
   <div class="sep"></div>
 

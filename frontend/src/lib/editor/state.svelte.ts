@@ -1,4 +1,4 @@
-import { blankSprite, type SpriteFile, TRANSPARENT } from "dab-core";
+import { blankSprite, type Halves, type SpriteFile, TRANSPARENT } from "dab-core";
 
 // The editor's state: the sprite being drawn and what the tools are set to.
 
@@ -67,6 +67,8 @@ export const TOOLS: { id: Tool; label: string; key: string; hint: string; more?:
 /** The tools a selection lives under. */
 export const SELECTING: readonly Tool[] = ["select", "move"];
 
+export type Mirrors = Record<string, { on: boolean; over: Halves[] }>;
+
 export const editor = $state({
   sprite: blankSprite("untitled", 16, 16) as SpriteFile,
   /** The file this came from, so Save knows whether it is a new sprite. */
@@ -108,6 +110,9 @@ export const editor = $state({
   neighbours: true,
   /** With Select and Move: the same cells of every slice, not of the one in hand alone. */
   through: false,
+  /** By node: whether what is drawn on one half goes on the other, and over which halves. The
+   *  editor's alone, kept beside the file as the marks are. */
+  mirrors: {} as Mirrors,
   playing: false,
   fps: 6,
   /** The play head, driven by the preview and read by the frame strip, so both

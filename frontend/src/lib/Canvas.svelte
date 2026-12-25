@@ -31,6 +31,7 @@
     boxOn,
     brush,
     canPlay,
+    cellsNow,
     cellsOf,
     clearMarks,
     clearSelection,
@@ -47,6 +48,7 @@
     goesThrough,
     gridsNow,
     hasSelection,
+    imagesHere,
     isSelected,
     markAt,
     markLine,
@@ -104,6 +106,7 @@
   import Marks from "./Marks.svelte";
   import { type MenuItem, openMenu, typing } from "./menu.svelte";
   import { openMirror } from "./mirror.svelte";
+  import MirrorLines from "./MirrorLines.svelte";
   import { panels, toggleLoupe } from "./panels.svelte";
   import { openPartDialog } from "./partdialog.svelte";
   import PerspectiveBar from "./PerspectiveBar.svelte";
@@ -1052,6 +1055,11 @@
         "rgba(150,205,255,0.16)",
         hint.map(([x, y]) => ({ x: x - box.x, y: y - box.y })),
       );
+    if (images.length)
+      tint(
+        "rgba(150,205,255,0.3)",
+        images.map(([x, y]) => ({ x: origin.x + x, y: origin.y + y })),
+      );
     const sel = selection.cells;
     if (sel.size && drawable) {
       tint(
@@ -1090,7 +1098,15 @@
   /** Points the current drag would paint — drawn as an overlay, not committed. */
   const preview = $derived.by(() => {
     if (!drag || !hover || !isShape(editor.tool)) return [];
-    return strokePoints(editor.tool, drag, hover, shift);
+    const cells = strokePoints(editor.tool, drag, hover, shift);
+    return [...cells, ...imagesHere(cells)];
+  });
+
+  /** The mirror images of the cell under a tool that draws, or of what is selected. */
+  const images = $derived.by(() => {
+    if (!drawable || turning.on || perspective.on) return [];
+    if (SELECTING.includes(editor.tool)) return imagesHere(cellsNow());
+    return hover && !picking && editor.tool !== "mark" ? imagesHere([[hover.x, hover.y]]) : [];
   });
 
   /** The box being dragged out, on the stage: Select's only where there is grid to select. */
@@ -1248,6 +1264,7 @@
         style:height={`${(selection.y1 - selection.y0 + 1) * px}px`}
       ></div>
     {/if}
+    <MirrorLines {box} />
     <Marks {box} next={nextMark} />
     <TurnHandles {canvas} {box} {origin} {px} {node} />
     <PlaneHandles {canvas} {box} {origin} {px} {node} />

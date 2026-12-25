@@ -1,4 +1,4 @@
-import { wayOf } from "./cuts.ts";
+import { type Spot, wayOf } from "./cuts.ts";
 import { depthOf, type Flip, flipRows, type SpriteBody, TRANSPARENT, type Way } from "./format.ts";
 import { setPixels } from "./geometry.ts";
 import { patch } from "./patch.ts";
@@ -58,6 +58,94 @@ const longOf = (s: SpriteBody, side: Side): number =>
 /** The sides `s` has two of: a flat sprite has no front half. */
 export const sidesOf = (s: SpriteBody): Side[] => SIDES.filter((side) => longOf(s, side) > 1);
 
+/** Two halves of a thing, each to be the other's mirror image; as a side, its own however its
+ *  slices are cut. */
+export type Halves = "left-right" | "top-bottom" | "front-back";
+export const HALVES: readonly Halves[] = ["left-right", "top-bottom", "front-back"];
+
+const firstOf = (halves: Halves) => halves.split("-")[0] as Side;
+
+/** The halves `s` has: a flat sprite has no front and back. */
+export const halvesOf = (s: SpriteBody): Halves[] =>
+  HALVES.filter((halves) => longOf(s, firstOf(halves)) > 1);
+
+/** What is turned over on the way from a cell to a mirror image of it. */
+export type MirrorImage = Record<"col" | "row" | "slice", boolean>;
+
+/** The mirror images a cell has when each of `over` is mirrored: one of them gives one, two give
+ *  three. */
+export function imagesOver(s: SpriteBody, over: readonly Halves[]): MirrorImage[] {
+  const lies = LIES[wayOf(s)];
+  return halvesOf(s)
+    .filter((halves) => over.includes(halves))
+    .reduce<MirrorImage[]>(
+      (all, halves) =>
+        all.flatMap((image) => [image, { ...image, [lies[firstOf(halves)][0]]: true }]),
+      [{ col: false, row: false, slice: false }],
+    )
+    .slice(1);
+}
+
+/** Where that image of a cell is. */
+export const imageOf = (s: SpriteBody, image: MirrorImage, at: Spot): Spot => ({
+  slice: image.slice ? depthOf(s) - 1 - at.slice : at.slice,
+  x: image.col ? s.w - 1 - at.x : at.x,
+  y: image.row ? s.h - 1 - at.y : at.y,
+});
+
+/**
+ * What is in `cells` of a frame drawn onto their mirror images too, so an edit to one half is one
+ * to the other. An image that is itself among `cells` stays as it was drawn, and one that `onto`
+ * says no to, by where it is and what is there, stays as it is.
+ */
+export function mirrorCells<T extends SpriteBody>(
+  s: T,
+  over: readonly Halves[],
+  frame: number,
+  cells: Iterable<Spot>,
+  onto: (at: Spot, ch: string) => boolean = () => true,
+): { body: T; changed: Spot[] } {
+  const images = imagesOver(s, over);
+  const grids = gridsOf(s);
+  const key = ({ slice, x, y }: Spot) => (slice * s.h + y) * s.w + x;
+  const own = new Map<number, Spot>();
+  for (const c of cells) if (grids[c.slice]?.[frame]?.[c.y]?.[c.x]) own.set(key(c), c);
+  const drawn: Drawn = grids.map((slice) => slice.map(() => new Map()));
+  const changed: Spot[] = [];
+  for (const c of own.values()) {
+    const ch = grids[c.slice][frame][c.y][c.x];
+    for (const image of images) {
+      const at = imageOf(s, image, c);
+      const there = grids[at.slice][frame][at.y][at.x];
+      if (there === ch || own.has(key(at)) || !onto(at, there)) continue;
+      put(drawn[at.slice][frame], ch, at.x, at.y);
+      changed.push(at);
+    }
+  }
+  return { body: changed.length ? drawnOn(s, drawn) : s, changed };
+}
+
+/** The cells of the first half that are not what their mirror image in the other is. */
+export function unlike(s: SpriteBody, halves: Halves, frame = 0): Spot[] {
+  const [axis, first] = LIES[wayOf(s)][firstOf(halves)];
+  const middle = (longOf(s, firstOf(halves)) - 1) / 2;
+  const image = { col: false, row: false, slice: false, [axis]: true };
+  const grids = gridsOf(s);
+  const out: Spot[] = [];
+  grids.forEach(({ [frame]: rows }, slice) => {
+    if (!rows || (axis === "slice" && (first ? slice >= middle : slice <= middle))) return;
+    for (let y = 0; y < s.h; y++) {
+      for (let x = 0; x < s.w; x++) {
+        const i = { col: x, row: y, slice }[axis];
+        if (first ? i >= middle : i <= middle) continue;
+        const at = imageOf(s, image, { slice, x, y });
+        if (rows[y][x] !== grids[at.slice][frame][at.y][at.x]) out.push({ slice, x, y });
+      }
+    }
+  });
+  return out;
+}
+
 export type MirrorOptions = {
   /** The middle, as a column, row or slice; between two of them, a half. The grid's own unless
    *  given. */
@@ -92,8 +180,7 @@ export function mirrorSide<T extends SpriteBody>(
   const was = since && gridsOf(wayOf(since) === wayOf(s) ? since : recutSlices(since, wayOf(s)));
   const grids = gridsOf(s);
   const done = { changed: 0, over: 0, off: 0, kept: 0 };
-  /** By slice and frame: the cells to draw, by what is drawn there. */
-  const drawn = grids.map((l) => l.map(() => new Map<string, [number, number][]>()));
+  const drawn: Drawn = grids.map((slice) => slice.map(() => new Map()));
   grids.forEach((slice, n) =>
     slice.forEach((rows, f) => {
       if (frames && !frames.includes(f)) return;
@@ -119,26 +206,36 @@ export function mirrorSide<T extends SpriteBody>(
             if (was[tn]?.[f]?.[ty]?.[tx] !== there) done.kept++;
             continue;
           }
-          const cells = drawn[tn][f];
-          if (!cells.has(ch)) cells.set(ch, []);
-          cells.get(ch)!.push([tx, ty]);
+          put(drawn[tn][f], ch, tx, ty);
           done.changed++;
           if (there !== TRANSPARENT) done.over++;
         }
       }
     }),
   );
-  if (!done.changed) return { body: s, ...done };
-  const next = grids.map((slice, n) =>
-    slice.map((rows, f) =>
-      [...drawn[n][f]].reduce((r, [ch, cells]) => setPixels(r, cells, ch), rows),
-    ),
-  );
-  const slices = s.slices?.map((l, i) => ({ ...l, frames: next[i + 1] }));
-  return { body: patch(s, { frames: next[0], ...(slices && { slices }) }), ...done };
+  return { body: done.changed ? drawnOn(s, drawn) : s, ...done };
 }
 
 const gridsOf = (s: SpriteBody): string[][][] => [
   s.frames,
   ...(s.slices ?? []).map((l) => l.frames),
 ];
+
+/** By slice and frame: the cells to draw, by what is drawn there. */
+type Drawn = Map<string, [number, number][]>[][];
+
+const put = (cells: Drawn[number][number], ch: string, x: number, y: number) => {
+  const of = cells.get(ch);
+  if (of) of.push([x, y]);
+  else cells.set(ch, [[x, y]]);
+};
+
+function drawnOn<T extends SpriteBody>(s: T, drawn: Drawn): T {
+  const next = gridsOf(s).map((slice, n) =>
+    slice.map((rows, f) =>
+      [...drawn[n][f]].reduce((r, [ch, cells]) => setPixels(r, cells, ch), rows),
+    ),
+  );
+  const slices = s.slices?.map((l, i) => ({ ...l, frames: next[i + 1] }));
+  return patch(s, { frames: next[0], ...(slices && { slices }) });
+}

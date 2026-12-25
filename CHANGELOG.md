@@ -6,6 +6,22 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Mirror** (X, or the button in the tool rail): what you draw, move, paste or delete on one half
+  goes on the other half too, down the middle, across it, or from front to back through the slices.
+  The row above the canvas says which halves and how many cells differ between them, and pressing
+  that number selects them. What differs already, such as lettering, stays. The MCP tools that draw
+  take `mirror` for the same.
+
+### Changed
+
+- _Mirror…_ on what is selected keeps either half, whichever of the two the selection is on.
+
+### Fixed
+
+- A pencil stroke that starts on a cell of its own colour can be undone.
+
 ## [0.2.8] - 2026-12-25
 
 ### Added

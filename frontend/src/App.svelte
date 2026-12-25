@@ -77,6 +77,7 @@
     sheet,
     spriteFromPart,
     stepSlice,
+    toggleMirror,
     toggleThrough,
     type Tool,
     TOOLS,
@@ -131,16 +132,16 @@
   import {
     clearDraft,
     forgetSaved,
+    keptMarks,
+    keptMirrors,
     recallDraft,
     recallDrafts,
     recallFile,
-    recallMarks,
     recallPrefs,
     recallSaved,
     rememberDraft,
     rememberDrafts,
     rememberFile,
-    rememberMarks,
     rememberPrefs,
     rememberSaved,
     savedFile,
@@ -937,6 +938,10 @@
       marks.shown = !marks.shown;
       return;
     }
+    if (key === "x") {
+      toggleMirror();
+      return;
+    }
     if (key === "t" && inDepth()) {
       recutSlices();
       return;
@@ -1141,23 +1146,38 @@
     return () => clearTimeout(id);
   });
 
-  // The marks laid on a file, kept beside it: opened again, or after a reload, they are there.
-  const marksKey = $derived(
+  // The marks laid on a file and which halves of it are mirrored, kept beside it: opened again, or
+  // after a reload, they are there.
+  const besideKey = $derived(
     editor.file
       ? `${folder?.kind === "served" ? folder.id : (folder?.name ?? "")}/${editor.file}`
       : null,
   );
-  let marked = { opened: -1, key: null as string | null };
-  $effect(() => {
-    const { opened } = editor;
-    const list = $state.snapshot(marks.list);
-    const key = marksKey;
-    const other = opened !== marked.opened || (key !== marked.key && !list.length);
-    marked = { opened, key };
-    if (!key) return;
-    if (other && !list.length) untrack(() => resetMarks(recallMarks(key)));
-    else rememberMarks(key, list);
-  });
+  function keepBeside<T>(
+    /** `null` for nothing to keep. */
+    now: () => T | null,
+    kept: { recall: (key: string) => T | null; remember: (key: string, kept: T | null) => void },
+    put: (kept: T) => void,
+  ) {
+    let last = { opened: -1, key: null as string | null };
+    $effect(() => {
+      const { opened } = editor;
+      const held = now();
+      const key = besideKey;
+      const other = opened !== last.opened || (key !== last.key && !held);
+      last = { opened, key };
+      if (!key) return;
+      const back = other && !held ? kept.recall(key) : null;
+      if (back) untrack(() => put(back));
+      else if (held || !other) kept.remember(key, held);
+    });
+  }
+  keepBeside(() => (marks.list.length ? $state.snapshot(marks.list) : null), keptMarks, resetMarks);
+  keepBeside(
+    () => (Object.keys(editor.mirrors).length ? $state.snapshot(editor.mirrors) : null),
+    keptMirrors,
+    (mirrors) => (editor.mirrors = mirrors),
+  );
 
   // And the sprites made here and never saved, on the same timer — once the ones a reload
   // left have come back, or an empty list would write over them.

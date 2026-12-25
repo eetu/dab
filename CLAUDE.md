@@ -132,8 +132,14 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
 - **A tool's other keys are listed with it** (`TOOLS`, `more`), and said in three places: its
   tooltip, the help, and one line under the canvas while it is in hand. Select through to the other
   side (⇧M) is a button of its own under Select and Move, since it changes what they take.
+- **Mirroring is of the thing, not of a tool.** One switch (X, `editor/halves.ts`), by node, over the
+  thing's own halves (`Halves`, `core/src/mirror.ts`) however it is cut, kept beside the file as marks
+  are. Only the cells an edit touches go over, so what differs stays, and the file has both halves as
+  drawn. What draws ends in `onBothHalves`; what lifts and puts down goes through `editor/lift.ts`,
+  where an image is a block of its own cells that goes the other way. A new edit to cells uses one
+  of those two, or it is not mirrored.
 - **An edit both can make is one function in core.** The editor and the MCP call the same
-  `mirrorSide` and `flipBody`, so a person and a model get the same result and a fix reaches both.
+  `mirrorSide`, `mirrorCells` and `flipBody`, so a person and a model get the same result and a fix reaches both.
   A side in them is the thing's own (`Side`, `mirror.ts`), whichever way its slices are cut.
 - **A colour cycle is generated variants, one per phase.** `name 1` … `name n`,
   each naming only the characters it turns, so the format gains no key and a

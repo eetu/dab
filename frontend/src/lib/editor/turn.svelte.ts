@@ -9,10 +9,8 @@ import {
   readStamp,
   resizeSprite,
   rotateRows,
-  setPixels,
   sliceOf,
   type SpriteFile,
-  stampCells,
   stampRows,
   TRANSPARENT,
   unusedChars,
@@ -22,16 +20,26 @@ import { SvelteMap } from "svelte/reactivity";
 
 import { closeMenu } from "../menu.svelte";
 import { commitOver } from "./history.svelte";
+import { lift, type Lifted, putDown, withImages } from "./lift";
 import {
   cellsNow,
   dropFloat,
   hasSelection,
   holdFloat,
+  picksNow,
   selection,
   setSelection,
 } from "./selection.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, blocked, frameNow, goesThrough, rowsNow } from "./tree.svelte";
+import {
+  activeNode,
+  blocked,
+  frameNow,
+  goesThrough,
+  type Grid,
+  rowsNow,
+  withGrids,
+} from "./tree.svelte";
 
 /**
  * Rotation is a MODE, not an operation.
@@ -90,8 +98,8 @@ let source: {
   palette: Record<string, string>;
   before: SpriteFile;
   wasDirty: boolean;
-  /** The frame with the block lifted out — a selection only. */
-  base: string[] | null;
+  /** The grids with the block lifted out — a selection only. */
+  bases: Grid[] | null;
   /** The selection as it stood, so Cancel puts the marquee back too. */
   cells: [number, number][] | null;
   x: number;
@@ -129,14 +137,14 @@ export function beginTurn(whole: boolean) {
   const before = cloneSprite(editor.sprite);
   const common = { palette: node.palette, before, wasDirty: editor.dirty };
   if (whole) {
-    source = { ...common, rows, base: null, cells: null, x: 0, y: 0, w: node.w, h: node.h };
+    source = { ...common, rows, bases: null, cells: null, x: 0, y: 0, w: node.w, h: node.h };
   } else {
     const pts = cellsNow();
     const stamp = readStamp(rows, pts);
     source = {
       ...common,
       rows: stampRows(stamp),
-      base: setPixels(rows, pts, TRANSPARENT),
+      bases: lift(picksNow()).bases,
       cells: pts,
       x: selection.x0,
       y: selection.y0,
@@ -301,6 +309,17 @@ function runSteps() {
   });
 }
 
+/** A selection as it is turned: about its own centre, over the grids it was lifted from, with its
+ *  mirror images. */
+function turnedBlock(r: { rows: string[]; w: number; h: number }) {
+  const s = source!;
+  const x = s.x + Math.round((s.w - r.w) / 2);
+  const y = s.y + Math.round((s.h - r.h) / 2);
+  const stamp = readStamp(r.rows, allCells(r.w, r.h));
+  const blocks = withImages([{ path: [...editor.path], stamp, x, y }]);
+  return { stamp, x, y, lifted: { blocks, bases: s.bases! } satisfies Lifted };
+}
+
 /** Redraw the preview. Nothing here commits: the document is rebuilt from the
  *  pristine `before` every time, so cancelling is just letting go. */
 function showTurn() {
@@ -329,10 +348,9 @@ function showTurn() {
     // floating, so nothing is LOST off an edge until it is baked — the same
     // bargain every transform tool makes. What the frame cannot hold is only
     // out of sight; shove the float after Apply and it comes back.
-    const x = source.x + Math.round((source.w - r.w) / 2);
-    const y = source.y + Math.round((source.h - r.h) / 2);
-    const stamp = readStamp(r.rows, allCells(r.w, r.h));
-    editor.sprite = withRows(source.before, stampCells(source.base!, stamp, x, y));
+    const { stamp, x, y, lifted } = turnedBlock(r);
+    const recoloured = withNode(source.before, editor.path, (n) => ({ ...n, palette: r.palette }));
+    editor.sprite = withGrids(putDown(lifted), recoloured);
     // The marquee follows the turned art — a transform box that sat on the old
     // bounds read as the rotation being clipped to them.
     const flash = selection.flash;
@@ -485,21 +503,17 @@ export function applyTurn() {
   if (!source || !turning.on) return;
   if (turning.whole && turning.frames > 1) return applyTurnRun();
   const next = editor.sprite;
-  const { base, x, y, w, h, before } = source;
+  const { bases, before } = source;
   commitOver(before, next);
-  if (base) {
+  if (bases) {
     // Hand it to the float, so a turn can be shoved into place without a second
     // undo entry — and so the hole it was lifted from stays open until it lands.
-    const r = sampleTurn(turning.angle, source.palette);
-    const bx = x + Math.round((w - r.w) / 2);
-    const by = y + Math.round((h - r.h) / 2);
-    const stamp = readStamp(r.rows, allCells(r.w, r.h));
-    const lifts = [{ path: [...editor.path], stamp, base }];
-    holdFloat({ lifts, x: bx, y: by, frame: frameNow() });
+    const { stamp, x, y, lifted } = turnedBlock(sampleTurn(turning.angle, source.palette));
+    holdFloat({ ...lifted, frame: frameNow() });
     setSelection(
       stamp.cells
         .filter((c) => c.ch !== TRANSPARENT)
-        .map((c) => [bx + c.dx, by + c.dy] as [number, number]),
+        .map((c) => [x + c.dx, y + c.dy] as [number, number]),
     );
   }
   const added = turning.added;

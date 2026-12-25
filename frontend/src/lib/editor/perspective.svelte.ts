@@ -6,10 +6,13 @@ import {
   readStamp,
   stampCells,
   stampRows,
+  TRANSPARENT,
+  withNode,
 } from "dab-core";
 
 import { closeMenu } from "../menu.svelte";
-import { commitNode } from "./history.svelte";
+import { onBothHalves } from "./halves";
+import { commit } from "./history.svelte";
 import { clearSelection, clipboard, dropFloat } from "./selection.svelte";
 import { editor } from "./state.svelte";
 import { activeNode, blocked, frameNow } from "./tree.svelte";
@@ -135,13 +138,21 @@ export function stampPerspective(cell: { x: number; y: number }) {
     editor.statusBad = true;
     return;
   }
+  if (blocked()) return;
   const at = frameNow();
   const stamp = readStamp(r.rows, allCells(r.w, r.h));
-  commitNode((n) => ({
+  const next = withNode(editor.sprite, editor.path, (n) => ({
     ...n,
     palette: r.palette,
     frames: n.frames.map((f, i) => (i === at ? stampCells(f, stamp, r.x, r.y) : f)),
   }));
+  const drawn = stamp.cells.filter((c) => c.ch !== TRANSPARENT);
+  commit(
+    onBothHalves(
+      next,
+      drawn.map((c) => [r.x + c.dx, r.y + c.dy]),
+    ),
+  );
   if (r.added.length) {
     editor.status = `+${r.added.length} colour${r.added.length > 1 ? "s" : ""}`;
     editor.statusBad = false;

@@ -132,3 +132,21 @@ test("the help", async () => {
   await rig.click('[aria-label="How dab works"]');
   await rig.shot("62-help");
 });
+
+test("mirrored: a car's flanks, and a face down its middle", async () => {
+  if (panels.folded.voxels) toggleFold("voxels");
+  const rig = await open(deep());
+  onTestFinished(() => {
+    rig.stop();
+    editor.mirrors = {};
+    setTool("pencil");
+  });
+  await rig.click('nav [aria-label="Mirror"]');
+  selectNode(["#2"]);
+  await rig.shot("68-mirror-flanks");
+  setTool("select");
+  selectNode([]);
+  selectBox({ x: 1, y: 1 }, { x: 6, y: 5 });
+  await rig.click('[aria-label="Mirrored halves"] button');
+  await rig.shot("68-mirror-middle");
+});
