@@ -5,31 +5,22 @@
   // Not a shipped app — it is the other half of the sprite format. Point it at
   // the repo's sprites folder once and Save writes the file the visualiser
   // imports, so the loop is draw → save → look at the running scene.
+  import "./backdrop.css";
   import "./halo.css";
 
   import CircleHelp from "@lucide/svelte/icons/circle-help";
-  import Crosshair from "@lucide/svelte/icons/crosshair";
-  import Layers from "@lucide/svelte/icons/layers";
   import PanelBottom from "@lucide/svelte/icons/panel-bottom";
   import PanelLeft from "@lucide/svelte/icons/panel-left";
   import PanelRight from "@lucide/svelte/icons/panel-right";
   import SettingsIcon from "@lucide/svelte/icons/settings";
-  import {
-    cloneSprite,
-    type SpriteFile,
-    toJson,
-    uncuttable,
-    validateSprite,
-    type Way,
-    wayOf,
-    WAYS,
-  } from "dab-core";
+  import { cloneSprite, type SpriteFile, toJson, validateSprite } from "dab-core";
   import { onMount, untrack } from "svelte";
 
   import AddPartDialog from "./lib/AddPartDialog.svelte";
   import AskDialog from "./lib/AskDialog.svelte";
   import Canvas from "./lib/Canvas.svelte";
   import ContextMenu from "./lib/ContextMenu.svelte";
+  import DepthBar from "./lib/DepthBar.svelte";
   import { ask, confirmed, dialog } from "./lib/dialog.svelte";
   import {
     beginDraft,
@@ -56,7 +47,6 @@
     dropPaste,
     editor,
     endPerspective,
-    FACES,
     flattenedNode,
     gesture,
     hasSelection,
@@ -66,6 +56,7 @@
     loadSprite,
     marks,
     newSprite,
+    noNeighbours,
     nudgePart,
     nudgeSelection,
     pasteClipboard,
@@ -85,6 +76,8 @@
     setTurn,
     sheet,
     spriteFromPart,
+    stepSlice,
+    toggleThrough,
     type Tool,
     TOOLS,
     turning,
@@ -94,7 +87,6 @@
   } from "./lib/editor.svelte";
   import { EXAMPLE_SHEET, exampleCar } from "./lib/examples";
   import ExportDialog from "./lib/ExportDialog.svelte";
-  import FaceIcon from "./lib/FaceIcon.svelte";
   import {
     Away,
     canWriteToDisk,
@@ -158,12 +150,11 @@
   import ResizeDialog from "./lib/ResizeDialog.svelte";
   import SegmentedControl from "./lib/SegmentedControl.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
-  import { watchTheme } from "./lib/theme.svelte";
+  import { backdrop, BACKDROPS, setBackdrop, type Theme, watchTheme } from "./lib/theme.svelte";
   import ToolRail from "./lib/ToolRail.svelte";
-  import { type Backdrop, BACKDROPS, fitStage, zoomIn, zoomOut } from "./lib/viewport.svelte";
+  import { fitStage, zoomIn, zoomOut } from "./lib/viewport.svelte";
   import Voxels from "./lib/Voxels.svelte";
 
-  let backdrop = $state<Backdrop>("checker");
   let settingsOpen = $state(false);
   /** Captured before anything writes prefs: the one signal that this browser
    *  has never seen the app. Decides the help AND the example document. */
@@ -192,15 +183,6 @@
     editor.status = msg;
     editor.statusBad = false;
   };
-  /** The sides a sprite in depth is drawn from, as the header offers them. */
-  const SIDES = WAYS.map((way) => {
-    const { side } = FACES[way];
-    return {
-      id: way,
-      label: side[0].toUpperCase() + side.slice(1),
-      hint: `Draw it from ${way === "left" ? "its right side" : `the ${side}`} (T: the next)`,
-    };
-  });
   /** A refusal or a failure — same bar, error colour. */
   const sayBad = (msg: string) => {
     editor.status = msg;
@@ -910,19 +892,29 @@
       }
       return;
     }
+    // A letter is a capital with Shift alone, so Caps Lock makes no other key of it.
+    const key = e.key.length > 1 ? e.key : e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase();
     // Frame stepping that always works, whatever is selected — Aseprite's keys.
     if (e.key === ",") editor.frame = Math.max(0, editor.frame - 1);
     if (e.key === ".") editor.frame = Math.min(activeNode().frames.length - 1, editor.frame + 1);
-    if (e.key === "p") {
+    if (e.key === "<") stepSlice(-1);
+    if (e.key === ">") stepSlice(1);
+    if (key === "p") {
       setPlaying(!editor.playing);
       return;
     }
-    if (e.key === "n") {
+    if (key === "n") {
       editor.onion = !editor.onion;
       return;
     }
-    if (e.key === "N" && inDepth()) {
-      editor.neighbours = !editor.neighbours;
+    if (key === "N" && inDepth()) {
+      const why = noNeighbours();
+      if (why) sayBad(why);
+      else editor.neighbours = !editor.neighbours;
+      return;
+    }
+    if (key === "M" && editor.sprite.slices?.length) {
+      toggleThrough();
       return;
     }
     // By `code`, as ⌥ makes another character of the letter on a Mac.
@@ -941,11 +933,11 @@
       editor.statusBad = false;
       return;
     }
-    if (e.key === "K") {
+    if (key === "K") {
       marks.shown = !marks.shown;
       return;
     }
-    if (e.key === "t" && inDepth()) {
+    if (key === "t" && inDepth()) {
       recutSlices();
       return;
     }
@@ -990,17 +982,15 @@
    * back first (silently, if the browser kept the grant), then the file that was
    * open, and any unsaved draft wins over the saved copy of the same file.
    */
-  // The desk comes back before the drawing: tool, toggles, speeds, backdrop.
+  // The desk comes back before the drawing: tool, toggles, speeds.
   const prefs = recallPrefs();
   if (prefs.tool && TOOLS.some((t) => t.id === prefs.tool)) editor.tool = prefs.tool as Tool;
   if (prefs.onion !== undefined) editor.onion = prefs.onion;
   if (prefs.neighbours !== undefined) editor.neighbours = prefs.neighbours;
+  if (prefs.through !== undefined) editor.through = prefs.through;
   if (prefs.grid !== undefined) editor.grid = prefs.grid;
   if (prefs.tile !== undefined) editor.tile = prefs.tile;
   if (prefs.fps) editor.fps = prefs.fps;
-  if (prefs.backdrop && BACKDROPS.some((b) => b.id === prefs.backdrop)) {
-    backdrop = prefs.backdrop as Backdrop;
-  }
 
   // And it is remembered as it changes — cheap enough to write on every change,
   // and a blob nobody parses on a hot path.
@@ -1009,10 +999,10 @@
       tool: editor.tool,
       onion: editor.onion,
       neighbours: editor.neighbours,
+      through: editor.through,
       grid: editor.grid,
       tile: editor.tile,
       fps: editor.fps,
-      backdrop,
     });
   });
 
@@ -1241,50 +1231,18 @@
 
     <label class="bg">
       Backdrop
-      <select bind:value={backdrop} aria-label="Canvas backdrop">
-        {#each BACKDROPS as b (b.id)}
-          <option value={b.id}>{b.label}</option>
-        {/each}
-      </select>
+      <SegmentedControl
+        label="What the sprite is seen against"
+        options={BACKDROPS}
+        value={backdrop.choice}
+        onchange={(id) => setBackdrop(id as Theme)}
+      />
     </label>
 
     <button class="size" onclick={openResize} title="Canvas size — crops or pads">
       {activeNode().w}×{activeNode().h}
       {#if editor.path.length}<span class="who">{editor.path.join("/")}</span>{/if}
     </button>
-
-    <!-- Beside the size, which it changes: here it is in sight whatever is folded. -->
-    {#if inDepth()}
-      <SegmentedControl
-        label="Draw it from"
-        options={SIDES}
-        value={wayOf(editor.sprite)}
-        disabled={uncuttable(editor.sprite)}
-        onchange={(id) => recutSlices(id as Way)}
-      >
-        {#snippet icon(id)}<FaceIcon face={id as Way} />{/snippet}
-      </SegmentedControl>
-      <IconButton
-        size="sm"
-        active={editor.neighbours}
-        label="Slices either side"
-        hint="The slice before, blue, and the one after, green (⇧N)"
-        onclick={() => (editor.neighbours = !editor.neighbours)}
-      >
-        <Layers size={13} />
-      </IconButton>
-    {/if}
-    {#if marks.list.length}
-      <IconButton
-        size="sm"
-        active={marks.shown}
-        label="Marks"
-        hint="Show or hide the marks (⇧K)"
-        onclick={() => (marks.shown = !marks.shown)}
-      >
-        <Crosshair size={13} />
-      </IconButton>
-    {/if}
 
     <div class="acts">
       <button onclick={undoEdit} disabled={history.undo === 0} title="Undo (⌘Z)">Undo</button>
@@ -1385,7 +1343,10 @@
     />
   {/if}
 
-  <main><Canvas {backdrop} onflatten={flatten} /></main>
+  <main>
+    <DepthBar />
+    <Canvas onflatten={flatten} />
+  </main>
 
   <!-- Across, under the canvas: a timeline is horizontal and a rail is not. The
        animations are lanes inside it, under the frames they name. -->
@@ -1541,15 +1502,6 @@
     font-size: 0.78rem;
     color: var(--halo-text-muted);
   }
-  .bg select {
-    background: var(--halo-bg-main);
-    color: var(--halo-text-main);
-    border: 1px solid var(--halo-border);
-    border-radius: var(--halo-radius-pill);
-    padding: 0.2rem 0.3rem;
-    font: inherit;
-    font-size: 0.78rem;
-  }
   .acts {
     margin-left: auto;
   }
@@ -1586,10 +1538,16 @@
   }
   main {
     grid-area: main;
-    display: grid;
+    display: flex;
+    flex-direction: column;
     /* The canvas pane owns its own panning, so nothing here scrolls. */
     overflow: hidden;
     min-width: 0;
+    min-height: 0;
+  }
+  main > :global(.pane) {
+    flex: 1;
+    min-height: 0;
   }
   .dock {
     grid-area: dock;

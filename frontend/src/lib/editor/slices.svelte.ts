@@ -17,6 +17,7 @@ import { commit, settle } from "./history.svelte";
 import { turnMarks } from "./marks.svelte";
 import { clearSelection } from "./selection.svelte";
 import { editor } from "./state.svelte";
+import { goesThrough } from "./tree.svelte";
 
 // Slices: the sprite in depth — core's format.ts says what one is. A new one is a copy of the
 // one in front of it, drawn over from there; a slice is reached like a node, `["#1"]`, so every
@@ -47,13 +48,20 @@ export const FACES: Record<Way, { side: string; next: string }> = {
 /** Whether the open sprite is a thing in depth, to be drawn from more than one side. */
 export const inDepth = (): boolean => !!(editor.sprite.slices?.length || editor.sprite.stack);
 
+/** The slice in hand, 0 the front; null with a part or a level in hand. */
+export const sliceNow = (): number | null => (editor.path.length ? sliceOf(editor.path) : 0);
+
 /** The slices before and after the one in hand, as this frame of them is drawn. */
 export function neighbourSlices(): { before?: string[]; after?: string[] } {
-  const n = editor.path.length ? sliceOf(editor.path) : 0;
+  const n = sliceNow();
   if (n === null) return {};
   const all = [editor.sprite, ...(editor.sprite.slices ?? [])];
   return { before: all[n - 1]?.frames[editor.frame], after: all[n + 1]?.frames[editor.frame] };
 }
+
+/** Why the slices either side do not show by themselves now, or null. */
+export const noNeighbours = (): string | null =>
+  goesThrough() ? "every slice shows while you select through them" : null;
 
 /** Its slices going `way` from its grid, as they are drawn. */
 export function stackSlices(way: Way) {

@@ -14,8 +14,11 @@ export type Tool =
   | "move"
   | "mark";
 
+/** What another key or press does with a tool in hand: `["⇧", "adds"]`. */
+export type More = [press: string, does: string];
+
 /** The rail, in order. `key` is the single-press shortcut, as in nib. */
-export const TOOLS: { id: Tool; label: string; key: string; hint: string }[] = [
+export const TOOLS: { id: Tool; label: string; key: string; hint: string; more?: More[] }[] = [
   { id: "pencil", label: "Pencil", key: "b", hint: "Draw with the selected colour" },
   { id: "eraser", label: "Eraser", key: "e", hint: "Paint transparent" },
   { id: "fill", label: "Fill", key: "g", hint: "Fill a connected area" },
@@ -26,27 +29,43 @@ export const TOOLS: { id: Tool; label: string; key: string; hint: string }[] = [
     hint: "Take the colour under the cursor, or hold ⌥ with any tool",
   },
   { id: "line", label: "Line", key: "l", hint: "Drag a straight line" },
-  { id: "rect", label: "Rect", key: "r", hint: "Drag a box, Shift to fill it" },
-  { id: "ellipse", label: "Ellipse", key: "o", hint: "Drag a box, Shift to fill it" },
+  { id: "rect", label: "Rect", key: "r", hint: "Drag a box", more: [["⇧", "fills it"]] },
+  { id: "ellipse", label: "Ellipse", key: "o", hint: "Drag an ellipse", more: [["⇧", "fills it"]] },
   {
     id: "select",
     label: "Select",
     key: "m",
-    hint: "Drag a box (⇧ adds, ⌥ takes painted cells only), then drag inside it to move it",
+    hint: "Drag a box, then drag inside it to move it",
+    more: [
+      ["⇧", "adds"],
+      ["⌥", "painted cells only"],
+    ],
   },
   {
     id: "move",
     label: "Move",
     key: "v",
-    hint: "Click or drag what is under the pointer: a part, or a shape. ⇧ picks several, a double-click goes deeper",
+    hint: "Click or drag what is under the pointer: a part, or a shape",
+    more: [
+      ["⇧", "picks several"],
+      ["double-click", "takes its whole colour"],
+    ],
   },
   {
     id: "mark",
     label: "Mark",
     key: "k",
-    hint: "Click a cell for lines through it, or drag a line. Marks stay on every slice, over the art and out of the file. Press on one to take it off, and drag to take off others",
+    hint: "Click a cell for lines through it, or drag a line. Marks show on every slice and stay out of the file",
+    more: [
+      ["press on a mark", "takes it off"],
+      ["⇧K", "hides them"],
+      ["⌥K", "clears them"],
+    ],
   },
 ];
+
+/** The tools a selection lives under. */
+export const SELECTING: readonly Tool[] = ["select", "move"];
 
 export const editor = $state({
   sprite: blankSprite("untitled", 16, 16) as SpriteFile,
@@ -87,6 +106,8 @@ export const editor = $state({
   onion: true,
   /** The slices either side of the one being drawn, faint, on a sprite in depth. */
   neighbours: true,
+  /** With Select and Move: the same cells of every slice, not of the one in hand alone. */
+  through: false,
   playing: false,
   fps: 6,
   /** The play head, driven by the preview and read by the frame strip, so both

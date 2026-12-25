@@ -93,7 +93,13 @@ export function renameCycle(from: string, to: string) {
   const showing = cycleShowing();
   const k = showing?.name === from ? showing.phases.indexOf(editor.variant!) : -1;
   const node = activeNode();
-  if (renameCycleIn(node, from, to) === node) return;
+  if (renameCycleIn(node, from, to) === node) {
+    const key = to.trim();
+    if (!key || key === from) return;
+    editor.status = `there is already a variant called ${key}`;
+    editor.statusBad = true;
+    return;
+  }
   commitColours((n) => renameCycleIn(n, from, to));
   if (k >= 0) editor.variant = phaseName(to.trim(), k);
 }

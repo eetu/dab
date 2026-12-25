@@ -279,7 +279,7 @@
         <RotateCcw size={13} />
       </IconButton>
     {/snippet}
-    <div class="art" data-testid="voxels" bind:clientWidth={room}>
+    <div class="art backdrop" data-testid="voxels" bind:clientWidth={room}>
       <canvas
         bind:this={canvas}
         data-testid="voxels-canvas"
@@ -361,24 +361,11 @@
 {/if}
 
 <style>
-  /* A checker under it, as the loupe has: what is clear reads as clear. */
   .art {
     display: grid;
     place-items: center;
     border-radius: 4px;
     overflow: hidden;
-    background-image:
-      linear-gradient(45deg, #2a2a2a 25%, transparent 25%),
-      linear-gradient(-45deg, #2a2a2a 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, #2a2a2a 75%),
-      linear-gradient(-45deg, transparent 75%, #2a2a2a 75%);
-    background-size: 8px 8px;
-    background-position:
-      0 0,
-      0 4px,
-      4px -4px,
-      -4px 0;
-    background-color: #1e1e1e;
   }
   canvas {
     display: block;

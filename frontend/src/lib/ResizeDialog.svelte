@@ -14,6 +14,7 @@
   import Modal from "./Modal.svelte";
   import { paintAssembly, paintRows } from "./render";
   import { closeResize, resizer } from "./resize.svelte";
+  import { backdrop } from "./theme.svelte";
 
   const node = $derived(activeNode());
   const where = $derived(editor.path.length ? editor.path.join("/") : editor.sprite.name);
@@ -93,7 +94,8 @@
     void editor.variant;
     g.clearRect(0, 0, el.width, el.height);
     // The new canvas, as a plate under everything.
-    g.fillStyle = "#1e1e1e";
+    void backdrop.now;
+    g.fillStyle = getComputedStyle(el).getPropertyValue("--ground");
     g.fillRect(-view.x, -view.y, w, h);
     // The art, wherever the drag has put it. Assembly for the sprite itself so
     // a car is dragged as a car, one grid for a part.
@@ -177,7 +179,7 @@
     <span class="was">was {node.w}×{node.h}</span>
   </div>
 
-  <div class="stage" class:draggable={changed && (grows || crops)}>
+  <div class="stage backdrop" class:draggable={changed && (grows || crops)}>
     <!-- The guides are DOM rather than drawn: one unit on that canvas is one
            sprite pixel, so a stroked line would be as thick as the art. -->
     <div class="frame" style:width={`${view.w * scale}px`} style:height={`${view.h * scale}px`}>
@@ -265,7 +267,7 @@
     padding: 0.6rem;
     border: 1px solid var(--halo-border);
     border-radius: var(--halo-radius);
-    background: repeating-conic-gradient(#252525 0% 25%, #1e1e1e 0% 50%) 0 0 / 12px 12px;
+    --check: 12px;
     overflow: hidden;
   }
   .frame {
@@ -276,7 +278,7 @@
   .guide {
     position: absolute;
     pointer-events: none;
-    background: rgba(150, 205, 255, 0.28);
+    background: rgb(var(--aid) / 0.28);
   }
   .guide.v {
     top: -0.5rem;

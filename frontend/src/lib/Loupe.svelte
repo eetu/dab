@@ -27,9 +27,7 @@
     toggleLoupe,
   } from "./panels.svelte";
   import { paintAssembly, paintRows } from "./render";
-  import { type Backdrop, viewport } from "./viewport.svelte";
-
-  let { backdrop = "checker" as Backdrop }: { backdrop?: Backdrop } = $props();
+  import { viewport } from "./viewport.svelte";
 
   let canvas: HTMLCanvasElement | null = $state(null);
   /** Where the box is while it is being dragged, in pane pixels. Null the rest
@@ -215,7 +213,7 @@
     onpointercancel={drop}
     oncontextmenu={loupeMenu}
   >
-    <div class="art" data-bg={backdrop}>
+    <div class="art backdrop">
       <canvas
         bind:this={canvas}
         data-testid="loupe-canvas"
@@ -294,37 +292,11 @@
     right: 0.6rem;
     bottom: 0.6rem;
   }
-  /* The consumer's ground under it, not the app's: a sprite with alpha reads
-     differently on a checker than on night, and that is the question. */
   .art {
     display: grid;
     place-items: center;
     border-radius: 4px;
     overflow: hidden;
-    background-image:
-      linear-gradient(45deg, #2a2a2a 25%, transparent 25%),
-      linear-gradient(-45deg, #2a2a2a 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, #2a2a2a 75%),
-      linear-gradient(-45deg, transparent 75%, #2a2a2a 75%);
-    background-size: 8px 8px;
-    background-position:
-      0 0,
-      0 4px,
-      4px -4px,
-      -4px 0;
-    background-color: #1e1e1e;
-  }
-  .art[data-bg="night"] {
-    background-image: none;
-    background-color: #0b0714;
-  }
-  .art[data-bg="dark"] {
-    background-image: none;
-    background-color: #141414;
-  }
-  .art[data-bg="light"] {
-    background-image: none;
-    background-color: #e9e9ee;
   }
   canvas {
     display: block;

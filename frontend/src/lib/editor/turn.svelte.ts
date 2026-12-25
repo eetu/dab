@@ -22,9 +22,16 @@ import { SvelteMap } from "svelte/reactivity";
 
 import { closeMenu } from "../menu.svelte";
 import { commitOver } from "./history.svelte";
-import { dropFloat, hasSelection, holdFloat, selection, setSelection } from "./selection.svelte";
+import {
+  cellsNow,
+  dropFloat,
+  hasSelection,
+  holdFloat,
+  selection,
+  setSelection,
+} from "./selection.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, blocked, frameNow, rowsNow } from "./tree.svelte";
+import { activeNode, blocked, frameNow, goesThrough, rowsNow } from "./tree.svelte";
 
 /**
  * Rotation is a MODE, not an operation.
@@ -93,12 +100,21 @@ let source: {
   h: number;
 } | null = null;
 
+/** Why a selection through every slice is not turned: the colours a turn adds are found one
+ *  grid at a time. */
+export const ONE_SLICE = "one slice turns at a time (⇧M)";
+
 /** Open the mode on the selection, or on the whole active node. */
 export function beginTurn(whole: boolean) {
   // Opening a second turn over an unfinished one would take the preview as its
   // pristine source, and there would be no way back to the art.
   if (turning.on || blocked()) return;
   if (!whole && !hasSelection()) return;
+  if (!whole && goesThrough()) {
+    editor.status = `not turned: ${ONE_SLICE}`;
+    editor.statusBad = true;
+    return;
+  }
   // A parted node does not turn: its parts would sit still while the grid spun
   // under them — the same reason flipNode refuses. Flatten first.
   if (whole && activeNode().parts?.length) return;
@@ -115,7 +131,7 @@ export function beginTurn(whole: boolean) {
   if (whole) {
     source = { ...common, rows, base: null, cells: null, x: 0, y: 0, w: node.w, h: node.h };
   } else {
-    const pts = [...selection.cells].map((k) => k.split(",").map(Number) as [number, number]);
+    const pts = cellsNow();
     const stamp = readStamp(rows, pts);
     source = {
       ...common,
@@ -478,7 +494,8 @@ export function applyTurn() {
     const bx = x + Math.round((w - r.w) / 2);
     const by = y + Math.round((h - r.h) / 2);
     const stamp = readStamp(r.rows, allCells(r.w, r.h));
-    holdFloat({ stamp, base, x: bx, y: by, frame: frameNow() });
+    const lifts = [{ path: [...editor.path], stamp, base }];
+    holdFloat({ lifts, x: bx, y: by, frame: frameNow() });
     setSelection(
       stamp.cells
         .filter((c) => c.ch !== TRANSPARENT)

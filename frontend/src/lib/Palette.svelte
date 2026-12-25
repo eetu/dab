@@ -28,12 +28,12 @@
     addVariant,
     adoptFromBundle,
     allNodes,
+    cellsOf,
     clashingChars,
     clearVariantColour,
     cycleShowing,
     duplicateVariant,
     editor,
-    frameOf,
     importColours,
     movePaletteChar,
     paletteElsewhere,
@@ -83,15 +83,22 @@
     downloadBytes(`${name}.${format}`, new TextEncoder().encode(text), "text/plain");
   }
 
-  /** How many cells of a character the frame being drawn has. */
-  const drawnHere = (ch: string) =>
-    (node.frames[frameOf(editor.path, node)] ?? []).join("").split(ch).length - 1;
-
   /** A cycle is several variants in the file and one thing here: its phases are
    *  listed as a single row, where the first of them is declared. */
   const cycles = $derived(cyclesOf(node));
   const phaseOf = $derived(new Map(cycles.flatMap((c) => c.phases.map((p) => [p, c] as const))));
   type Row = { kind: "variant"; name: string } | { kind: "cycle"; cycle: Cycle };
+  type Chip = {
+    label: string;
+    says: string;
+    on: boolean;
+    /** Its swatch, as CSS. */
+    fill: string;
+    show: () => void;
+    menu: (e: MouseEvent) => void;
+    rename?: (from: string, to: string) => void;
+    phases?: number;
+  };
   const rows = $derived(
     variants.flatMap((name): Row[] => {
       const c = phaseOf.get(name);
@@ -130,14 +137,25 @@
       ? { label: "Cycle these", hint: `${run.length} colours`, run: cycleRun }
       : { label: "Cycle a run", hint: "shift-click to take one", disabled: true, run: () => {} };
 
-  /** A cycle's colours side by side, as hard stops — the row's swatch. */
-  const stripe = (c: Cycle) =>
-    `linear-gradient(to right, ${c.chars
-      .map((ch, i) => {
-        const hex = node.palette[ch] ?? "transparent";
-        return `${hex} ${(i / c.chars.length) * 100}% ${((i + 1) / c.chars.length) * 100}%`;
-      })
+  /** Colours side by side, as hard stops: a chip's swatch. */
+  const stripe = (colours: string[]) =>
+    `linear-gradient(to right, ${colours
+      .map((hex, i) => `${hex} ${(i / colours.length) * 100}% ${((i + 1) / colours.length) * 100}%`)
       .join(", ")})`;
+
+  /** The characters some variant recolours, or all of them while none does: what tells one
+   *  variant from another. */
+  const recoloured = $derived.by(() => {
+    const names = rows.flatMap((r) => (r.kind === "variant" ? [r.name] : []));
+    const some = entries.filter(([ch, hex]) => names.some((v) => cellColour(node, ch, v) !== hex));
+    return (some.length ? some : entries).map(([ch]) => ch);
+  });
+  /** More than this in a swatch is noise. */
+  const STRIPES = 4;
+  const lookOf = (variant: string | null) => {
+    const colours = recoloured.map((ch) => cellColour(node, ch, variant) ?? "transparent");
+    return stripe([...new Set(colours)].slice(0, STRIPES));
+  };
 
   function cycleMenu(e: MouseEvent, c: Cycle) {
     const on = showing?.name === c.name;
@@ -146,6 +164,7 @@
         label: on ? "Show the palette instead" : "Show it",
         run: () => (editor.variant = on ? null : c.phases[0]),
       },
+      { label: "Rename…", run: () => (naming = c.name) },
       {
         label: "Play it",
         hint: "P",
@@ -187,6 +206,23 @@
     for (let i = 2; ; i++) if (!variants.includes(`variant ${i}`)) return `variant ${i}`;
   }
 
+  /** The variant or cycle whose name is being typed. */
+  let naming = $state<string | null>(null);
+
+  /** Entered or left, the name is taken; Escape has let go of it before the field goes. */
+  function nameTyped(from: string, e: Event, rename: (from: string, to: string) => void) {
+    if (naming !== from) return;
+    naming = null;
+    rename(from, (e.target as HTMLInputElement).value);
+  }
+
+  function paletteMenu(e: MouseEvent) {
+    openMenu(e, "No variant", [
+      { label: "Show it", run: () => (editor.variant = null) },
+      { label: "New variant", run: () => addVariant(nextVariantName()) },
+    ]);
+  }
+
   /** A variant row's verbs — the same set a palette swatch answers with, said
    *  about a colourway instead of a colour. */
   function variantMenu(e: MouseEvent, name: string) {
@@ -195,6 +231,7 @@
         label: editor.variant === name ? "Show the palette instead" : "Show it",
         run: () => (editor.variant = editor.variant === name ? null : name),
       },
+      { label: "Rename…", run: () => (naming = name) },
       { label: "Duplicate", run: () => duplicateVariant(name) },
       { kind: "separator" },
       { label: "Remove", danger: true, run: () => removeVariant(name) },
@@ -311,8 +348,8 @@
       { label: "Material…", hint: node.materials?.[ch] ?? "none", run: () => editMaterial(ch) },
       {
         label: "Select its pixels",
-        hint: drawnHere(ch) ? String(drawnHere(ch)) : "none on this frame",
-        disabled: !drawnHere(ch),
+        hint: cellsOf(ch) ? String(cellsOf(ch)) : "none on this frame",
+        disabled: !cellsOf(ch),
         run: () => selectColour(ch),
       },
       cycleItem(ch),
@@ -598,6 +635,57 @@
   }}
 />
 
+<!-- One look of the sprite: a press anywhere on it shows it, and its name is typed over in place. -->
+{#snippet chip(c: Chip)}
+  <li class="chip" class:on={c.on} oncontextmenu={c.menu}>
+    {#if c.rename && naming === c.label}
+      {@const rename = c.rename}
+      <span class="swatch" style:background={c.fill}></span>
+      <!-- svelte-ignore a11y_autofocus -->
+      <input
+        class="hextext"
+        value={c.label}
+        spellcheck="false"
+        autofocus
+        aria-label={`Name of ${c.label}`}
+        onfocus={(e) => e.currentTarget.select()}
+        onblur={(e) => nameTyped(c.label, e, rename)}
+        onkeydown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          else if (e.key === "Escape") naming = null;
+        }}
+      />
+    {:else}
+      <button
+        class="pick"
+        aria-label={c.says}
+        aria-pressed={c.on}
+        title={c.rename ? `${c.says}; double-click its name to rename it` : c.says}
+        onclick={c.show}
+      >
+        <span class="swatch" style:background={c.fill}></span>
+        <span
+          class="label"
+          role="presentation"
+          ondblclick={() => {
+            if (c.rename) naming = c.label;
+          }}
+        >
+          {c.label}
+        </span>
+        {#if c.phases}
+          <span class="count" title={`${c.phases} phases, one variant each`}>
+            <RefreshCw size={10} />{c.phases}
+          </span>
+        {/if}
+      </button>
+    {/if}
+    <IconButton size="sm" ghost label={`Actions for ${c.label}`} onclick={c.menu}>
+      <Ellipsis size={13} />
+    </IconButton>
+  </li>
+{/snippet}
+
 <!-- Variants: alternate colours for some of the characters above, so one
      drawing can be recoloured without being redrawn. Picking one switches what
      the canvas and the previews show — a consumer draws exactly this. -->
@@ -613,61 +701,38 @@
   {/snippet}
 
   <ul>
-    <li class="look">
-      <button
-        class="swatch flat"
-        class:on={editor.variant === null}
-        onclick={() => (editor.variant = null)}
-        title="Show the palette"
-        aria-label="Show the palette"
-      ></button>
-      <span class="hex">no variant</span>
-    </li>
+    {@render chip({
+      label: "no variant",
+      says: "Show the palette",
+      on: editor.variant === null,
+      fill: lookOf(null),
+      show: () => (editor.variant = null),
+      menu: paletteMenu,
+    })}
     {#each rows as row (row.kind === "cycle" ? `cycle ${row.cycle.name}` : row.name)}
       {#if row.kind === "cycle"}
         {@const c = row.cycle}
-        <li class="named cycle" oncontextmenu={(e) => cycleMenu(e, c)}>
-          <button
-            class="swatch"
-            class:on={showing?.name === c.name}
-            style:background={stripe(c)}
-            onclick={() => (editor.variant = c.phases[0])}
-            title={`Show this sprite cycling ${c.chars.join(" ")}`}
-            aria-label={`Show cycle ${c.name}`}
-          ></button>
-          <input
-            class="hextext"
-            value={c.name}
-            spellcheck="false"
-            onchange={(e) => renameCycle(c.name, (e.target as HTMLInputElement).value)}
-          />
-          <span class="count" title={`${c.phases.length} phases, one variant each`}>
-            <RefreshCw size={10} />{c.phases.length}
-          </span>
-          <button class="drop" onclick={() => removeCycle(c.name)} title="Remove this cycle">
-            ×
-          </button>
-        </li>
+        {@render chip({
+          label: c.name,
+          says: `Show cycle ${c.name}`,
+          on: showing?.name === c.name,
+          fill: stripe(c.chars.map((ch) => node.palette[ch] ?? "transparent")),
+          show: () => (editor.variant = c.phases[0]),
+          menu: (e) => cycleMenu(e, c),
+          rename: renameCycle,
+          phases: c.phases.length,
+        })}
       {:else}
         {@const name = row.name}
-        <li class="named" oncontextmenu={(e) => variantMenu(e, name)}>
-          <button
-            class="swatch flat"
-            class:on={editor.variant === name}
-            onclick={() => (editor.variant = name)}
-            title={`Show this sprite in ${name}`}
-            aria-label={`Show variant ${name}`}
-          ></button>
-          <input
-            class="hextext"
-            value={name}
-            spellcheck="false"
-            onchange={(e) => renameVariant(name, (e.target as HTMLInputElement).value)}
-          />
-          <button class="drop" onclick={() => removeVariant(name)} title="Remove this variant">
-            ×
-          </button>
-        </li>
+        {@render chip({
+          label: name,
+          says: `Show variant ${name}`,
+          on: editor.variant === name,
+          fill: lookOf(name),
+          show: () => (editor.variant = name),
+          menu: (e) => variantMenu(e, name),
+          rename: renameVariant,
+        })}
       {/if}
     {/each}
   </ul>
@@ -754,10 +819,10 @@
   .cell.sheer {
     background:
       linear-gradient(var(--fill), var(--fill)),
-      repeating-conic-gradient(#3a3a3a 0% 25%, #1e1e1e 0% 50%) 0 0 / 8px 8px;
+      repeating-conic-gradient(var(--clear) 0% 25%, var(--ground) 0% 50%) 0 0 / 8px 8px;
   }
   .transparent {
-    background: repeating-conic-gradient(#3a3a3a 0% 25%, #1e1e1e 0% 50%) 0 0 / 8px 8px;
+    background: repeating-conic-gradient(var(--clear) 0% 25%, var(--ground) 0% 50%) 0 0 / 8px 8px;
   }
   .cell.on {
     outline: 2px solid var(--halo-accent);
@@ -861,7 +926,7 @@
   .edit.sheer {
     background:
       linear-gradient(var(--fill), var(--fill)),
-      repeating-conic-gradient(#3a3a3a 0% 25%, #1e1e1e 0% 50%) 0 0 / 6px 6px;
+      repeating-conic-gradient(var(--clear) 0% 25%, var(--ground) 0% 50%) 0 0 / 6px 6px;
   }
   .edit:hover {
     border-color: var(--halo-text-light);
@@ -932,8 +997,6 @@
     line-height: 1.45;
   }
 
-  /* The variants list keeps its rows: a variant is a name and a set of
-     overrides, which is a list rather than a block of colours. */
   ul {
     list-style: none;
     margin: 0;
@@ -941,43 +1004,56 @@
     display: grid;
     gap: 0.2rem;
   }
-  li.look {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  li.look .hex {
-    white-space: nowrap;
-  }
   li {
     display: grid;
-    grid-template-columns: 1.4rem 1.2rem 1.6rem 1fr 1.2rem;
+    grid-template-columns: 1.4rem 2.2rem 1fr;
     gap: 0.3rem;
     align-items: center;
   }
-  /* A named row — a variant, a cycle — is swatch, name, and remove; the name
-     takes the width, or it is one letter wide in a column sized for a colour. */
-  li.named {
-    grid-template-columns: 1.4rem 1fr 1.2rem;
+  li.chip {
+    display: flex;
+    gap: 0.4rem;
+    padding: 0.15rem 0.2rem;
+    background: var(--halo-bg-main);
+    border: 1px solid var(--halo-border);
+    border-radius: 4px;
   }
-  li.named.cycle {
-    grid-template-columns: 1.4rem 1fr auto 1.2rem;
+  li.chip:hover {
+    border-color: var(--halo-text-light);
+  }
+  li.chip.on {
+    border-color: var(--halo-accent);
+    background: var(--halo-accent-soft);
+  }
+  .chip .pick,
+  .chip input {
+    flex: 1;
+    min-width: 0;
+  }
+  .pick {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    font-size: 0.78rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  .label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .swatch {
+    flex: none;
     width: 1.4rem;
     height: 1.4rem;
-    border: 1px solid var(--halo-border);
     border-radius: 3px;
-    padding: 0;
-    cursor: pointer;
-    background: var(--fill);
-  }
-  .swatch.flat {
-    background: none;
-  }
-  .swatch.on {
-    outline: 2px solid var(--halo-accent);
-    outline-offset: 1px;
   }
   .hex {
     font-size: 0.75rem;
@@ -985,7 +1061,16 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  input.hex {
+    width: 100%;
+    height: 1.4rem;
+    padding: 0;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
   .drop {
+    justify-self: start;
     background: none;
     border: 0;
     color: var(--halo-text-muted);

@@ -109,15 +109,3 @@ export function panBy(dx: number, dy: number) {
   viewport.tx += dx;
   viewport.ty += dy;
 }
-
-/** What the artwork is judged against. Absolute colours, deliberately not the
- *  UI theme: sprite art is usually drawn against dark, and a light chrome
- *  should still be able to preview them on the surface they will live on. */
-export const BACKDROPS = [
-  { id: "checker", label: "Checker" },
-  { id: "night", label: "Night" },
-  { id: "dark", label: "Dark" },
-  { id: "light", label: "Light" },
-] as const;
-
-export type Backdrop = (typeof BACKDROPS)[number]["id"];

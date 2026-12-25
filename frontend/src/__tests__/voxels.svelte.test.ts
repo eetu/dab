@@ -342,7 +342,7 @@ const cutTo = async (at: number) => {
   slider().dispatchEvent(new Event("input", { bubbles: true }));
   await sleep(40);
 };
-const readout = () => host.querySelector("output")?.textContent?.trim();
+const readout = () => host.querySelector(".cut output")?.textContent?.trim();
 
 test("cut across, it shows what is inside, the cut in the art's own colours", async () => {
   unfold(true);

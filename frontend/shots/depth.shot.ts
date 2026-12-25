@@ -2,8 +2,20 @@
 import { expect, onTestFinished, test } from "vitest";
 import { page } from "vitest/browser";
 
-import { editor, resetMarks, selectNode, setTool } from "../src/lib/editor.svelte";
+import {
+  editor,
+  loadSprite,
+  nudgeSelection,
+  resetMarks,
+  selectBox,
+  selectNode,
+  setThrough,
+  setTool,
+  sheet,
+} from "../src/lib/editor.svelte";
+import { EXAMPLE_SHEET, exampleCar } from "../src/lib/examples";
 import { panels, toggleFold } from "../src/lib/panels.svelte";
+import { setBackdrop, setTheme } from "../src/lib/theme.svelte";
 import { open, SPRITES } from "./rig";
 
 const deep = () => {
@@ -43,6 +55,35 @@ test("close up on its roof, in 3D", async () => {
   await rig.shot("63-depth-close");
 });
 
+test("dark and light behind it, with a selection, in either theme", async () => {
+  if (panels.folded.voxels) toggleFold("voxels");
+  const rig = await open(deep());
+  onTestFinished(() => {
+    rig.stop();
+    setTool("pencil");
+    setBackdrop("auto");
+    setTheme("auto");
+  });
+  setTool("select");
+  for (const [theme, behind] of [
+    ["light", "auto"],
+    ["light", "dark"],
+    ["dark", "auto"],
+    ["dark", "light"],
+  ] as const) {
+    setTheme(theme);
+    setBackdrop(behind);
+    selectBox({ x: 1, y: 1 }, { x: 9, y: 8 });
+    await rig.shot(`67-depth-${theme}-on-${behind}`);
+  }
+  setTheme("light");
+  setBackdrop("auto");
+  sheet.byName = { ...EXAMPLE_SHEET };
+  loadSprite(exampleCar(), null);
+  selectNode([editor.sprite.parts![0].name]);
+  await rig.shot("67-parts-on-light");
+});
+
 test("cut across, the slice it is cut at in hand", async () => {
   if (panels.folded.voxels) toggleFold("voxels");
   const rig = await open(deep());
@@ -65,6 +106,24 @@ test("marks laid on the front, seen four slices deeper", async () => {
   selectNode(["#4"]);
   setTool("pencil");
   await rig.shot("65-depth-marks");
+});
+
+test("a box round its tail, through every slice", async () => {
+  const rig = await open(deep());
+  onTestFinished(() => (setThrough(false), setTool("pencil"), rig.stop()));
+  setTool("select");
+  setThrough(true);
+  selectNode(["#4"]);
+  selectBox({ x: 2, y: 2 }, { x: 12, y: 12 });
+  await rig.shot("66-depth-through");
+  setTool("move");
+  setThrough(false);
+  await rig.shot("66-depth-move");
+  setThrough(true);
+  nudgeSelection(-2, 0);
+  await rig.shot("66-depth-through-moved");
+  await page.viewport(1440, 800);
+  await rig.shot("66-depth-through-wide");
 });
 
 test("the help", async () => {

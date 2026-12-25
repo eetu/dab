@@ -1,13 +1,21 @@
-import { blankSprite, isPartRef, nodeAt, type SpriteFile, TRANSPARENT } from "dab-core";
-import { SvelteSet } from "svelte/reactivity";
+import {
+  blankSprite,
+  depthOf,
+  isPartRef,
+  nodeAt,
+  slicePath,
+  type SpriteFile,
+  TRANSPARENT,
+} from "dab-core";
 
 import { closeMenu } from "../menu.svelte";
 import { commit, resetHistory, settle } from "./history.svelte";
 import { resetMarks } from "./marks.svelte";
 import { endPerspective, perspective } from "./perspective.svelte";
-import { dropFloat, floating, selection } from "./selection.svelte";
+import { clearSelection, dropFloat, emptySelection, floating } from "./selection.svelte";
+import { sliceNow } from "./slices.svelte";
 import { editor } from "./state.svelte";
-import { allNodes, partAt, pathKey, resolvePart } from "./tree.svelte";
+import { allNodes, goesThrough, partAt, pathKey, resolvePart } from "./tree.svelte";
 import { cancelTurn, endTurn, turning } from "./turn.svelte";
 
 // Opening a document, and pointing the tools at a node in it. Both end every
@@ -39,7 +47,7 @@ export function loadSprite(sprite: SpriteFile, file: string | null) {
   editor.picked = [];
   editor.dirty = false;
   editor.ink = Object.keys(sprite.palette)[0] ?? TRANSPARENT;
-  selection.cells = new SvelteSet();
+  emptySelection();
   resetMarks();
   resetHistory();
 }
@@ -82,7 +90,8 @@ export function putBack(sprite: SpriteFile) {
  * frame index is clamped to a strip that may be shorter, the selection is a set
  * of cells in the old node's grid, and the ink is a character in the old node's
  * palette — parts keep their own, so a `B` on the body and a `B` on the door are
- * not the same colour.
+ * not the same colour. A selection through every slice is of each of them, so from one to
+ * another it stays, a block on the move with it.
  */
 export function selectNode(path: readonly string[]) {
   // A borrowed part has no body to enter, but it is still a thing you can pick
@@ -93,8 +102,8 @@ export function selectNode(path: readonly string[]) {
     path.length && part && isPartRef(part) ? resolvePart(part.use) : nodeAt(editor.sprite, path);
   if (!node && !(part && isPartRef(part))) return;
   endPerspective();
-  dropFloat();
-  selection.cells = new SvelteSet();
+  if (!goesThrough() || !goesThrough(path) || pathKey(path) === pathKey(editor.path))
+    clearSelection();
   editor.path = [...path];
   editor.picked = path.length && partAt(path) ? [pathKey(path)] : [];
   if (!node) return;
@@ -102,6 +111,13 @@ export function selectNode(path: readonly string[]) {
   if (editor.ink !== TRANSPARENT && !(editor.ink in node.palette)) {
     editor.ink = Object.keys(node.palette)[0] ?? TRANSPARENT;
   }
+}
+
+/** Draw on the slice `by` further back. At either end, and on a part or a level, it stays. */
+export function stepSlice(by: number) {
+  const n = sliceNow();
+  if (n === null || n + by < 0 || n + by >= depthOf(editor.sprite)) return;
+  selectNode(n + by ? slicePath(n + by) : []);
 }
 
 /**

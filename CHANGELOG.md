@@ -14,10 +14,26 @@ Notable changes to `@anarkisti/dab`. The format follows
   right-click menu marks a selection's outline. A mark shows at the same place on every slice and
   from every side, and never goes into the file. Press on a mark to take it off, and drag to take
   off others. ⇧K hides the marks, and ⌥K clears them.
+- **Select through to the other side** (⇧M, or the button under Move): one box moves, copies, pastes,
+  flips or deletes on every slice at once. The other slices show dimmed behind the one you draw.
+- **< and >** step to the previous and the next slice, as do the arrows above the canvas.
+- A line under the canvas says what other keys do with the tool in hand.
+
+### Changed
+
+- Front, Top and Side, the slices either side and the marks are in a row above the canvas, in words.
+- **The backdrop is Auto, Dark or Light:** Auto goes by the editor's theme, and Dark and Light stay
+  as picked. All three are a checker now, and the 3D panel and the thumbnails have it too.
+- **Variants are chips** with their colours on them: press one to show it, double-click its name to
+  rename it, and right-click or ⋯ for the rest, Remove among it.
 
 ### Fixed
 
 - Canvas size on a slice resizes the whole sprite, not that slice alone.
+- A block put down half over the left or top edge moves from where it is when it is moved again.
+- Caps Lock no longer turns N into ⇧N.
+- A variant's colours say "inherited" beside the colour instead of over it.
+- A variant or cycle renamed to a name already taken says so.
 
 ## [0.2.7] - 2026-12-23
 

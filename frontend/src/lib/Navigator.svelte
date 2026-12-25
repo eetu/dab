@@ -402,7 +402,7 @@
     place-items: center;
     padding: 1px;
     border-radius: 3px;
-    background: #1e1e1e;
+    background: var(--ground);
     box-shadow: 0 0 0 1px var(--halo-border);
     overflow: hidden;
   }

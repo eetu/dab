@@ -209,7 +209,7 @@
   .rotarm {
     position: absolute;
     height: 1px;
-    background: rgba(150, 205, 255, 0.55);
+    background: rgb(var(--aid) / 0.55);
     transform-origin: left center;
     pointer-events: none;
   }
@@ -224,7 +224,7 @@
     margin: -7px 0 0 -7px;
     padding: 0;
     border-radius: 50%;
-    border: 2px solid rgba(150, 205, 255, 0.9);
+    border: 2px solid rgb(var(--aid) / 0.9);
     background: var(--halo-bg-main);
     cursor: grab;
     touch-action: none;

@@ -101,7 +101,7 @@
   /* The cool blue the turn's arm is drawn in: an aid, not the art and not a
      selection. */
   .plane line {
-    stroke: rgba(150, 205, 255, 0.45);
+    stroke: rgb(var(--aid) / 0.45);
     stroke-width: 1;
   }
   .anchor {

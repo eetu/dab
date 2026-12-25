@@ -31,6 +31,7 @@
     boxOn,
     brush,
     canPlay,
+    cellsOf,
     clearMarks,
     clearSelection,
     clipboard,
@@ -43,6 +44,8 @@
     flipSelection,
     frameOf,
     gesture,
+    goesThrough,
+    gridsNow,
     hasSelection,
     isSelected,
     markAt,
@@ -50,10 +53,13 @@
     marks,
     markSelection,
     markSpot,
+    type More,
     moveParts,
     neighbourSlices,
     nodeOrigin,
+    noThrough,
     nudgeSelection,
+    ONE_SLICE,
     paint,
     partAt,
     pasteClipboard,
@@ -70,9 +76,11 @@
     resolvePart,
     restoreMarks,
     rewind,
+    rowsInSight,
     selectAll,
     selectBox,
     selectColourAt,
+    SELECTING,
     selection,
     selectNode,
     selectShapeAt,
@@ -80,10 +88,13 @@
     setPlaying,
     shownFrame,
     shownVariant,
+    sizeOf,
     stageBox,
     stageNode,
     stampPerspective,
     strokePoints,
+    toggleThrough,
+    TOOLS,
     turning,
     undoEdit,
     wipeMarks,
@@ -100,17 +111,17 @@
   import PlayBar from "./PlayBar.svelte";
   import { paintAssembly, paintRows } from "./render";
   import RotateBar from "./RotateBar.svelte";
+  import { backdrop } from "./theme.svelte";
   import TurnHandles from "./TurnHandles.svelte";
-  import { type Backdrop, cell, fitStage, panBy, viewport, zoomBy } from "./viewport.svelte";
+  import { cell, fitStage, panBy, viewport, zoomBy } from "./viewport.svelte";
 
   type Props = {
-    backdrop?: Backdrop;
     /** Opens the flatten dialog — the file side lives with the folder, in App. */
     onflatten?: () => void;
   };
   type Cell = { x: number; y: number };
 
-  let { backdrop = "checker" as Backdrop, onflatten }: Props = $props();
+  let { onflatten }: Props = $props();
 
   let pane: HTMLDivElement | null = $state(null);
   let canvas: HTMLCanvasElement | null = $state(null);
@@ -182,6 +193,9 @@
   $effect(() => {
     perspective.at = perspective.on ? hover : null;
   });
+
+  /** Every slice looked through, while a selection goes through them. */
+  const seen = $derived(goesThrough() && !editor.playing ? rowsInSight() : null);
 
   /** The other parts picked with the selected one, outlined as it is. */
   const company = $derived.by(() => {
@@ -293,7 +307,7 @@
   function nodeUnder(at: { x: number; y: number }): string[] | null {
     let best: string[] | null = null;
     const walk = (n: SpriteBody, ox: number, oy: number, path: string[]) => {
-      const rows = n.frames[frameOf(path, n)] ?? [];
+      const rows = (!isPart(path) && seen) || (n.frames[frameOf(path, n)] ?? []);
       const x = at.x - ox;
       const y = at.y - oy;
       const inside = x >= 0 && y >= 0 && x < n.w && y < n.h;
@@ -724,6 +738,19 @@
     else selectShapeAt(c.x, c.y);
   }
 
+  /** Whether a selection goes through the slices, to change; nothing on a flat sprite. */
+  const throughItem = (): MenuItem[] =>
+    editor.sprite.slices?.length
+      ? [
+          {
+            label: goesThrough() ? "Select this slice only" : "Select through to the other side",
+            hint: noThrough() ?? "⇧M",
+            disabled: !!noThrough(),
+            run: toggleThrough,
+          },
+        ]
+      : [];
+
   function canvasMenu(e: MouseEvent) {
     // The rotate bar's degree field lives inside this pane: a text field keeps
     // the browser's menu even here.
@@ -766,6 +793,7 @@
       const why = readOnly();
       openMenu(e, name, [
         { label: "Select all", disabled: !!why, run: selectAll },
+        ...throughItem(),
         ...wholeTurnItems(name, why),
         perspectiveItem(why),
         { kind: "separator" },
@@ -786,7 +814,7 @@
     // With nothing selected, cut and copy take the whole frame — the same as
     // the keys, so the menu is not a second opinion about what ⌘C does.
     const size = hasSelection()
-      ? `${selection.x1 - selection.x0 + 1}×${selection.y1 - selection.y0 + 1}`
+      ? sizeOf(selection.x1 - selection.x0 + 1, selection.y1 - selection.y0 + 1)
       : `frame ${frameOf(editor.path, node) + 1}`;
     const noun = hasSelection() ? "" : " frame";
     items.push(
@@ -796,7 +824,9 @@
     if (clipboard.stamp?.cells.length) {
       items.push({
         label: "Paste here",
-        hint: why ? undefined : `${clipboard.stamp.w}×${clipboard.stamp.h}`,
+        hint: why
+          ? undefined
+          : sizeOf(clipboard.stamp.w, clipboard.stamp.h, !!clipboard.deep && goesThrough()),
         disabled: !!why || !inside,
         run: () => pasteClipboard(inside ? p : undefined),
       });
@@ -813,24 +843,27 @@
       items.push({ label: "Flip horizontal", disabled: !!why, run: () => flipSelection("h") });
       items.push({ label: "Flip vertical", disabled: !!why, run: () => flipSelection("v") });
       items.push({ label: "Mirror…", disabled: !!why, run: openMirror });
-      items.push({ label: "Rotate…", disabled: !!why, run: () => beginTurn(false) });
+      items.push({
+        label: "Rotate…",
+        hint: goesThrough() ? ONE_SLICE : undefined,
+        disabled: !!why || goesThrough(),
+        run: () => beginTurn(false),
+      });
       items.push({
         label: "New part from this…",
+        hint: goesThrough() ? "from this slice" : undefined,
         disabled: !!why,
         run: openPartDialog,
       });
       items.push({ kind: "separator" });
-      items.push({ label: "Deselect", run: clearSelection });
+      items.push({ label: "Deselect", run: clearSelection }, ...throughItem());
     } else {
-      items.push({ label: "Select all", disabled: !!why, run: selectAll });
-      const ch = inside
-        ? (node.frames[frameOf(editor.path, node)]?.[p.y]?.[p.x] ?? TRANSPARENT)
-        : TRANSPARENT;
+      items.push({ label: "Select all", disabled: !!why, run: selectAll }, ...throughItem());
+      const ch = inside ? (rowsInSight()[p.y]?.[p.x] ?? TRANSPARENT) : TRANSPARENT;
       if (ch !== TRANSPARENT) {
-        const count = (node.frames[frameOf(editor.path, node)] ?? []).join("").split(ch).length - 1;
         items.push({
           label: `Select every ${ch}`,
-          hint: why ? undefined : String(count),
+          hint: why ? undefined : String(cellsOf(ch)),
           disabled: !!why,
           run: () => selectColourAt(p.x, p.y),
         });
@@ -886,6 +919,15 @@
     viewport.hand = false;
   };
 
+  const tool = $derived(TOOLS.find((t) => t.id === editor.tool));
+  /** What else there is to do with the tool in hand, on this sprite. */
+  const more = $derived<More[]>([
+    ...(SELECTING.includes(editor.tool) && editor.sprite.slices?.length && !noThrough()
+      ? [["⇧M", seen ? "this slice only" : "through to the other side"] as More]
+      : []),
+    ...(tool?.more ?? []),
+  ]);
+
   /** Whether a click would sample rather than paint, for the cursor to say so
    *  before the click rather than after it. */
   const picking = $derived(
@@ -926,7 +968,9 @@
       editor.onion && editor.frame > 0 && drawable && !turning.on
         ? node.frames[editor.frame - 1]
         : null;
-    const beside = editor.neighbours && drawable && !turning.on ? neighbourSlices() : {};
+    // Selecting through the slices, all that would come along is in sight.
+    const rest = drawable && !turning.on ? seen : null;
+    const beside = editor.neighbours && drawable && !turning.on && !rest ? neighbourSlices() : {};
     const pts = preview;
     const hint = aim?.shape ?? [];
     const mq = dragged;
@@ -949,6 +993,7 @@
     // art, which after Duplicate it is. Both are the painter's business:
     // setting globalAlpha around the call did nothing, since paintRows sets it.
     if (prev) paintRows(g, prev, node, origin.x, origin.y, variant, "ghost", 0.45);
+    if (rest) paintRows(g, rest, node, origin.x, origin.y, variant, "dim");
     if (beside.before)
       paintRows(g, beside.before, node, origin.x, origin.y, variant, "ghost", 0.45);
     if (beside.after)
@@ -979,6 +1024,20 @@
       g.globalAlpha = 1;
     }
 
+    const tint = (colour: string, cells: Iterable<Cell>, w = 1, h = 1) => {
+      for (const { x, y } of cells) {
+        // White shows on art and not on a light backdrop, so there it has a shade under it.
+        if (backdrop.now === "light") {
+          g.globalCompositeOperation = "destination-over";
+          g.fillStyle = "rgba(30,60,110,0.3)";
+          g.fillRect(x, y, w, h);
+          g.globalCompositeOperation = "source-over";
+        }
+        g.fillStyle = colour;
+        g.fillRect(x, y, w, h);
+      }
+    };
+
     // The selection, drawn as tinted CELLS rather than as an outline: a flood
     // selection is rarely box-shaped, and the outline of its bounds would claim
     // it holds pixels it does not. The bounds get a dashed frame in the DOM on
@@ -988,23 +1047,23 @@
     // cursor travel, so it has to stay out of the way of the art.
     // Cool rather than white, so a hover is never mistaken for a selection: one
     // is what you would get, the other is what you have.
-    if (hint.length) {
-      g.fillStyle = "rgba(150,205,255,0.16)";
-      for (const [hx, hy] of hint) g.fillRect(hx - box.x, hy - box.y, 1, 1);
-    }
+    if (hint.length)
+      tint(
+        "rgba(150,205,255,0.16)",
+        hint.map(([x, y]) => ({ x: x - box.x, y: y - box.y })),
+      );
     const sel = selection.cells;
     if (sel.size && drawable) {
-      g.fillStyle = flashOn ? "rgba(255,255,255,0.5)" : "rgba(255,255,255,0.15)";
-      for (const k of sel) {
-        const [sx, sy] = k.split(",");
-        g.fillRect(origin.x + Number(sx), origin.y + Number(sy), 1, 1);
-      }
+      tint(
+        flashOn ? "rgba(255,255,255,0.5)" : "rgba(255,255,255,0.15)",
+        [...sel.keys()].map((k) => {
+          const [sx, sy] = k.split(",").map(Number);
+          return { x: origin.x + sx, y: origin.y + sy };
+        }),
+      );
     }
     // The box being dragged out, before it is a selection.
-    if (mq) {
-      g.fillStyle = "rgba(255,255,255,0.22)";
-      g.fillRect(mq.x, mq.y, mq.w, mq.h);
-    }
+    if (mq) tint("rgba(255,255,255,0.22)", [mq], mq.w, mq.h);
   });
 
   // The tiling preview: the art as a consumer draws it — no underlay, no
@@ -1056,7 +1115,7 @@
     const path = nodeUnder(over);
     if (!path || editor.picked.includes(pathKey(path))) return null;
     if (!isPart(path)) {
-      const rows = sprite.frames[frameOf(base, sprite)] ?? [];
+      const rows = seen ?? sprite.frames[frameOf(base, sprite)] ?? [];
       return { shape: shapePoints(rows, over.x + box.x, over.y + box.y), part: null };
     }
     const part = partAt(path);
@@ -1101,7 +1160,6 @@
 
 <div
   class="pane"
-  data-bg={backdrop}
   bind:this={pane}
   bind:clientWidth={viewport.paneW}
   bind:clientHeight={viewport.paneH}
@@ -1121,7 +1179,7 @@
   aria-label="Sprite canvas"
 >
   <div
-    class="stage"
+    class="stage backdrop"
     style:width={`${box.w * px}px`}
     style:height={`${box.h * px}px`}
     style:transform={`translate(-50%, -50%) translate(${viewport.tx}px, ${viewport.ty}px)`}
@@ -1195,16 +1253,25 @@
     <PlaneHandles {canvas} {box} {origin} {px} {node} />
   </div>
 
-  <p class="read">
-    {node.w}×{node.h} · ×{px}
-    {#if editor.path.length && !nodeHidden}· {editor.path.join("/")}{/if}
-    {#if editor.playing}· frame {surfaceFrame + 1}/{node.frames.length}
-    {:else if hover}· {hover.x},{hover.y}{/if}
-  </p>
+  <div class="foot">
+    <p>
+      {node.w}×{node.h} · ×{px}
+      {#if editor.path.length && !nodeHidden}· {editor.path.join("/")}{/if}
+      {#if seen}· selects on {gridsNow().length} slices{/if}
+      {#if editor.playing}· frame {surfaceFrame + 1}/{node.frames.length}
+      {:else if hover}· {hover.x},{hover.y}{/if}
+    </p>
+    <!-- What else the tool in hand does, which only its tooltip would say otherwise. -->
+    {#if more.length && !editor.playing && !turning.on && !perspective.on}
+      <p class="more" data-testid="more">
+        {tool?.label}: {more.map(([press, does]) => `${press} ${does}`).join(" · ")}
+      </p>
+    {/if}
+  </div>
 
   <!-- Chrome over the art: the loupe is always available, the bars belong to the
        modes that put them there. -->
-  <Loupe {backdrop} />
+  <Loupe />
   <PlayBar />
   <RotateBar />
   <PerspectiveBar />
@@ -1218,19 +1285,10 @@
     /* A box dragged from the surround must not select the page's text. */
     -webkit-user-select: none;
     user-select: none;
-    background: #101014;
+    background: var(--around);
   }
   .pane.panning {
     cursor: grab;
-  }
-  .pane[data-bg="night"] {
-    background: #0b0714;
-  }
-  .pane[data-bg="dark"] {
-    background: #141414;
-  }
-  .pane[data-bg="light"] {
-    background: #e9e9ee;
   }
   /* Faded a little, so the stage — the one drawn on — stands out from its
      copies, and a seam still reads straight across them. */
@@ -1248,90 +1306,54 @@
     position: absolute;
     left: 50%;
     top: 50%;
-    /* The transparency checker, drawn by the container so the canvas itself
-       stays a plain sprite with real alpha. */
-    background-image:
-      linear-gradient(45deg, #2a2a2a 25%, transparent 25%),
-      linear-gradient(-45deg, #2a2a2a 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, #2a2a2a 75%),
-      linear-gradient(-45deg, transparent 75%, #2a2a2a 75%);
-    background-size: 12px 12px;
-    background-position:
-      0 0,
-      0 6px,
-      6px -6px,
-      -6px 0;
-    background-color: #1e1e1e;
+    /* Drawn by the container, so the canvas itself stays a plain sprite with real alpha. */
+    --check: 12px;
     box-shadow: 0 0 0 1px var(--halo-border);
   }
-  .pane[data-bg="night"] .stage,
-  .pane[data-bg="dark"] .stage,
-  .pane[data-bg="light"] .stage {
-    background-image: none;
-  }
-  .pane[data-bg="night"] .stage {
-    background-color: #0b0714;
-  }
-  .pane[data-bg="dark"] .stage {
-    background-color: #141414;
-  }
-  .pane[data-bg="light"] .stage {
-    background-color: #e9e9ee;
-  }
+  /* Twice: under the art in the backdrop's own line, and over it in white. */
+  .stage.grid::before,
   .stage.grid::after {
+    --grid: var(--line);
     content: "";
     position: absolute;
     inset: 0;
     pointer-events: none;
     background-image:
-      repeating-linear-gradient(
-        to right,
-        rgba(255, 255, 255, 0.13) 0 1px,
-        transparent 1px var(--cell)
-      ),
-      repeating-linear-gradient(
-        to bottom,
-        rgba(255, 255, 255, 0.13) 0 1px,
-        transparent 1px var(--cell)
-      );
+      repeating-linear-gradient(to right, var(--grid) 0 1px, transparent 1px var(--cell)),
+      repeating-linear-gradient(to bottom, var(--grid) 0 1px, transparent 1px var(--cell));
+  }
+  .stage.grid::after {
+    --grid: rgb(255 255 255 / 0.13);
   }
   /* An empty part, as a hatched box: there is nothing else to see it by, and it
      has to read as "a space waiting for pixels" rather than as art. */
   .empty {
     position: absolute;
     pointer-events: none;
-    border: 1px solid rgba(150, 205, 255, 0.3);
-    background: repeating-linear-gradient(
-      45deg,
-      rgba(150, 205, 255, 0.07) 0 4px,
-      transparent 4px 8px
-    );
+    border: 1px solid rgb(var(--aid) / 0.3);
+    background: repeating-linear-gradient(45deg, rgb(var(--aid) / 0.07) 0 4px, transparent 4px 8px);
   }
   .empty.on {
-    border-color: rgba(150, 205, 255, 0.7);
-    background: repeating-linear-gradient(
-      45deg,
-      rgba(150, 205, 255, 0.16) 0 4px,
-      transparent 4px 8px
-    );
+    border-color: rgb(var(--aid) / 0.7);
+    background: repeating-linear-gradient(45deg, rgb(var(--aid) / 0.16) 0 4px, transparent 4px 8px);
   }
   /* The active node's own box. Quiet — it is a boundary, not a selection, and it
      is on screen the whole time a part is being drawn. */
   .node {
     position: absolute;
     pointer-events: none;
-    outline: 1px solid rgba(150, 205, 255, 0.45);
+    outline: 1px solid rgb(var(--aid) / 0.45);
     outline-offset: 0;
   }
   /* Dashed, the same way the tree dashes a borrowed row and its picture: one
      word for one thing, wherever it is said. Not a different colour — the
      colour is already busy saying which node is active. */
   .node.borrowed {
-    outline: 1px dashed rgba(150, 205, 255, 0.75);
+    outline: 1px dashed rgb(var(--aid) / 0.75);
   }
   /* What a click would take: tinted as a shape under the pointer is. */
   .node.aim {
-    background: rgba(150, 205, 255, 0.16);
+    background: rgb(var(--aid) / 0.16);
   }
   /* Marching ants: four dashed gradients, one per edge, with the dash phase
      animated. The box itself must not move a hair — it is describing which cells
@@ -1409,14 +1431,26 @@
   .panning canvas {
     cursor: grab;
   }
-  .read {
+  .foot {
     position: absolute;
-    left: 0.6rem;
-    bottom: 0.4rem;
-    margin: 0;
+    inset: auto 0.6rem 0.4rem;
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
     font-variant-numeric: tabular-nums;
-    color: var(--halo-text-muted);
+    color: var(--said);
     font-size: 0.8rem;
+    white-space: nowrap;
     pointer-events: none;
+  }
+  .foot p {
+    margin: 0;
+  }
+  .foot .more {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--said-quiet);
+    font-size: 0.72rem;
   }
 </style>
