@@ -146,7 +146,8 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   canvas as a mode has, because it is there all the time and would hide the cells under it.
 - **A tool's other keys are listed with it** (`TOOLS`, `more`), and said in three places: its
   tooltip, the help, and one line under the canvas while it is in hand. A tooltip is for someone who
-  has used a drawing tool: what the tool does in a few words, then its key. Select through to the other
+  has used a drawing tool: what the tool does in a few words, then its key. The label is its subject
+  and what it changes is named ("Fill: colours a connected area"); "it" is for a noun just before. Select through to the other
   side (⇧M) is a button of its own under Select and Move, since it changes what they take.
 - **Mirroring is of the thing, not of a tool.** One switch (X, `editor/halves.ts`), by node, over the
   thing's own halves (`Halves`, `core/src/mirror.ts`) however it is cut, kept beside the file as marks

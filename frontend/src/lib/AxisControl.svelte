@@ -135,7 +135,7 @@
         hint={why ??
           (isTurned()
             ? `Back to the ${editor.side} (Esc)`
-            : "3D view. Drag the axes to turn the sprite")}
+            : "3D view: shows the whole sprite. Drag the axes to turn")}
         active={isTurned()}
         disabled={!!why}
         onclick={lookAtWhole}

@@ -115,7 +115,7 @@
       <ul>
         {#each TOOLS as t (t.id)}
           <li>
-            <kbd>{t.key.toUpperCase()}</kbd> <strong>{t.label}</strong> — {t.hint}
+            <kbd>{t.key.toUpperCase()}</kbd> <strong>{t.label}</strong>: {t.hint}
             {#each t.more ?? [] as [press, does] (press)}
               <span class="more"><kbd>{press}</kbd> {does}</span>
             {/each}

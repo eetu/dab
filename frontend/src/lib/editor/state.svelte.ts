@@ -17,26 +17,32 @@ export type Tool =
 /** What another key or press does with a tool in hand: `["⇧", "adds"]`. */
 export type More = [press: string, does: string];
 
-/** The rail, in order. `key` is the single-press shortcut, as in nib. */
+/** The rail, in order. `key` is the single-press shortcut, as in nib. `hint` follows the label and a
+ *  colon, so it starts with what the tool does. */
 export const TOOLS: { id: Tool; label: string; key: string; hint: string; more?: More[] }[] = [
-  { id: "pencil", label: "Pencil", key: "b", hint: "Draw with the selected colour" },
-  { id: "eraser", label: "Eraser", key: "e", hint: "Erase pixels" },
-  { id: "fill", label: "Fill", key: "g", hint: "Fill a connected area" },
+  { id: "pencil", label: "Pencil", key: "b", hint: "draws with the selected colour" },
+  { id: "eraser", label: "Eraser", key: "e", hint: "makes pixels transparent" },
+  {
+    id: "fill",
+    label: "Fill",
+    key: "g",
+    hint: "colours a connected area with the selected colour",
+  },
   {
     id: "picker",
     label: "Picker",
     key: "i",
-    hint: "Pick a colour from the canvas",
+    hint: "takes a colour from the canvas",
     more: [["⌥-click", "picks with any tool"]],
   },
-  { id: "line", label: "Line", key: "l", hint: "Draw a straight line" },
-  { id: "rect", label: "Rect", key: "r", hint: "Draw a rectangle", more: [["⇧", "filled"]] },
-  { id: "ellipse", label: "Ellipse", key: "o", hint: "Draw an ellipse", more: [["⇧", "filled"]] },
+  { id: "line", label: "Line", key: "l", hint: "draws a straight line" },
+  { id: "rect", label: "Rect", key: "r", hint: "draws a rectangle", more: [["⇧", "filled"]] },
+  { id: "ellipse", label: "Ellipse", key: "o", hint: "draws an ellipse", more: [["⇧", "filled"]] },
   {
     id: "select",
     label: "Select",
     key: "m",
-    hint: "Select a box of pixels",
+    hint: "takes a box of pixels, to move, copy or delete",
     more: [
       ["⇧", "adds"],
       ["⌥", "painted cells only"],
@@ -47,7 +53,7 @@ export const TOOLS: { id: Tool; label: string; key: string; hint: string; more?:
     id: "move",
     label: "Move",
     key: "v",
-    hint: "Move a part or a shape",
+    hint: "drags a part or a shape",
     more: [
       ["⇧", "picks several"],
       ["double-click", "selects the whole colour"],
@@ -57,7 +63,7 @@ export const TOOLS: { id: Tool; label: string; key: string; hint: string; more?:
     id: "mark",
     label: "Mark",
     key: "k",
-    hint: "Guides that show on every slice: click for a cross, drag for a line",
+    hint: "lays guides that show on every slice. Click for a cross, drag for a line",
     more: [
       ["click a mark", "removes the mark"],
       ["⇧K", "hides marks"],

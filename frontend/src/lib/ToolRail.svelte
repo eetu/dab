@@ -59,7 +59,7 @@
       pill
       label={t.label}
       hint={[
-        `${t.label} — ${t.hint} (${t.key.toUpperCase()})`,
+        `${t.label}: ${t.hint} (${t.key.toUpperCase()})`,
         ...(t.more ?? []).map(([press, does]) => `${press} ${does}`),
       ].join("\n")}
       active={editor.tool === t.id}
@@ -75,7 +75,7 @@
       <IconButton
         pill
         label="Select through to the other side"
-        hint={noThrough() ?? "Select through — on every slice, front to back (⇧M)"}
+        hint={noThrough() ?? "Select through: takes every slice, front to back (⇧M)"}
         disabled={!!noThrough()}
         active={goesThrough()}
         onclick={toggleThrough}
@@ -92,7 +92,7 @@
   <IconButton
     pill
     label="Mirror"
-    hint="Mirror — draw a mirrored copy on the other half (X)"
+    hint="Mirror: draws a mirrored copy on the other half (X)"
     disabled={turning.on || perspective.on}
     active={halvesNow().length > 0}
     onclick={toggleMirror}
@@ -118,7 +118,7 @@
     pill
     active={panels.loupe.on}
     label="Loupe"
-    hint={`Loupe — the sprite at ×${panels.loupe.zoom} over the canvas`}
+    hint={`Loupe: shows the sprite at ×${panels.loupe.zoom} over the canvas`}
     onclick={() => toggleLoupe()}
   >
     <PictureInPicture size={18} />
