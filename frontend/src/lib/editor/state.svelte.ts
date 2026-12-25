@@ -1,4 +1,4 @@
-import { blankSprite, type Halves, type SpriteFile, TRANSPARENT } from "dab-core";
+import { blankSprite, type Halves, type Side, type SpriteFile, TRANSPARENT } from "dab-core";
 
 // The editor's state: the sprite being drawn and what the tools are set to.
 
@@ -69,8 +69,15 @@ export const SELECTING: readonly Tool[] = ["select", "move"];
 
 export type Mirrors = Record<string, { on: boolean; over: Halves[] }>;
 
+/** How a file has its slices: the side it is drawn from, and what they are called. */
+export type FileCut = { side: Side; names: (string | undefined)[] };
+
 export const editor = $state({
+  /** The sprite as it is drawn from `side`. */
   sprite: blankSprite("untitled", 16, 16) as SpriteFile,
+  /** The side of it looked at. Turning it is no edit: its file keeps the cut it has (`asFiled`). */
+  side: "front" as Side,
+  cut: { side: "front", names: [] } as FileCut,
   /** The file this came from, so Save knows whether it is a new sprite. */
   file: null as string | null,
   dirty: false,

@@ -15,6 +15,7 @@ import {
 } from "../src/lib/editor.svelte";
 import { EXAMPLE_SHEET, exampleCar } from "../src/lib/examples";
 import { panels, toggleFold } from "../src/lib/panels.svelte";
+import { endLook, hurry, lookAtWhole, turnBy, viewNow } from "../src/lib/space.svelte";
 import { setBackdrop, setTheme } from "../src/lib/theme.svelte";
 import { open, SPRITES } from "./rig";
 
@@ -30,10 +31,11 @@ test("the car from each side", async () => {
   await rig.shot("60-depth-front");
   for (const [name, stack] of [
     ["Top", "down"],
-    ["Side", "left"],
+    ["Right", "left"],
   ]) {
     await rig.click(`[aria-label="Draw it from"] [aria-label=${name}]`);
     expect(editor.sprite.stack).toBe(stack);
+    hurry();
     await rig.shot(`60-depth-${name.toLowerCase()}`);
   }
   await page.viewport(1440, 800);
@@ -41,6 +43,30 @@ test("the car from each side", async () => {
   await page.viewport(1200, 800);
   await rig.click('[aria-label="Actions for car"]');
   await rig.shot("61-depth-menu");
+});
+
+test("turned to look at, with a slice in hand and its flanks mirrored", async () => {
+  const rig = await open(deep());
+  onTestFinished(() => {
+    endLook();
+    rig.stop();
+    localStorage.removeItem("sprite-editor:mirrors");
+  });
+  selectNode(["#3"]);
+  editor.mirrors = { "": { on: true, over: ["front-back"] } };
+  lookAtWhole();
+  hurry();
+  await rig.shot("61-depth-turned");
+});
+
+test("dragged to near its right, which the axes mark", async () => {
+  const rig = await open(deep());
+  onTestFinished(() => {
+    endLook();
+    rig.stop();
+  });
+  turnBy(121, 9, viewNow(), true);
+  await rig.shot("62-depth-catching");
 });
 
 test("close up on its roof, in 3D", async () => {

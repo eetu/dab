@@ -51,7 +51,7 @@ const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** Toward the viewer, the view's right and its up, in the subject's frame. */
-const axesOf = ({ yaw, pitch }: Orbit): { e: Vec; r: Vec; u: Vec } => {
+export const axesOf = ({ yaw, pitch }: Orbit): { e: Vec; r: Vec; u: Vec } => {
   const e: Vec = [
     Math.sin(yaw) * Math.cos(pitch),
     Math.sin(pitch),
@@ -125,8 +125,19 @@ const alongOf = (e: Vec): Vec => [-e[0], e[1], -e[2]];
 /** The corners of the plane `v` is cut in, a voxel outside it all round, in voxels right and
  *  down of `at`. Nothing left of the subject is ever before it. */
 export function planeOf(v: Voxels, orbit: Orbit, at: Vec, section: Section): [number, number][] {
-  const { e, r, u } = axesOf(orbit);
-  const { across, plane } = leftBy(v, alongOf(e), section);
+  const { across, plane } = leftBy(v, alongOf(axesOf(orbit).e), section);
+  return sheetOf(v, orbit, at, across, plane);
+}
+
+/** The same for the plane `plane` cells along the axis `across` (x, y down, z from the back). */
+export function sheetOf(
+  v: Voxels,
+  orbit: Orbit,
+  at: Vec,
+  across: number,
+  plane: number,
+): [number, number][] {
+  const { r, u } = axesOf(orbit);
   const size = [v.w, v.h, v.d];
   const [a, b] = [0, 1, 2].filter((axis) => axis !== across);
   return [
@@ -226,7 +237,8 @@ export function surfaceAt(v: Voxels, orbit: Orbit, at: Vec, section?: Section | 
 
 /** `v` from `orbit`, `side` pixels square at `scale` pixels a voxel, `at` in its middle; what no
  *  voxel covers is clear. Cut by `section`, the cut itself is in the art's own colours and what is
- *  seen past it darker, so what is solid there reads apart from what lies behind. */
+ *  seen past it darker, so what is solid there reads apart from what lies behind. `light` is how
+ *  much of the lighting shows, none of it leaving the art's own colours. */
 export function renderVoxels(
   v: Voxels,
   orbit: Orbit,
@@ -234,6 +246,7 @@ export function renderVoxels(
   scale: number,
   at: Vec = WHOLE.at,
   section?: Section | null,
+  light = 1,
 ): ImageData {
   const out = new ImageData(side, side);
   if (!v.w || !v.h || !v.d) return out;
@@ -247,7 +260,8 @@ export function renderVoxels(
       if (!word) continue;
       // The face looks back along the ray; rows run down, the light's y up.
       const lit = Math.max(0, (met.axis === 1 ? met.sign : -met.sign) * LIGHT[met.axis]);
-      const k = met.cut ? SUN : (SHADOW + (SUN - SHADOW) * lit) * past;
+      const full = met.cut ? SUN : (SHADOW + (SUN - SHADOW) * lit) * past;
+      const k = SUN - (SUN - full) * light;
       const i = 4 * (py * side + px);
       out.data[i] = (word & 255) * k;
       out.data[i + 1] = ((word >>> 8) & 255) * k;

@@ -1,5 +1,6 @@
 <script lang="ts">
-  // What there is to set on a sprite in depth: the side it is drawn from, the slice in hand, and
+  // What there is to set on a sprite in depth: the slice in hand, counted from the side it is drawn
+  // from, and
   // what shows beside it; and on any sprite its marks, and which halves are mirrored. In words, and in a row of its own above the canvas rather than over it:
   // it is there all the time, and would hide the cells under it.
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
@@ -7,11 +8,10 @@
   import Crosshair from "@lucide/svelte/icons/crosshair";
   import Layers from "@lucide/svelte/icons/layers";
   import Mirror from "@lucide/svelte/icons/triangles-centerline-dashed-horizontal";
-  import { depthOf, type Halves, halvesOf, uncuttable, type Way, wayOf, WAYS } from "dab-core";
+  import { depthOf, type Halves, halvesOf } from "dab-core";
 
   import {
     editor,
-    FACES,
     halvesNow,
     inDepth,
     marks,
@@ -19,7 +19,6 @@
     noNeighbours,
     perspective,
     pickUnlike,
-    recutSlices,
     sliceNow,
     slicesBeside,
     stepSlice,
@@ -27,19 +26,8 @@
     turning,
     unlikeNow,
   } from "./editor.svelte";
-  import FaceIcon from "./FaceIcon.svelte";
   import IconButton from "./IconButton.svelte";
   import { openMirror } from "./mirror.svelte";
-  import SegmentedControl from "./SegmentedControl.svelte";
-
-  const SIDES = WAYS.map((way) => {
-    const { side } = FACES[way];
-    return {
-      id: way,
-      label: side[0].toUpperCase() + side.slice(1),
-      hint: `Draw it from ${way === "left" ? "its right side" : `the ${side}`} (T: the next)`,
-    };
-  });
 
   const n = $derived(sliceNow());
   const last = $derived(depthOf(editor.sprite) - 1);
@@ -61,15 +49,6 @@
   <!-- Inert while a turn or the perspective brush has the canvas: what is on it is a preview. -->
   <div class="depth" role="group" aria-label="Depth" inert={turning.on || perspective.on}>
     {#if inDepth()}
-      <SegmentedControl
-        label="Draw it from"
-        options={SIDES}
-        value={wayOf(editor.sprite)}
-        disabled={uncuttable(editor.sprite)}
-        onchange={(id) => recutSlices(id as Way)}
-      >
-        {#snippet icon(id)}<FaceIcon face={id as Way} />{/snippet}
-      </SegmentedControl>
       {#if last}
         <div class="step" role="group" aria-label="Slice">
           <IconButton
@@ -83,7 +62,7 @@
             <ChevronLeft size={14} />
           </IconButton>
           <output
-            title={`The slice you draw on: 0 is the ${FACES[wayOf(editor.sprite)].side}` +
+            title={`The slice you draw on: 0 is its ${editor.side}` +
               (beside.length ? `. Mirrored on ${beside.join(" and ")}` : "")}
           >
             {at}{#each beside as b (b)}<span class="beside">+ {b}</span>{/each} / {last}{#if name}<span

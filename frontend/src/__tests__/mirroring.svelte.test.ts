@@ -21,7 +21,6 @@ import {
   paint,
   pasteClipboard,
   pickUnlike,
-  recutSlices,
   selectBox,
   selection,
   selectNode,
@@ -30,6 +29,7 @@ import {
   setTurn,
   toggleHalves,
   toggleMirror,
+  turnTo,
   undoEdit,
 } from "../lib/editor.svelte";
 
@@ -132,12 +132,12 @@ test("the two halves most alike are the ones mirrored first: a car's flanks", ()
 test("they are the same two halves cut another way", () => {
   open(car());
   toggleMirror();
-  recutSlices("down");
+  turnTo("top");
   setTool("pencil");
   editor.ink = "B";
   selectNode([]);
   paint([[2, 0]], true);
-  recutSlices("back");
+  turnTo("front");
   expect(row(0)).toEqual(["..B...", "......", "......", "..B..."]);
 });
 

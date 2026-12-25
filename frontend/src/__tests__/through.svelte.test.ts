@@ -18,7 +18,6 @@ import {
   mirrorFrom,
   nudgeSelection,
   pasteClipboard,
-  recutSlices,
   selectBox,
   selectColour,
   selection,
@@ -28,6 +27,7 @@ import {
   setTool,
   stepSlice,
   turning,
+  turnTo,
   undoEdit,
 } from "../lib/editor.svelte";
 
@@ -192,7 +192,7 @@ test("a shape painted on other slices alone is there to pick", () => {
 });
 
 test("cut from the side it goes through the slices as they are then", () => {
-  recutSlices("left");
+  turnTo("right");
   expect(editor.sprite.slices?.length).toBe(7);
   const painted = () =>
     [editor.sprite, ...(editor.sprite.slices ?? [])].map((s) => s.frames[0][1].trim());

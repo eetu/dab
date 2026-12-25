@@ -12,8 +12,9 @@ import { closeMenu } from "../menu.svelte";
 import { commit, resetHistory, settle } from "./history.svelte";
 import { resetMarks } from "./marks.svelte";
 import { endPerspective, perspective } from "./perspective.svelte";
+import { seenAsFiled } from "./seen";
 import { clearSelection, dropFloat, emptySelection, floating } from "./selection.svelte";
-import { sliceNow } from "./slices.svelte";
+import { commitFiled, sliceNow } from "./slices.svelte";
 import { editor } from "./state.svelte";
 import { allNodes, goesThrough, partAt, pathKey, resolvePart } from "./tree.svelte";
 import { cancelTurn, endTurn, turning } from "./turn.svelte";
@@ -37,7 +38,7 @@ export function loadSprite(sprite: SpriteFile, file: string | null) {
   editor.animation = null;
   editor.playing = false;
   editor.playhead = 0;
-  editor.sprite = sprite;
+  Object.assign(editor, seenAsFiled(sprite));
   editor.file = file;
   editor.opened++;
   editor.frame = 0;
@@ -80,7 +81,7 @@ export function putBack(sprite: SpriteFile) {
   endPerspective();
   dropFloat();
   closeMenu();
-  commit(sprite);
+  commitFiled(sprite);
   settle();
 }
 

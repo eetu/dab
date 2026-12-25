@@ -11,8 +11,12 @@
 // would be on in the next, in whatever order they run.
 import { beforeEach } from "vitest";
 
+import { newSprite } from "../lib/editor.svelte";
+
 beforeEach(() => {
-  for (const key of ["sprite-editor:draft", "sprite-editor:saved", "sprite-editor:file"]) {
+  // The last test's document goes first: a file still open has its side kept again at the next mount.
+  newSprite("untitled", 16, 16);
+  for (const key of ["draft", "saved", "file", "sides"].map((k) => `sprite-editor:${k}`)) {
     localStorage.removeItem(key);
   }
   localStorage.setItem("sprite-editor:prefs", JSON.stringify({ seenHelp: true }));

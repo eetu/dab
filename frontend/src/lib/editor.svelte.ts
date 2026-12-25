@@ -63,6 +63,7 @@ export {
   imagesHere,
   imagesNow,
   mirrorNode,
+  mirrorPath,
   slicesBeside,
   toggleHalves,
   toggleMirror,
@@ -155,15 +156,19 @@ export {
 } from "./editor/selection.svelte";
 export {
   addSlice,
-  FACES,
+  asFiled,
+  cutFileFrom,
+  DEEPER,
   inDepth,
   neighbourSlices,
+  nextSide,
   noNeighbours,
-  recutSlices,
   removeSlice,
   renameSlice,
   sliceNow,
   stackSlices,
+  turnTo,
+  upright,
 } from "./editor/slices.svelte";
 export { editor, type More, SELECTING, type Tool, TOOLS } from "./editor/state.svelte";
 export {

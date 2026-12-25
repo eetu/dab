@@ -3,10 +3,10 @@ import {
   depthOf,
   levelOf,
   linePoints,
+  type Side,
   sliceOf,
   type Spot,
-  spotIn,
-  type Way,
+  spotFrom,
   wayOf,
 } from "dab-core";
 
@@ -22,8 +22,8 @@ import { nodeOrigin } from "./tree.svelte";
 type Cell = { x: number; y: number };
 
 export type Mark = {
-  /** Its cells, in the sprite's own grid cut `way`. */
-  way: Way;
+  /** Its cells, on the slices as they are drawn from this side. */
+  side: Side;
   cells: Spot[];
   /** A spot, with lines through it across the whole grid. */
   cross?: boolean;
@@ -46,7 +46,7 @@ function lay(cells: readonly (readonly [number, number])[], cross = false) {
   if (!cells.length) return;
   const slice = sliceOf(editor.path) ?? 0;
   marks.list.push({
-    way: wayOf(editor.sprite),
+    side: editor.side,
     cells: cells.map(([x, y]) => ({ slice, x, y })),
     ...(cross && { cross }),
     ...(here() && { level: here() }),
@@ -72,18 +72,21 @@ const covers = (cells: Cell[], x: number, y: number) => cells.some((c) => c.x ==
 /** A mark as it lies on the grid now on the stage. */
 export type Laid = { mark: Mark; cells: Cell[]; cross: boolean };
 
+const boxNow = () => {
+  const s = editor.sprite;
+  return cutOf(wayOf(s), s.w, s.h, depthOf(s));
+};
+
 /** The marks of what is on the stage, on its grid. */
 export function marksHere(): Laid[] {
-  const s = editor.sprite;
-  const way = wayOf(s);
-  const box = cutOf(way, s.w, s.h, depthOf(s));
+  const box = boxNow();
   const level = here();
   return marks.list
     .filter((m) => m.level === level)
     .map((mark) => {
       const cells: Cell[] = [];
       for (const c of mark.cells) {
-        const { x, y } = level ? c : spotIn(mark.way, way, box, c);
+        const { x, y } = level ? c : spotFrom(mark.side, editor.side, box, c);
         if (!covers(cells, x, y)) cells.push({ x, y });
       }
       return { mark, cells, cross: !!mark.cross };
@@ -122,30 +125,32 @@ const each = (fn: (m: Mark) => Mark) => {
   marks.cleared = marks.cleared.map(fn);
 };
 
-/** The marks as cells of the slices cut as they are now, `fn` having its way with each. */
-const recut = (fn: (c: Spot) => Spot, to?: Way) => {
-  const s = editor.sprite;
-  const way = wayOf(s);
-  const box = cutOf(way, s.w, s.h, depthOf(s));
+/** The marks as cells of the slices drawn from `side`, `fn` having its way with each. */
+const recut = (side: Side, fn: (c: Spot) => Spot, to = side) => {
+  const box = boxNow();
   each((m) =>
-    m.level
-      ? m
-      : { ...m, way: to ?? way, cells: m.cells.map((c) => fn(spotIn(m.way, way, box, c))) },
+    m.level ? m : { ...m, side: to, cells: m.cells.map((c) => fn(spotFrom(m.side, side, box, c))) },
   );
 };
 
 /** The marks beside an edit that moves the art on its grid, or `level`'s art on its own. */
 export function shiftMarks(dx: number, dy: number, level: string | null): Along {
+  const { side } = editor;
   const by = (x: number, y: number) => () => {
     const move = (c: Spot) => ({ ...c, x: c.x + x, y: c.y + y });
-    if (level === null) return recut(move);
+    if (level === null) return recut(side, move);
     each((m) => (m.level === level ? { ...m, cells: m.cells.map(move) } : m));
   };
   return { go: by(dx, dy), back: by(-dx, -dy) };
 }
 
-/** The marks beside an edit that says the slices as drawn go `way`: they stay on their cells. */
-export function turnMarks(way: Way): Along {
-  const was = wayOf(editor.sprite);
-  return { go: () => recut((c) => c, way), back: () => recut((c) => c, was) };
+/** Beside an edit that says the slices as drawn are seen from `side`: that is where it is looked at
+ *  from then, and the marks stay on their cells. */
+export function turnMarks(side: Side): Along {
+  const was = editor.side;
+  const say = (from: Side, to: Side) => () => {
+    recut(from, (c) => c, to);
+    editor.side = to;
+  };
+  return { go: say(was, side), back: say(side, was) };
 }

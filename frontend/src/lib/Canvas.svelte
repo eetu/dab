@@ -21,6 +21,7 @@
   } from "dab-core";
   import { untrack } from "svelte";
 
+  import AxisControl from "./AxisControl.svelte";
   import {
     activeNode,
     activeRef,
@@ -49,6 +50,7 @@
     gridsNow,
     hasSelection,
     imagesHere,
+    inDepth,
     isSelected,
     markAt,
     markLine,
@@ -114,7 +116,9 @@
   import PlayBar from "./PlayBar.svelte";
   import { paintAssembly, paintRows } from "./render";
   import RotateBar from "./RotateBar.svelte";
+  import { isTurned } from "./space.svelte";
   import { backdrop } from "./theme.svelte";
+  import Turned from "./Turned.svelte";
   import TurnHandles from "./TurnHandles.svelte";
   import { cell, fitStage, panBy, viewport, zoomBy } from "./viewport.svelte";
 
@@ -937,11 +941,13 @@
     editor.tool === "picker" || (alt && editor.tool !== "select" && editor.tool !== "move"),
   );
 
+  const deep = $derived(inDepth());
   // Fit on load and on a pane resize — but never once the zoom has been touched
   // by hand, or the view would snap back mid-edit, nor while a part is being carried.
   $effect(() => {
     void box.w;
     void box.h;
+    void deep;
     void viewport.paneW;
     void viewport.paneH;
     if (!viewport.manual && !placing) untrack(fitStage);
@@ -1269,6 +1275,7 @@
     <TurnHandles {canvas} {box} {origin} {px} {node} />
     <PlaneHandles {canvas} {box} {origin} {px} {node} />
   </div>
+  <Turned />
 
   <div class="foot">
     <p>
@@ -1279,7 +1286,11 @@
       {:else if hover}· {hover.x},{hover.y}{/if}
     </p>
     <!-- What else the tool in hand does, which only its tooltip would say otherwise. -->
-    {#if more.length && !editor.playing && !turning.on && !perspective.on}
+    {#if isTurned()}
+      <p class="more" data-testid="more">
+        3D: drag to turn it · let go near a side, or press one, to draw there
+      </p>
+    {:else if more.length && !editor.playing && !turning.on && !perspective.on}
       <p class="more" data-testid="more">
         {tool?.label}: {more.map(([press, does]) => `${press} ${does}`).join(" · ")}
       </p>
@@ -1289,6 +1300,7 @@
   <!-- Chrome over the art: the loupe is always available, the bars belong to the
        modes that put them there. -->
   <Loupe />
+  <AxisControl />
   <PlayBar />
   <RotateBar />
   <PerspectiveBar />

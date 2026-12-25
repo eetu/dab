@@ -1,4 +1,4 @@
-import { editor, stageBox } from "./editor.svelte";
+import { editor, inDepth, stageBox } from "./editor.svelte";
 
 // Where the sprite sits on screen: a zoom and a pan offset, driven by the same
 // gesture vocabulary as nib — pinch, two-finger scroll, ⌘/ctrl-wheel, space-drag.
@@ -50,21 +50,34 @@ export function fitZoom(w: number, h: number): number {
   return clamp(raw >= 1 ? Math.floor(raw) : raw, MIN_ZOOM, MAX_ZOOM);
 }
 
+/** How far off the pane's middle a fit sits: in what is left above the controls' band. */
+export const middle = () => (PAD - BELOW) / 2;
+
 /** Fill the pane and centre — the fit button, the `0` key, and every load —
  *  centred in what is left above the controls' band rather than in the pane. */
 export function fit(w: number, h: number) {
   viewport.zoom = fitZoom(w, h);
   viewport.tx = 0;
-  viewport.ty = (PAD - BELOW) / 2;
+  viewport.ty = middle();
   viewport.manual = false;
 }
 
-/** Fit the stage — with half a tile's room round it while tiling, or the
+/** The pane's top right corner, which the axes have on a sprite in depth. */
+const CORNER = { w: 100, h: 122 };
+
+/** Whether a stage of `w` × `h` would lie under the axes, which hide the cells there. */
+const underAxes = (w: number, h: number): boolean =>
+  viewport.paneW / 2 - (w * viewport.zoom) / 2 < CORNER.w &&
+  viewport.paneH / 2 + middle() - (h * viewport.zoom) / 2 < CORNER.h;
+
+/** Fit the stage — clear of the axes, and with half a tile's room round it while tiling, or the
  *  copies the preview is for sit off the pane. */
 export function fitStage() {
   const box = stageBox();
   const k = editor.tile ? 2 : 1;
   fit(box.w * k, box.h * k);
+  if (!inDepth()) return;
+  while (viewport.zoom >= 2 && underAxes(box.w * k, box.h * k)) viewport.zoom--;
 }
 
 /**

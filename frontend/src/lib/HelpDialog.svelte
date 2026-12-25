@@ -11,13 +11,13 @@
     ["⌘S", "Save now: in place, or as a download"],
     ["⌘Z / ⇧⌘Z", "Undo / redo"],
     ["⌘A / ⌘C / ⌘X / ⌘V", "Select all, copy, cut, paste; the whole frame if nothing is selected"],
-    ["Esc", "Cancel the drag, the playing or the paste, then deselect"],
+    ["Esc", "Cancel the drag, the playing, the look in 3D or the paste, then deselect"],
     ["Arrows (⇧ ×10)", "Nudge the selection or the picked part; otherwise step frames"],
     ["⌫", "Delete the selection or the picked part"],
     [", / .", "Previous / next frame"],
     ["< / >", "Previous / next slice"],
     ["P / N", "Play or stop · onion skin"],
-    ["T", "Draw a sprite in depth from the front, the top or the side"],
+    ["T / ⇧T", "Turn a sprite in depth to its next side · to the opposite one"],
     ["⇧N", "Show or hide the slices either side"],
     ["⇧M", "Select through to the other side, or on this slice only"],
     ["X", "Mirror: what you draw on one half goes on the other half too"],
@@ -59,12 +59,20 @@
       <h3>Depth</h3>
       <p>
         Slices give a sprite depth, for a game that reads it as voxels. Each is the same grid one
-        voxel further on, and the sprite's ⋯ adds one. Front, Top and Side above the canvas cut the
-        same voxels along another axis, so you can draw a car's flank, its roof and its nose each
-        flat on. The 3D panel shows the whole thing: drag to turn it, pinch to zoom in on a detail,
-        and it turns about that. Cut it from a side there to look inside, and drag the dashed line
-        to move the cut. The canvas turns to that side and shows the slice it is cut at, unless you
-        shut the eye beside the slider.
+        voxel further on, and the sprite's ⋯ adds one. The axes in the corner of the canvas then
+        turn the sprite: press an end to draw on that side, and the end facing you for the opposite
+        side. Drag the axes to look at the whole sprite in 3D, with the slice in hand and the mirror
+        outlined. Let go near a side and the sprite turns to it, ready to draw on. Esc goes back to
+        the side you drew on.
+      </p>
+      <p>
+        Turning is only a view. The file keeps its slices from one side, whichever side you draw on.
+        To change that side, choose <em>Slice the file from the top</em> in the sprite's ⋯.
+      </p>
+      <p>
+        The 3D panel shows the sprite cut across. Cut it from a side to look inside, and drag the
+        dashed line to move the cut. The canvas turns to that side and shows the slice it is cut at,
+        unless you shut the eye beside the slider.
       </p>
       <p>
         To move a piece that runs through the slices, such as a car's rear pillars with the window

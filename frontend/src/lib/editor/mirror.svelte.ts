@@ -5,6 +5,7 @@ import {
   mirrorSide,
   opposite,
   type Side,
+  sideSeen,
   sidesOf,
   sliceOf,
   type Spot,
@@ -21,7 +22,8 @@ import { blocked, frameNow, goesThrough, onSlices } from "./tree.svelte";
 // that is mirrored, every slice of it; a part or a level is mirrored by itself.
 
 /** The sides there are two of here. */
-export const mirrorSides = (): Side[] => sidesOf(mirrorNode());
+export const mirrorSides = (): Side[] =>
+  sidesOf(mirrorNode()).map((side) => sideSeen(side, editor.side));
 
 /** What mirroring from `side` would do; `picked`, only the cells selected, on whichever half. */
 export function mirrored(side: Side, picked = false) {
@@ -39,7 +41,7 @@ export function mirrored(side: Side, picked = false) {
   const only = (x: number, y: number, n: number, f: number) =>
     f === frame &&
     (isPicked({ slice: n, x, y }) || isPicked(imageOf(node, image, { slice: n, x, y })));
-  return mirrorSide(node, side, picked && hasSelection() ? { only } : {});
+  return mirrorSide(node, sideSeen(side, editor.side), picked && hasSelection() ? { only } : {});
 }
 
 export function mirrorFrom(side: Side, picked = false) {

@@ -17,20 +17,20 @@
     isPartRef,
     levelPath,
     type Part,
+    type Side,
     sliceBody,
     slicePath,
     type SpriteBody,
     uncuttable,
-    wayOf,
-    WAYS,
   } from "dab-core";
 
   import { ask } from "./dialog.svelte";
   import {
     addSlice,
+    cutFileFrom,
+    DEEPER,
     duplicatePart,
     editor,
-    FACES,
     flipNode,
     frameOf,
     inDepth,
@@ -40,7 +40,6 @@
     pickAllParts,
     pickNode,
     placePart,
-    recutSlices,
     removeLevel,
     removePart,
     removePickedParts,
@@ -262,7 +261,7 @@
       },
       { label: "Add part…", run: openPartDialog },
       { label: "New level…", hint: "another size", run: openLevelDialog },
-      { label: `Add a slice ${FACES[way].next}`, hint: "depth", run: () => addSlice() },
+      { label: `Add a slice ${DEEPER[editor.side]}`, hint: "depth", run: () => addSlice() },
       ...(inDepth() ? depthItems() : []),
       ...(ondiscard
         ? [
@@ -278,24 +277,29 @@
     ];
   }
 
-  /** A sprite in depth: the same thing drawn from another side, or this grid taken for another
-   *  side of it, which turns the thing. */
+  /** A sprite in depth: this grid taken for another side of it, which turns the thing; and its file
+   *  cut from another side, which leaves the thing as it is and changes every row. */
   function depthItems(): MenuItem[] {
     const why = uncuttable(editor.sprite);
-    const others = WAYS.filter((to) => to !== way);
+    const sides: Side[] = ["front", "top", "right"];
     return [
       { kind: "separator" },
-      ...others.map((to) => ({
-        label: `Draw from the ${FACES[to].side}`,
-        hint: why ?? undefined,
-        disabled: !!why,
-        run: () => recutSlices(to),
-      })),
-      ...others.map((to) => ({
-        label: `Make this grid the ${FACES[to].side}`,
-        hint: "turns it",
-        run: () => stackSlices(to),
-      })),
+      ...sides
+        .filter((to) => to !== editor.side)
+        .map((to) => ({
+          label: `Make this grid the ${to}`,
+          hint: "turns it",
+          run: () => stackSlices(to),
+        })),
+      { kind: "separator" },
+      ...sides
+        .filter((to) => to !== editor.cut.side)
+        .map((to) => ({
+          label: `Slice the file from the ${to}`,
+          hint: why ?? `from the ${editor.cut.side} now`,
+          disabled: !!why,
+          run: () => cutFileFrom(to),
+        })),
     ];
   }
 
@@ -325,7 +329,7 @@
       },
       { kind: "separator" },
       {
-        label: `Add a slice ${FACES[way].next} this`,
+        label: `Add a slice ${DEEPER[editor.side]} this`,
         run: () => addSlice(n),
       },
       { kind: "separator" },
@@ -358,8 +362,6 @@
   }
 
   const levels = $derived(editor.sprite.levels ?? []);
-  /** Which way its slices go from its grid. */
-  const way = $derived(wayOf(editor.sprite));
   /** The slices behind the front, each as the body it is drawn as. */
   const slices = $derived(
     (editor.sprite.slices ?? []).map((_, i) => sliceBody(editor.sprite, i + 1) as SpriteBody),

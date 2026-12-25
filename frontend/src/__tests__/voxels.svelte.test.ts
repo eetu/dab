@@ -11,12 +11,12 @@ import App from "../App.svelte";
 import {
   addSlice,
   editor,
+  history,
   loadSprite,
   paint,
-  recutSlices,
   removeColour,
   selectNode,
-  undoEdit,
+  turnTo,
 } from "../lib/editor.svelte";
 import { panels, setVoxelOrbit, toggleFold } from "../lib/panels.svelte";
 
@@ -266,7 +266,7 @@ test("two fingers zoom and pan it, and do not turn it", async () => {
   expect(across()).toBe(5 * k);
 });
 
-test("T and the header go round its sides: another grid each, the thing in the panel the same", async () => {
+test("T and the axes go round its sides: another grid each, the thing in the panel the same", async () => {
   unfold(true);
   selectNode(slicePath(1));
   await sleep(60);
@@ -297,16 +297,15 @@ test("T and the header go round its sides: another grid each, the thing in the p
   await sleep(60);
   expect(editor.sprite.frames).toEqual(CUBE.frames);
   expect(editor.sprite.slices).toEqual(CUBE.slices);
-  undoEdit();
-  expect(editor.sprite.stack).toBe("left");
+  expect(history.undo, "and turning it is no edit").toBe(0);
 });
 
 test("a cut opens on the first slice with anything in it", async () => {
   const low = [".....", ".....", ...full("B").slice(2)];
   loadSprite({ ...structuredClone(CUBE), frames: [low], slices: [{ frames: [low] }] }, "cube.json");
-  recutSlices("down");
+  turnTo("top");
   expect(editor.path).toEqual(slicePath(2));
-  recutSlices("left");
+  turnTo("right");
   expect(editor.path).toEqual([]);
 });
 
@@ -314,16 +313,14 @@ test("the sides are offered whatever is folded, not for a flat sprite, and greye
   const sides = () => [
     ...host.querySelectorAll<HTMLButtonElement>('[aria-label="Draw it from"] button'),
   ];
-  expect(sides().map((b) => [b.ariaLabel, b.disabled])).toEqual([
-    ["Front", false],
-    ["Top", false],
-    ["Side", false],
-  ]);
+  expect(sides().map((b) => [b.ariaLabel, b.disabled])).toEqual(
+    ["Left", "Right", "Top", "Bottom", "Front", "Back"].map((name) => [name, false]),
+  );
   const part = { name: "lid", x: 0, y: 0, w: 1, h: 1, palette: { R: "#ff0000" }, frames: [["R"]] };
   loadSprite({ ...structuredClone(CUBE), parts: [part] }, "cube.json");
   await sleep(60);
   expect(sides().map((b) => [b.disabled, b.title])).toEqual(
-    Array(3).fill([true, "its parts lie on this grid"]),
+    Array(6).fill([true, "its parts lie on this grid"]),
   );
   loadSprite({ ...structuredClone(CUBE), slices: undefined }, "flat.json");
   await sleep(60);
@@ -467,10 +464,10 @@ test("with the eye open the canvas is turned to the side it is cut from, and the
   expect([editor.sprite.stack, editor.path, readout()]).toEqual(["down", slicePath(2), "#2"]);
   await cutTo(4);
   expect(editor.path).toEqual(slicePath(4));
-  recutSlices("left");
+  turnTo("right");
   await sleep(40);
   expect(cutSide(), "turned in the header").toBe("Side");
-  undoEdit();
+  turnTo("top");
   await sleep(40);
   expect(cutSide()).toBe("Top");
 
@@ -482,19 +479,15 @@ test("with the eye open the canvas is turned to the side it is cut from, and the
   expect([editor.sprite.stack, editor.path]).toEqual([undefined, slicePath(1)]);
 });
 
-test("slices with names are turned only by the eye, and what cannot be turned says why", async () => {
+test("slices with names have them again from their own side, and what cannot be turned says why", async () => {
   unfold(true);
   const named = CUBE.slices!.map((l) => ({ ...l, name: "back" }));
   loadSprite({ ...structuredClone(CUBE), slices: named }, "cube.json");
   await sleep(60);
   await cutFrom("Top");
-  expect([editor.sprite.stack, eye().title]).toEqual([
-    undefined,
-    "Draw it from the top, on the slice it is cut at",
-  ]);
-  eye().click();
-  await sleep(40);
   expect([editor.sprite.stack, editor.path]).toEqual(["down", slicePath(2)]);
+  turnTo("front");
+  expect(editor.sprite.slices!.map((l) => l.name)).toEqual(["back", "back"]);
 
   const part = { name: "lid", x: 0, y: 0, w: 1, h: 1, palette: { R: "#ff0000" }, frames: [["R"]] };
   loadSprite({ ...structuredClone(CUBE), parts: [part] }, "cube.json");

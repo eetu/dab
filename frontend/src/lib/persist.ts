@@ -7,7 +7,7 @@
 // directory handle is structured-cloneable, so IndexedDB can hold the real
 // thing; the draft is JSON in localStorage.
 
-import { fromJson, type SpriteFile, toJson } from "dab-core";
+import { fromJson, type Side, sideOfWay, type SpriteFile, toJson, type Way } from "dab-core";
 
 import type { Mark } from "./editor/marks.svelte";
 import type { Mirrors } from "./editor/state.svelte";
@@ -232,8 +232,17 @@ function keptByFile<T>(at: string) {
   };
 }
 
-export const keptMarks = keptByFile<Mark[]>("sprite-editor:marks");
+const marksByFile = keptByFile<(Mark & { way?: Way })[]>("sprite-editor:marks");
+export const keptMarks = {
+  ...marksByFile,
+  /** Up to 0.2.8 a mark was kept by the way its slices went. */
+  recall: (key: string): Mark[] | null =>
+    marksByFile
+      .recall(key)
+      ?.map(({ way, ...m }) => ({ ...m, side: m.side ?? sideOfWay(way ?? "back") })) ?? null,
+};
 export const keptMirrors = keptByFile<Mirrors>("sprite-editor:mirrors");
+export const keptSides = keptByFile<Side>("sprite-editor:sides");
 
 // ---------- the workbench ----------
 

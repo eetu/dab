@@ -7,11 +7,11 @@
 // the version there now.
 import { toJson } from "dab-core";
 import { mount, unmount } from "svelte";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import App from "../App.svelte";
 import { settle } from "../lib/dialog.svelte";
-import { editor, history, loadSprite, undoEdit } from "../lib/editor.svelte";
+import { editor, history, loadSprite, paint, turnTo, undoEdit } from "../lib/editor.svelte";
 import {
   Conflict,
   type Folder,
@@ -386,6 +386,33 @@ test("an open file saves itself once you pause, one write for a run of edits", a
   } finally {
     stop();
   }
+});
+
+test("turned to be drawn on from the top, a file is written cut as it was, that cell alone changed", async () => {
+  const deep = { ...sign("AB"), slices: [{ name: "far", frames: [["BA"]] }] };
+  api.write("sign.json", toJson(deep));
+  localStorage.setItem("sprite-editor:file", "sign.json");
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;inset:0";
+  document.body.append(host);
+  const app = mount(App, { target: host });
+  onTestFinished(async () => {
+    await unmount(app);
+    host.remove();
+  });
+  await vi.waitFor(() => expect(editor.file).toBe("sign.json"));
+  const puts = () => api.calls.filter((c) => c.method === "PUT").length;
+
+  turnTo("top");
+  await sleep(1200);
+  expect(puts(), "turned alone, nothing is written").toBe(0);
+
+  editor.ink = "B";
+  paint([[0, 1]], true);
+  await vi.waitFor(() => expect(puts()).toBe(1), 4000);
+  expect(api.disk.get("sign.json")!.text).toBe(toJson({ ...deep, frames: [["BB"]] }));
+  await sleep(100);
+  expect([editor.dirty, editor.side]).toEqual([false, "top"]);
 });
 
 test("what it saved, undo takes back on disk too, and so does the model's write", async () => {

@@ -15,23 +15,24 @@
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import Maximize from "@lucide/svelte/icons/maximize";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
-  import { depthOf, sliceOf, slicePath, uncuttable, voxelsOf, type Way, wayOf } from "dab-core";
+  import {
+    depthOf,
+    sideOfWay,
+    sliceFrom,
+    sliceOf,
+    slicePath,
+    uncuttable,
+    type Way,
+  } from "dab-core";
   import { untrack } from "svelte";
 
-  import {
-    editor,
-    pathKey,
-    recutSlices,
-    resolvePart,
-    selectNode,
-    shownFrame,
-    shownVariant,
-  } from "./editor.svelte";
+  import { editor, selectNode, turnTo } from "./editor.svelte";
   import { twoFingers, zoomAndPan } from "./gestures";
   import IconButton from "./IconButton.svelte";
   import Panel from "./Panel.svelte";
   import { panels, setCutInHand, setVoxelOrbit } from "./panels.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
+  import { voxelsNow, wayNow } from "./space.svelte";
   import { viewport } from "./viewport.svelte";
   import {
     fitOf,
@@ -71,10 +72,16 @@
   function cutAt(at: number) {
     if (!cut) return;
     cut = { face: cut.face, at };
-    if (inHand) selectNode(at ? slicePath(at) : []);
+    if (!inHand) return;
+    const n = sliceFrom(editor.sprite, editor.side, at);
+    selectNode(n ? slicePath(n) : []);
   }
-  const way = $derived(wayOf(editor.sprite));
-  const drawn = $derived(editor.path.length ? sliceOf(editor.path) : 0);
+  const way = $derived(wayNow());
+  /** The slice in hand, as the cut counts them. */
+  const drawn = $derived.by(() => {
+    const n = editor.path.length ? sliceOf(editor.path) : 0;
+    return n === null ? null : sliceFrom(editor.sprite, editor.side, n);
+  });
   $effect(() => {
     const at = drawn;
     untrack(() => {
@@ -93,7 +100,7 @@
     if (!section) return;
     const { face, at } = section;
     setCutInHand(!inHand);
-    if (!inHand && panels.cutInHand) recutSlices(face);
+    if (!inHand && panels.cutInHand) turnTo(sideOfWay(face));
     cutAt(at);
   }
 
@@ -114,14 +121,7 @@
   /** The closest look, px a voxel. */
   const CLOSEST = 48;
 
-  const voxels = $derived(
-    voxelsOf(editor.sprite, {
-      resolve: resolvePart,
-      variant: shownVariant(),
-      hidden: (path) => !!editor.hidden[pathKey(path)],
-      frame: shownFrame(),
-    }),
-  );
+  const voxels = $derived(voxelsNow());
   const layers = $derived(cut ? layersOf(voxels, cut.face) : 0);
   /** The cut, where there still is a layer: slices may have been taken out since. */
   const section = $derived(cut && { ...cut, at: Math.min(cut.at, layers - 1) });
@@ -240,18 +240,15 @@
     if (layer !== section.at) cutAt(layer);
   }
 
-  /** Cut from `face`: at the slice in hand if it is one of those, else through the middle. Slices
-   *  with names would lose them turned, so those wait for the eye to be pressed. */
+  /** Cut from `face`: at the slice in hand if it is one of those, else through the middle. */
   function cutFrom(face: Way | "whole") {
     if (face === "whole") {
       cut = null;
       return;
     }
-    const at =
-      (face === way ? sliceOf(editor.path) : null) ?? Math.floor(layersOf(voxels, face) / 2);
+    const at = (face === way && drawn) || Math.floor(layersOf(voxels, face) / 2);
     cut = { face, at };
-    const isNamed = editor.sprite.slices?.some((l) => l.name);
-    if (panels.cutInHand && !stuck && !isNamed) recutSlices(face);
+    if (panels.cutInHand && !stuck && face !== way) turnTo(sideOfWay(face));
     cutAt(at);
   }
 

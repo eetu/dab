@@ -13,9 +13,17 @@ Notable changes to `@anarkisti/dab`. The format follows
   The row above the canvas says which halves and how many cells differ between them, and pressing
   that number selects them. What differs already, such as lettering, stays. The MCP tools that draw
   take `mirror` for the same.
+- **A sprite in depth turns on the canvas.** Press an end of the axes in the corner to draw on that
+  side: the front, the top and the right as before, and now the back, the bottom and the left. Drag
+  the axes to look at the whole sprite in 3D, with the slice in hand and the mirror outlined. Let go
+  near a side and the sprite turns to it, ready to draw on.
+- ⇧T turns to the opposite side.
 
 ### Changed
 
+- **Turning a sprite no longer changes its file.** The file keeps its slices from one side, and
+  their names, whichever side you draw on, so a diff shows only what was drawn. _Slice the file from
+  the top_ (or the front, or the right) in the sprite's ⋯ changes that side, as `recut` does over MCP.
 - _Mirror…_ on what is selected keeps either half, whichever of the two the selection is on.
 
 ### Fixed

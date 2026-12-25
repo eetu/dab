@@ -1,5 +1,13 @@
-import { cloneSprite, nodeAt, type SpriteBody, type SpriteFile, withNode } from "dab-core";
+import {
+  cloneSprite,
+  nodeAt,
+  type SpriteBody,
+  type SpriteFile,
+  uncuttable,
+  withNode,
+} from "dab-core";
 
+import { type Seen, seenFrom } from "./seen";
 import { dropFloat } from "./selection.svelte";
 import { editor } from "./state.svelte";
 import { activeNode, blocked, colourPath, partAt, sharedPath } from "./tree.svelte";
@@ -16,7 +24,20 @@ const MAX_UNDO = 200;
 /** What lies beside the document and moves with an edit to it (the marks): done before the
  *  sprite changes, and taken back before it changes back. */
 export type Along = { go: () => void; back: () => void };
-type Step = { sprite: SpriteFile; along?: Along };
+type Step = Seen & { along?: Along };
+
+const stepOf = (sprite: SpriteFile, along?: Along): Step => ({
+  sprite,
+  side: editor.side,
+  cut: $state.snapshot(editor.cut),
+  along,
+});
+
+/** The sprite of a step, from the side looked at now if it can be. */
+function goBackTo(step: Step) {
+  const side = uncuttable(step.sprite) ? step.side : editor.side;
+  Object.assign(editor, seenFrom({ sprite: step.sprite, side: step.side, cut: step.cut }, side));
+}
 
 let undo: Step[] = [];
 let redo: Step[] = [];
@@ -55,7 +76,7 @@ export function commitOver(was: SpriteFile, next: SpriteFile, along?: Along) {
   // message describes a moment, and this is a new one.
   editor.status = "";
   editor.statusBad = false;
-  undo.push({ sprite: was, along });
+  undo.push(stepOf(was, along));
   if (undo.length > MAX_UNDO) undo = undo.slice(-MAX_UNDO);
   redo = [];
   along?.go();
@@ -118,9 +139,9 @@ export function undoEdit() {
   // A float re-stamps its base on the next nudge, and that base is from before
   // the undo — keeping it would quietly put back what was just taken back.
   dropFloat();
-  redo.push({ sprite: cloneSprite(editor.sprite), along: prev.along });
+  redo.push(stepOf(cloneSprite(editor.sprite), prev.along));
   prev.along?.back();
-  editor.sprite = prev.sprite;
+  goBackTo(prev);
   editor.dirty = true;
   settle();
   syncHistory();
@@ -130,9 +151,9 @@ export function redoEdit() {
   const next = redo.pop();
   if (!next) return;
   dropFloat();
-  undo.push({ sprite: cloneSprite(editor.sprite), along: next.along });
+  undo.push(stepOf(cloneSprite(editor.sprite), next.along));
   next.along?.go();
-  editor.sprite = next.sprite;
+  goBackTo(next);
   editor.dirty = true;
   settle();
   syncHistory();

@@ -1,0 +1,36 @@
+import { drawnFrom, type Side, sideOf, type SpriteFile } from "dab-core";
+
+import type { FileCut } from "./state.svelte";
+
+// A sprite in depth as it is looked at, and as its file has it. A file is cut one way, whichever
+// side is drawn on: turned to look at, only the editor's copy is cut again.
+
+/** A sprite drawn from `side`, and how its file has it. */
+export type Seen = { sprite: SpriteFile; side: Side; cut: FileCut };
+
+const namesOf = (s: SpriteFile) => (s.slices ?? []).map((l) => l.name);
+
+/** The names back on the slices they were taken off, unless there are more or fewer now. */
+function named(s: SpriteFile, names: FileCut["names"]): SpriteFile {
+  if (!names.some(Boolean) || s.slices?.length !== names.length) return s;
+  const slices = s.slices.map((l, i) => (names[i] ? { name: names[i], frames: l.frames } : l));
+  return { ...s, slices };
+}
+
+/** What a file holds, from the side it is drawn from. */
+export const seenAsFiled = (sprite: SpriteFile): Seen => {
+  const side = sideOf(sprite);
+  return { sprite, side, cut: { side, names: namesOf(sprite) } };
+};
+
+/** The same, looked at from `side`. */
+export function seenFrom(is: Seen, side: Side): Seen {
+  if (side === is.side) return is;
+  const names = is.side === is.cut.side ? namesOf(is.sprite) : is.cut.names;
+  const sprite = drawnFrom(is.sprite, side, is.side);
+  return {
+    side,
+    cut: { side: is.cut.side, names },
+    sprite: side === is.cut.side ? named(sprite, names) : sprite,
+  };
+}

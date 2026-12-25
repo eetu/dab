@@ -347,7 +347,9 @@ export function registerEdit(server: McpServer, store: Store) {
         "Slices are the subject in depth, for a model, in the sprite's palette and frames. They go " +
         "a voxel each from its own grid: back (the grid the front), down (the grid the top, its " +
         "first row the back) or left (the grid the side seen from the right, its first column the " +
-        "front). recut: the same voxels cut to go `stack`, to draw on another side of the thing. " +
+        "front). recut: the same voxels cut to go `stack`, which changes every row of the file: for " +
+        "when most of what is to be drawn lies flat on another side. The person draws on any side " +
+        "whichever way it is cut. " +
         "stack: the slices as drawn go `stack` instead, which turns the thing. add: a copy of " +
         "slice `after` (0 the grid; the last unless given) next after it, to draw over. remove " +
         "slice `n`. rename slice `n` to `name`, a label (empty takes it off). Draw on one as node " +
