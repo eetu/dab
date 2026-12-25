@@ -10,6 +10,14 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 - **The cross-section moves by its dashed line** in the 3D panel, and you draw on the slice it is cut
   at, from whichever side it is cut. The eye beside the slider turns that off.
+- **Marks:** the Mark tool (K) lays a crosshair with a click and a line with a drag, and the
+  right-click menu marks a selection's outline. A mark shows at the same place on every slice and
+  from every side, and never goes into the file. Press on a mark to take it off, and drag to take
+  off others. ⇧K hides the marks, and ⌥K clears them.
+
+### Fixed
+
+- Canvas size on a slice resizes the whole sprite, not that slice alone.
 
 ## [0.2.7] - 2026-12-23
 

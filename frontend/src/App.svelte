@@ -8,6 +8,7 @@
   import "./halo.css";
 
   import CircleHelp from "@lucide/svelte/icons/circle-help";
+  import Crosshair from "@lucide/svelte/icons/crosshair";
   import Layers from "@lucide/svelte/icons/layers";
   import PanelBottom from "@lucide/svelte/icons/panel-bottom";
   import PanelLeft from "@lucide/svelte/icons/panel-left";
@@ -23,7 +24,7 @@
     wayOf,
     WAYS,
   } from "dab-core";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
 
   import AddPartDialog from "./lib/AddPartDialog.svelte";
   import AskDialog from "./lib/AskDialog.svelte";
@@ -47,6 +48,7 @@
     applyTurn,
     cancelPaste,
     cancelTurn,
+    clearMarks,
     clearSelection,
     copySelection,
     cutSelection,
@@ -62,6 +64,7 @@
     holdingWork,
     inDepth,
     loadSprite,
+    marks,
     newSprite,
     nudgePart,
     nudgeSelection,
@@ -73,6 +76,8 @@
     recutSlices,
     redoEdit,
     removePickedParts,
+    resetMarks,
+    restoreMarks,
     selectAll,
     selectNode,
     setPlaying,
@@ -137,11 +142,13 @@
     recallDraft,
     recallDrafts,
     recallFile,
+    recallMarks,
     recallPrefs,
     recallSaved,
     rememberDraft,
     rememberDrafts,
     rememberFile,
+    rememberMarks,
     rememberPrefs,
     rememberSaved,
     savedFile,
@@ -918,6 +925,26 @@
       editor.neighbours = !editor.neighbours;
       return;
     }
+    // By `code`, as ⌥ makes another character of the letter on a Mac.
+    if (e.altKey && e.code === "KeyK") {
+      e.preventDefault();
+      const n = marks.list.length || marks.cleared.length;
+      if (!n) return;
+      const many = n === 1 ? "1 mark" : `${n} marks`;
+      if (marks.list.length) {
+        clearMarks();
+        editor.status = `${many} cleared, ⌥K puts them back`;
+      } else {
+        restoreMarks();
+        editor.status = `${many} put back`;
+      }
+      editor.statusBad = false;
+      return;
+    }
+    if (e.key === "K") {
+      marks.shown = !marks.shown;
+      return;
+    }
     if (e.key === "t" && inDepth()) {
       recutSlices();
       return;
@@ -1124,6 +1151,24 @@
     return () => clearTimeout(id);
   });
 
+  // The marks laid on a file, kept beside it: opened again, or after a reload, they are there.
+  const marksKey = $derived(
+    editor.file
+      ? `${folder?.kind === "served" ? folder.id : (folder?.name ?? "")}/${editor.file}`
+      : null,
+  );
+  let marked = { opened: -1, key: null as string | null };
+  $effect(() => {
+    const { opened } = editor;
+    const list = $state.snapshot(marks.list);
+    const key = marksKey;
+    const other = opened !== marked.opened || (key !== marked.key && !list.length);
+    marked = { opened, key };
+    if (!key) return;
+    if (other && !list.length) untrack(() => resetMarks(recallMarks(key)));
+    else rememberMarks(key, list);
+  });
+
   // And the sprites made here and never saved, on the same timer — once the ones a reload
   // left have come back, or an empty list would write over them.
   let draftsBack = $state(false);
@@ -1227,6 +1272,17 @@
         onclick={() => (editor.neighbours = !editor.neighbours)}
       >
         <Layers size={13} />
+      </IconButton>
+    {/if}
+    {#if marks.list.length}
+      <IconButton
+        size="sm"
+        active={marks.shown}
+        label="Marks"
+        hint="Show or hide the marks (⇧K)"
+        onclick={() => (marks.shown = !marks.shown)}
+      >
+        <Crosshair size={13} />
       </IconButton>
     {/if}
 

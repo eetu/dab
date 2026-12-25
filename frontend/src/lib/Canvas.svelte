@@ -31,6 +31,7 @@
     boxOn,
     brush,
     canPlay,
+    clearMarks,
     clearSelection,
     clipboard,
     copySelection,
@@ -44,6 +45,11 @@
     gesture,
     hasSelection,
     isSelected,
+    markAt,
+    markLine,
+    marks,
+    markSelection,
+    markSpot,
     moveParts,
     neighbourSlices,
     nodeOrigin,
@@ -62,6 +68,7 @@
     playLength,
     readOnly,
     resolvePart,
+    restoreMarks,
     rewind,
     selectAll,
     selectBox,
@@ -79,9 +86,11 @@
     strokePoints,
     turning,
     undoEdit,
+    wipeMarks,
   } from "./editor.svelte";
   import { twoFingers, zoomAndPan } from "./gestures";
   import Loupe from "./Loupe.svelte";
+  import Marks from "./Marks.svelte";
   import { type MenuItem, openMenu, typing } from "./menu.svelte";
   import { openMirror } from "./mirror.svelte";
   import { panels, toggleLoupe } from "./panels.svelte";
@@ -124,6 +133,10 @@
    *  cell it has got to; `fresh` until it has moved, so the whole drag is one undo entry
    *  the way a stroke is. */
   let placing: { at: Cell; fresh: boolean } | null = $state(null);
+  /** A mark being laid, from one of the stage's cells to another. */
+  let marking: { from: Cell; to: Cell } | null = $state(null);
+  /** Marks being wiped off: the stage's cell the drag has got to, null while it is off the stage. */
+  let wiping: { at: Cell | null } | null = $state(null);
   let flashOn = $state(false);
 
   // A fresh selection flashes: on a dense sprite a one-pixel dashed outline is
@@ -245,6 +258,13 @@
     const p = spotAt(e);
     return within(p, box) ? p : null;
   };
+
+  /** A cell of the stage as the sprite counts them. */
+  const onSprite = (p: Cell): Cell => ({ x: p.x + box.x, y: p.y + box.y });
+
+  /** The cells from one of the stage's to another, as the sprite counts them. */
+  const lineOf = (from: Cell, to: Cell): Cell[] =>
+    strokePoints("line", onSprite(from), onSprite(to), false).map(([x, y]) => ({ x, y }));
 
   /** Pointer position in the ACTIVE node's own pixels, on its grid or off it. */
   const nodeSpot = (e: MouseEvent): Cell => {
@@ -372,6 +392,17 @@
     shift = e.shiftKey;
     alt = e.altKey;
     if (editor.tool === "move") return grab(e);
+    // A mark is laid on the stage and writes nothing, so it goes on a hidden or a borrowed node too.
+    if (editor.tool === "mark" && !alt) {
+      const s = stageAt(e);
+      if (!s) return;
+      if (marks.shown && markAt(onSprite(s))) {
+        wiping = { at: s };
+        wipeMarks([onSprite(s)]);
+      } else marking = { from: s, to: s };
+      gesture.abort = abortGesture;
+      return;
+    }
     // Select is about the active node's pixels, and only those: a press inside the
     // selection carries it, one anywhere else, on the grid or off it, starts a box.
     if (editor.tool === "select") {
@@ -482,6 +513,7 @@
   function abortGesture() {
     if (moving) nudgeSelection(moving.from.x - moving.last.x, moving.from.y - moving.last.y);
     if (committed && !moving?.again) undoEdit();
+    if (wiping) restoreMarks();
     letGo();
   }
 
@@ -492,6 +524,8 @@
     marquee = null;
     moving = null;
     placing = null;
+    marking = null;
+    wiping = null;
     committed = false;
     gesture.abort = null;
   }
@@ -532,6 +566,15 @@
       moving.last = to;
       return;
     }
+    if (marking) {
+      marking = { from: marking.from, to: over ?? marking.to };
+      return;
+    }
+    if (wiping) {
+      if (over) wipeMarks(lineOf(wiping.at ?? over, over), true);
+      wiping = { at: over };
+      return;
+    }
     if (marquee) {
       marquee = { from: marquee.from, to: editor.tool === "move" ? spotAt(e) : nodeSpot(e) };
       return;
@@ -563,6 +606,17 @@
       // swallow every click. A block on the move is what was clicked already.
       if (editor.tool === "select") clearSelection();
       else if (p && !afloat()) selectShapeAt(p.x, p.y);
+      return;
+    }
+    if (marking) {
+      const [from, to] = [marking.from, marking.to].map(onSprite);
+      marking = null;
+      if (from.x !== to.x || from.y !== to.y) markLine(from, to);
+      else markSpot(from);
+      return;
+    }
+    if (wiping) {
+      wiping = null;
       return;
     }
     if (marquee) {
@@ -621,6 +675,33 @@
     hint: panels.loupe.on ? undefined : "the sprite at ×1, over the canvas",
     run: () => toggleLoupe(),
   });
+
+  /** The marks, and the one at a cell of the stage. */
+  function markItems(s: Cell | null): MenuItem[] {
+    const there = s && marks.shown ? onSprite(s) : null;
+    const items: MenuItem[] = [];
+    if (hasSelection()) items.push({ label: "Mark the outline", run: markSelection });
+    if (there && markAt(there))
+      items.push({ label: "Remove this mark", run: () => wipeMarks([there]) });
+    if (marks.list.length) {
+      items.push(
+        {
+          label: marks.shown ? "Hide the marks" : "Show the marks",
+          hint: "⇧K",
+          run: () => (marks.shown = !marks.shown),
+        },
+        { label: `Clear the marks (${marks.list.length})`, hint: "⌥K", run: clearMarks },
+      );
+    }
+    if (marks.cleared.length) {
+      items.push({
+        label: `Put the marks back (${marks.cleared.length})`,
+        hint: marks.list.length ? undefined : "⌥K",
+        run: restoreMarks,
+      });
+    }
+    return items.length ? [{ kind: "separator" }, ...items] : [];
+  }
 
   /** The clipboard laid on a plane — or why not yet. */
   function perspectiveItem(why: string | null): MenuItem {
@@ -692,6 +773,7 @@
         loupeItem(),
         { label: "Fit to window", hint: "0", run: fitStage },
         ...(hasSelection() ? [{ label: "Deselect", run: clearSelection } satisfies MenuItem] : []),
+        ...markItems(null),
       ]);
       return;
     }
@@ -766,6 +848,7 @@
         });
       }
     }
+    items.push(...markItems(s));
     if (why) items.push({ kind: "separator" }, { label: why, disabled: true, run: () => {} });
     openMenu(e, where, items);
   }
@@ -984,6 +1067,16 @@
       : null;
   });
 
+  /** What the Mark tool would lay: lines through the cell under the pointer, or the line dragged. */
+  const nextMark = $derived.by(() => {
+    if (editor.tool !== "mark" || alt || turning.on || perspective.on || editor.playing)
+      return null;
+    if (wiping) return null;
+    if (!marking) return over && { cells: [onSprite(over)], cross: true };
+    const cells = lineOf(marking.from, marking.to);
+    return { cells, cross: cells.length === 1 };
+  });
+
   /** Whether a press would carry the selection rather than start a box. */
   const carries = $derived.by(
     () => editor.tool === "select" && !!hover && !marquee && isSelected(hover.x, hover.y),
@@ -1097,6 +1190,7 @@
         style:height={`${(selection.y1 - selection.y0 + 1) * px}px`}
       ></div>
     {/if}
+    <Marks {box} next={nextMark} />
     <TurnHandles {canvas} {box} {origin} {px} {node} />
     <PlaneHandles {canvas} {box} {origin} {px} {node} />
   </div>

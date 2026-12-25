@@ -3,7 +3,16 @@ import { blankSprite, type SpriteFile, TRANSPARENT } from "dab-core";
 // The editor's state: the sprite being drawn and what the tools are set to.
 
 export type Tool =
-  "pencil" | "eraser" | "fill" | "picker" | "line" | "rect" | "ellipse" | "select" | "move";
+  | "pencil"
+  | "eraser"
+  | "fill"
+  | "picker"
+  | "line"
+  | "rect"
+  | "ellipse"
+  | "select"
+  | "move"
+  | "mark";
 
 /** The rail, in order. `key` is the single-press shortcut, as in nib. */
 export const TOOLS: { id: Tool; label: string; key: string; hint: string }[] = [
@@ -30,6 +39,12 @@ export const TOOLS: { id: Tool; label: string; key: string; hint: string }[] = [
     label: "Move",
     key: "v",
     hint: "Click or drag what is under the pointer: a part, or a shape. ⇧ picks several, a double-click goes deeper",
+  },
+  {
+    id: "mark",
+    label: "Mark",
+    key: "k",
+    hint: "Click a cell for lines through it, or drag a line. Marks stay on every slice, over the art and out of the file. Press on one to take it off, and drag to take off others",
   },
 ];
 

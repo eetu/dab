@@ -3,6 +3,7 @@
   // active one pressed. A rail rather than a row of words because the tools are
   // reached constantly and a shape is faster to hit than a label.
   import Circle from "@lucide/svelte/icons/circle";
+  import Crosshair from "@lucide/svelte/icons/crosshair";
   import Eraser from "@lucide/svelte/icons/eraser";
   import Maximize from "@lucide/svelte/icons/maximize";
   import Minus from "@lucide/svelte/icons/minus";
@@ -31,6 +32,7 @@
     ellipse: Circle,
     select: SquareDashed,
     move: MousePointer2,
+    mark: Crosshair,
   };
 </script>
 

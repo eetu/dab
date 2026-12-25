@@ -5,6 +5,7 @@ import { describe, expect, test } from "vitest";
 import {
   addFrame,
   addSlice,
+  cutOf,
   depthOf,
   fromJson,
   nodeAt,
@@ -18,6 +19,7 @@ import {
   setColour,
   setPixels,
   slicePath,
+  spotIn,
   type SpriteFile,
   stackSlices,
   toJson,
@@ -188,4 +190,24 @@ describe("slices", () => {
     const back = fromJson(text);
     expect("sprite" in back && back.sprite.slices).toEqual(box().slices);
   });
+});
+
+test("a voxel is found again once the thing is cut another way", () => {
+  const [w, h, deep] = [5, 3, 4];
+  const blank = () => Array.from({ length: h }, () => ".".repeat(w));
+  const at = { slice: 1, x: 3, y: 2 };
+  const all = Array.from({ length: deep }, blank);
+  all[at.slice][at.y] = "...A.";
+  for (const from of ["back", "down", "left"] as const) {
+    const s: SpriteFile = {
+      ...{ name: "one", w, h, palette: { A: "#ff0000" }, frames: [all[0]] },
+      ...{ slices: all.slice(1).map((rows) => ({ frames: [rows] })), stack: from },
+    };
+    for (const to of ["back", "down", "left"] as const) {
+      const cut = recutSlices(s, to);
+      const p = spotIn(from, to, cutOf(from, w, h, deep), at);
+      const rows = p.slice ? cut.slices?.[p.slice - 1].frames[0] : cut.frames[0];
+      expect(rows?.[p.y]?.[p.x], `${from} to ${to}`).toBe("A");
+    }
+  }
 });

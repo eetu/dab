@@ -19,6 +19,7 @@ import {
 } from "dab-core";
 
 import { commit, settle } from "./history.svelte";
+import { shiftMarks } from "./marks.svelte";
 import { clearSelection, hasSelection, selection } from "./selection.svelte";
 import { editor } from "./state.svelte";
 import { activeNode, frameOf, partAt, pathKey, resolvePart } from "./tree.svelte";
@@ -298,6 +299,8 @@ export const setPartBehind = (path: readonly string[], behind: boolean) =>
  * resize crops or pads, and that belongs behind a press.
  */
 export function padNode(path: readonly string[], l: number, t: number, r: number, b: number) {
+  // Every slice is on the sprite's grid, so they grow together.
+  if (sliceOf(path) !== null) path = [];
   const node = nodeAt(editor.sprite, path);
   if (!node || (!l && !t && !r && !b)) return;
   if (node.w + l + r < 1 || node.h + t + b < 1) return;
@@ -310,7 +313,7 @@ export function padNode(path: readonly string[], l: number, t: number, r: number
       parts: (n.parts ?? []).map((p) => (p.name === name ? { ...p, x: p.x - l, y: p.y - t } : p)),
     }));
   }
-  commit(next);
+  commit(next, part ? undefined : shiftMarks(l, t, levelOf(path)));
 }
 
 // ---------- flatten ----------
