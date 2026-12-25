@@ -33,8 +33,8 @@
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import { panels, toggleLoupe } from "./panels.svelte";
+  import { fitView, zoomIn, zoomNow, zoomOut } from "./space.svelte";
   import ThroughIcon from "./ThroughIcon.svelte";
-  import { cell, fitStage, zoomIn, zoomOut } from "./viewport.svelte";
 
   const ICONS: Record<Tool, typeof Pencil> = {
     pencil: Pencil,
@@ -75,7 +75,7 @@
       <IconButton
         pill
         label="Select through to the other side"
-        hint={noThrough() ?? "Move, copy or delete on every slice at once (⇧M)"}
+        hint={noThrough() ?? "Select through — on every slice, front to back (⇧M)"}
         disabled={!!noThrough()}
         active={goesThrough()}
         onclick={toggleThrough}
@@ -92,7 +92,7 @@
   <IconButton
     pill
     label="Mirror"
-    hint="Mirror: what you draw on one half goes on the other half too (X)"
+    hint="Mirror — draw a mirrored copy on the other half (X)"
     disabled={turning.on || perspective.on}
     active={halvesNow().length > 0}
     onclick={toggleMirror}
@@ -103,13 +103,13 @@
 
   <div class="sep"></div>
 
-  <IconButton pill label="Zoom in" hint="Zoom in (+)" onclick={() => zoomIn()}>
+  <IconButton pill label="Zoom in" hint="Zoom in (+)" onclick={zoomIn}>
     <ZoomIn size={18} />
   </IconButton>
-  <IconButton pill label="Zoom out" hint="Zoom out (−)" onclick={() => zoomOut()}>
+  <IconButton pill label="Zoom out" hint="Zoom out (−)" onclick={zoomOut}>
     <ZoomOut size={18} />
   </IconButton>
-  <IconButton pill label="Fit to view" hint="Fit to view (0)" onclick={fitStage}>
+  <IconButton pill label="Fit to view" hint="Fit to view (0)" onclick={fitView}>
     <Maximize size={18} />
   </IconButton>
   <!-- With the view controls, because that is what it is: a second view of the
@@ -123,7 +123,7 @@
   >
     <PictureInPicture size={18} />
   </IconButton>
-  <span class="zoom">×{cell()}</span>
+  <span class="zoom">×{Math.round(zoomNow() * 10) / 10}</span>
 </nav>
 
 <style>

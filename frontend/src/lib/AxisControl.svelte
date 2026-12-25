@@ -1,12 +1,11 @@
 <script lang="ts">
   // The six sides of a thing in depth, as the ends of its axes: turned as it is, so where its front
   // or its top is shows at a glance. An end pressed turns the thing to that side to be drawn on, the
-  // one toward you to its opposite. Dragged, it turns freely, to look at only, until it is let go
-  // near a side.
+  // one toward you to its opposite. Dragged, it turns freely, until it is let go near a side.
   import Rotate3d from "@lucide/svelte/icons/rotate-3d";
   import { opposite, type Side, SIDES, uncuttable } from "dab-core";
 
-  import { editor, inDepth, perspective, turning } from "./editor.svelte";
+  import { editor, inDepth, nextSide, perspective, turning } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import {
     face,
@@ -47,10 +46,8 @@
 
   function hintOf(side: Side): string {
     if (why) return why;
-    const other = opposite(side);
-    return flat && side === editor.side
-      ? `You draw on its ${side}. Press for its ${other} (⇧T)`
-      : `Draw on its ${side}`;
+    if (flat && side === editor.side) return `Turn to the ${opposite(side)} (⇧T)`;
+    return `Turn to the ${side}${side === nextSide() ? " (T)" : ""}`;
   }
 
   let press: { x: number; y: number; from: View; out: boolean; dragged: boolean } | null = null;
@@ -100,7 +97,7 @@
     <div
       class="ends"
       role="group"
-      aria-label="Draw it from"
+      aria-label="Sides"
       onpointerdown={down}
       onpointermove={move}
       onpointerup={up}
@@ -134,11 +131,11 @@
       <IconButton
         size="sm"
         ghost
-        label="Look at it in 3D"
+        label="3D view"
         hint={why ??
           (isTurned()
-            ? `Back to drawing on its ${editor.side} (Esc)`
-            : "Look at it in 3D: drag to turn it. Let go near a side, or press one, to draw there")}
+            ? `Back to the ${editor.side} (Esc)`
+            : "3D view. Drag the axes to turn the sprite")}
         active={isTurned()}
         disabled={!!why}
         onclick={lookAtWhole}

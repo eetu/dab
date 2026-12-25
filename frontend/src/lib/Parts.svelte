@@ -164,7 +164,7 @@
               },
             } satisfies MenuItem,
             {
-              label: "Make its pixels its own",
+              label: "Stop borrowing, keep the pixels",
               run: () => inlinePart(row.path),
             } satisfies MenuItem,
             { kind: "separator" as const },
@@ -288,7 +288,7 @@
         .filter((to) => to !== editor.side)
         .map((to) => ({
           label: `Make this grid the ${to}`,
-          hint: "turns it",
+          hint: "turns the sprite",
           run: () => stackSlices(to),
         })),
       { kind: "separator" },
@@ -462,7 +462,7 @@
           {#if row.node && row.node.frames.length > 1 && key !== active}
             <select
               class="frame"
-              title="The frame it shows or the animation it plays; auto follows what plays"
+              title="Frame or animation to show. Auto follows the sprite"
               value={String(shownOf(row.path))}
               onchange={(e) => setShown(row.path, (e.target as HTMLSelectElement).value)}
             >
@@ -485,8 +485,8 @@
               ? `Show ${row.path.at(-1) ?? "the sprite"}`
               : `Hide ${row.path.at(-1) ?? "the sprite"}`}
             hint={row.path.length
-              ? "Hide it here; the file does not change"
-              : "Hide the body, not its parts; the file does not change"}
+              ? "Hide in the editor only"
+              : "Hide the body, not the parts, in the editor only"}
             onclick={() => (editor.hidden[key] = !editor.hidden[key])}
           >
             {#if editor.hidden[key]}<EyeOff size={12} />{:else}<Eye size={12} />{/if}

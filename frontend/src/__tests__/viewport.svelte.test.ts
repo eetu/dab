@@ -7,11 +7,11 @@ import {
   cell,
   fit,
   fitZoom,
+  larger,
   panBy,
+  smaller,
   viewport,
   zoomBy,
-  zoomIn,
-  zoomOut,
 } from "../lib/viewport.svelte";
 
 const pane = (w: number, h: number) => {
@@ -67,7 +67,7 @@ test("zooming by hand stops the automatic fit from taking the view back", () => 
   pane(800, 400);
   fit(16, 16);
   expect(viewport.manual).toBe(false);
-  zoomIn();
+  zoomBy(larger(viewport.zoom), null);
   expect(viewport.manual).toBe(true);
   fit(16, 16);
   expect(viewport.manual).toBe(false);
@@ -76,9 +76,9 @@ test("zooming by hand stops the automatic fit from taking the view back", () => 
 test("zoom is clamped at both ends, and steps are whole numbers near 1", () => {
   pane(800, 400);
   fit(16, 16);
-  for (let i = 0; i < 40; i++) zoomIn();
+  for (let i = 0; i < 40; i++) zoomBy(larger(viewport.zoom), null);
   expect(viewport.zoom).toBeLessThanOrEqual(64);
-  for (let i = 0; i < 80; i++) zoomOut();
+  for (let i = 0; i < 80; i++) zoomBy(smaller(viewport.zoom), null);
   expect(viewport.zoom).toBeGreaterThanOrEqual(0.25);
 });
 

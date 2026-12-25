@@ -105,18 +105,12 @@ export function zoomBy(factor: number, screen: { x: number; y: number } | null) 
   viewport.manual = true;
 }
 
-/** A step of the keyboard/button zoom: whole numbers near 1, proportional above. */
-export const zoomIn = (at: { x: number; y: number } | null = null) =>
-  zoomBy(
-    (Math.round(viewport.zoom) + Math.max(1, Math.round(viewport.zoom * 0.25))) / viewport.zoom,
-    at,
-  );
-export const zoomOut = (at: { x: number; y: number } | null = null) =>
-  zoomBy(
-    Math.max(0.05, Math.round(viewport.zoom) - Math.max(1, Math.round(viewport.zoom * 0.2))) /
-      viewport.zoom,
-    at,
-  );
+/** A step of the keyboard/button zoom from `zoom`, as a factor: whole numbers near 1, proportional
+ *  above. */
+export const larger = (zoom: number) =>
+  (Math.round(zoom) + Math.max(1, Math.round(zoom * 0.25))) / zoom;
+export const smaller = (zoom: number) =>
+  Math.max(0.05, Math.round(zoom) - Math.max(1, Math.round(zoom * 0.2))) / zoom;
 
 export function panBy(dx: number, dy: number) {
   viewport.tx += dx;

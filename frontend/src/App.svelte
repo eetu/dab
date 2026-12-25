@@ -161,10 +161,9 @@
   import ResizeDialog from "./lib/ResizeDialog.svelte";
   import SegmentedControl from "./lib/SegmentedControl.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
-  import { face, isTurned } from "./lib/space.svelte";
+  import { face, fitView, isTurned, layNow, zoomIn, zoomOut } from "./lib/space.svelte";
   import { backdrop, BACKDROPS, setBackdrop, type Theme, watchTheme } from "./lib/theme.svelte";
   import ToolRail from "./lib/ToolRail.svelte";
-  import { fitStage, zoomIn, zoomOut } from "./lib/viewport.svelte";
   import Voxels from "./lib/Voxels.svelte";
 
   let settingsOpen = $state(false);
@@ -389,7 +388,7 @@
     const entry = entries.find((e) => e.file === file);
     if (!now || !entry) {
       blockedBy(now);
-      return sayBad(`${file} was deleted on disk — Save writes it back`);
+      return sayBad(`${file} was deleted on disk — Save writes the file again`);
     }
     adoptFromDisk(cloneSprite(entry.sprite));
     inTheWay = null;
@@ -880,7 +879,8 @@
         setPlaying(false);
         return;
       }
-      if (isTurned()) {
+      // Drawn on in 3D, what is selected there goes first.
+      if (isTurned() && !(layNow() && (pasteFloating() || hasSelection()))) {
         face(editor.side);
         return;
       }
@@ -994,7 +994,7 @@
       return;
     }
     // View keys, as in nib: 0 fits, +/− step the zoom.
-    if (e.key === "0") fitStage();
+    if (e.key === "0") fitView();
     if (e.key === "+" || e.key === "=" || e.key === "]") zoomIn();
     if (e.key === "-" || e.key === "_" || e.key === "[") zoomOut();
   }
@@ -1424,7 +1424,7 @@
     {#if pasteFloating()}
       <span class="afloat" data-testid="afloat">
         Floating
-        <button title="Put it down here" onclick={dropPaste}>Drop</button>
+        <button title="Leave the paste here" onclick={dropPaste}>Drop</button>
       </span>
     {/if}
     <span class="msg" class:bad={editor.statusBad}>{editor.status}</span>

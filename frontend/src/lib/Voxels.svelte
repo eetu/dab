@@ -105,10 +105,10 @@
   }
 
   const CUTS: { id: Way | "whole"; label: string; hint: string }[] = [
-    { id: "whole", label: "Whole", hint: "Not cut" },
-    { id: "back", label: "Front", hint: "Cut across, from the front" },
-    { id: "down", label: "Top", hint: "Cut across, from the top" },
-    { id: "left", label: "Side", hint: "Cut across, from the side" },
+    { id: "whole", label: "Whole", hint: "Whole sprite" },
+    { id: "back", label: "Front", hint: "Cut from the front" },
+    { id: "down", label: "Top", hint: "Cut from the top" },
+    { id: "left", label: "Side", hint: "Cut from the side" },
   ];
 
   /** Radians a pixel dragged; and how far over or under it may be looked at. */
@@ -272,7 +272,7 @@
       >
         <Maximize size={13} />
       </IconButton>
-      <IconButton size="sm" ghost label="Look square on" onclick={squareOn}>
+      <IconButton size="sm" ghost label="Front view" onclick={squareOn}>
         <RotateCcw size={13} />
       </IconButton>
     {/snippet}
@@ -281,7 +281,7 @@
         bind:this={canvas}
         data-testid="voxels-canvas"
         class:hand={panning || viewport.hand}
-        title="Drag to turn, double-click for square on; pinch or ⌘-wheel to zoom, scroll or Space-drag to pan"
+        title="Drag to turn, double-click for the front. Pinch to zoom, scroll to pan"
         style:width={`${side}px`}
         style:height={`${side}px`}
         onpointerdown={down}
@@ -317,7 +317,7 @@
     </div>
     <div class="cut">
       <SegmentedControl
-        label="Cut it across"
+        label="Cross-section"
         options={CUTS}
         value={cut?.face ?? "whole"}
         fill
@@ -330,21 +330,21 @@
             min="0"
             max={layers - 1}
             value={section.at}
-            aria-label="Where it is cut"
+            aria-label="Cut position"
             oninput={(e) => cutAt(Number(e.currentTarget.value))}
           />
-          <output title={alongSlices ? "The slice it is cut at" : "The layer it is cut at"}>
+          <output title={alongSlices ? "Slice at the cut" : "Layer at the cut"}>
             {alongSlices && section.at ? "#" : ""}{section.at}
           </output>
           <IconButton
             size="sm"
             ghost
-            label="Draw on the slice it is cut at"
+            label="Draw at the cut"
             hint={stuck
-              ? `Cannot be drawn from the ${wayName(section.face)}: ${stuck}`
+              ? `Cannot turn to the ${wayName(section.face)}: ${stuck}`
               : alongSlices
-                ? "Draw on the slice it is cut at"
-                : `Draw it from the ${wayName(section.face)}, on the slice it is cut at`}
+                ? "Draw on the slice at the cut"
+                : `Turn to the ${wayName(section.face)} and draw at the cut`}
             active={inHand}
             disabled={!!stuck}
             onclick={togetherOrNot}

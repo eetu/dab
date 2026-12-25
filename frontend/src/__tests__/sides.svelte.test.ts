@@ -12,19 +12,21 @@ import {
   asFiled,
   cutFileFrom,
   editor,
+  hasSelection,
   history,
   loadSprite,
   paint,
   redoEdit,
   removeSlice,
   renameSlice,
+  selectBox,
   selectNode,
   stackSlices,
   turnTo,
   undoEdit,
 } from "../lib/editor.svelte";
 import { keptMarks, keptSides } from "../lib/persist";
-import { endLook, face, isTurned, space } from "../lib/space.svelte";
+import { endLook, face, isTurned, space, turnBy } from "../lib/space.svelte";
 import { viewport } from "../lib/viewport.svelte";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -136,7 +138,7 @@ test("a grid said to be another side turns the thing, and undone it is that side
 test("what lies on the file's own grid waits for its side", () => {
   turnTo("top");
   expect(addPart({ w: 1, h: 1 })).toBe(null);
-  expect(editor.status).toContain("turn it to the front to add a part");
+  expect(editor.status).toContain("turn to the front to add a part");
   expect(addLevel("far", 2, 2)).toBe(null);
   renameSlice(1, "roof");
   expect(editor.status).toContain("add a name");
@@ -173,7 +175,7 @@ test("marks kept by the way of the slices are read as from its side", () => {
 });
 
 const end = (name: string) =>
-  host.querySelector(`[aria-label="Draw it from"] [aria-label="${name}"]`) as HTMLButtonElement;
+  host.querySelector(`[aria-label="Sides"] [aria-label="${name}"]`) as HTMLButtonElement;
 const turned = () => host.querySelector('[data-testid="turned"]');
 const point = (el: Element, type: string, x: number, y: number) => {
   const r = el.getBoundingClientRect();
@@ -223,7 +225,7 @@ test("pressed on its way it is there at once, and the press draws on what is see
 });
 
 test("dragged, it is only looked at; a side or Escape is back to drawing", async () => {
-  const ends = host.querySelector('[aria-label="Draw it from"]')!;
+  const ends = host.querySelector('[aria-label="Sides"]')!;
   point(ends, "pointerdown", 20, 20);
   point(ends, "pointermove", 60, 40);
   point(ends, "pointerup", 60, 40);
@@ -264,7 +266,7 @@ test("dragged, it is only looked at; a side or Escape is back to drawing", async
 });
 
 test("let go near a side, it turns square on to that and is drawn on there", async () => {
-  const ends = host.querySelector('[aria-label="Draw it from"]')!;
+  const ends = host.querySelector('[aria-label="Sides"]')!;
   const marked = () => host.querySelector('[data-testid="side"]')!.textContent;
   point(ends, "pointerdown", 0, 20);
   point(ends, "pointermove", 70, 20);
@@ -289,6 +291,117 @@ test("let go near a side, it turns square on to that and is drawn on there", asy
   await sleep(700);
   expect([turned(), editor.side], "a nudge springs back").toEqual([null, "top"]);
   expect([editor.dirty, history.undo]).toEqual([false, 0]);
+});
+
+/** Looked at from `yaw`, `pitch`, large enough to press a cell. */
+async function lookFrom(yaw: number, pitch: number) {
+  turnBy(0, 0, { yaw, pitch, scale: 40, tx: 0, ty: 0 });
+  await sleep(30);
+}
+/** Where the browser has the middle of the stage's cell `x`, `y`, by the marks that lie on it. */
+function middleOf(x: number, y: number) {
+  const on = host.querySelector<SVGSVGElement>("svg.marks")!.getScreenCTM()!;
+  return new DOMPoint(x + 0.5, y + 0.5).matrixTransform(on);
+}
+const press = (at: { x: number; y: number }, to = at) => {
+  const pane = host.querySelector('[aria-label="Sprite canvas"]')!;
+  const r = pane.getBoundingClientRect();
+  const off = (p: { x: number; y: number }) =>
+    [p.x - r.left - r.width / 2, p.y - r.top - r.height / 2] as const;
+  point(pane, "pointerdown", ...off(at));
+  point(pane, "pointermove", ...off(to));
+  point(pane, "pointerup", ...off(to));
+};
+
+test("cut open in 3D, the cell pressed is the one drawn, from any angle", async () => {
+  editor.tool = "pencil";
+  space.cut = true;
+  for (const [side, yaw, pitch] of [
+    ["front", 0.6, 0.45],
+    ["front", Math.PI - 0.7, -0.4],
+    ["top", 0.5, 0.8],
+    ["bottom", -0.5, -0.7],
+    ["right", 0.9, 0.3],
+    ["left", -2, 0.5],
+    ["back", 2.6, 0.6],
+  ] as const) {
+    turnTo(side);
+    await lookFrom(yaw, pitch);
+    const { w, h } = editor.sprite;
+    for (const [x, y] of [
+      [0, 0],
+      [w - 1, h - 1],
+    ]) {
+      press(middleOf(x, y));
+      await sleep(10);
+      const rows = editor.sprite.frames[0];
+      expect(rows[y][x], `${side} ${x},${y}`).toBe("X");
+      expect(rows.join("").match(/X/g)!.length, side).toBe(1);
+      undoEdit();
+    }
+  }
+  expect([toJson(asFiled()), isTurned()]).toEqual([BOX, true]);
+});
+
+test("stepping to another slice in 3D cuts the sprite there; a press beside the cut turns it", async () => {
+  const cut = () => host.querySelector('[data-testid="depth-cut"]') as HTMLButtonElement;
+  expect(cut(), "nothing to cut square on").toBe(null);
+  await lookFrom(0.6, 0.45);
+  expect(cut().ariaPressed).toBe("false");
+  key(">");
+  await sleep(30);
+  expect([cut().ariaPressed, editor.path]).toEqual(["true", ["#1"]]);
+
+  const { yaw } = space.view!;
+  const beside = middleOf(5, 5);
+  press(beside, { x: beside.x + 40, y: beside.y });
+  await sleep(30);
+  expect(space.view!.yaw).toBeGreaterThan(yaw + 0.4);
+  expect(history.undo).toBe(0);
+
+  await lookFrom(Math.PI / 2 - 0.05, 0.02);
+  press(middleOf(1, 1));
+  await sleep(30);
+  expect(history.undo, "edge on there is nothing to press").toBe(0);
+
+  await lookFrom(0.6, 0.45);
+  cut().click();
+  await sleep(30);
+  press(middleOf(1, 1));
+  expect(history.undo, "whole, it is only turned").toBe(0);
+});
+
+test("the slice's outline is dragged to cut at another", async () => {
+  for (const side of ["front", "back"] as const) {
+    turnTo(side);
+    selectNode([]);
+    await lookFrom(side === "front" ? 0.8 : Math.PI + 0.8, 0.4);
+    const hold = host.querySelector('[data-testid="slice-hold"]')!;
+    const before = hold.getBoundingClientRect();
+    selectNode(["#1"]);
+    await sleep(30);
+    const after = hold.getBoundingClientRect();
+    selectNode([]);
+    await sleep(30);
+    point(hold, "pointerdown", 0, 0);
+    const r = hold.getBoundingClientRect();
+    expect(r.left).toBeCloseTo(before.left);
+    point(hold, "pointermove", after.left - before.left, after.top - before.top);
+    point(hold, "pointerup", 0, 0);
+    expect(editor.path, side).toEqual(["#1"]);
+    expect(space.cut).toBe(true);
+  }
+});
+
+test("Escape lets go of what is selected on the cut before it leaves 3D", async () => {
+  space.cut = true;
+  await lookFrom(0.6, 0.45);
+  selectBox({ x: 0, y: 0 }, { x: 1, y: 1 });
+  key("Escape");
+  expect([hasSelection(), isTurned()]).toEqual([false, true]);
+  key("Escape");
+  await sleep(700);
+  expect(isTurned()).toBe(false);
 });
 
 test("a flat sprite has no axes until a slice is added", async () => {

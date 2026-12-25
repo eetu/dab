@@ -15,7 +15,7 @@ import {
 } from "../src/lib/editor.svelte";
 import { EXAMPLE_SHEET, exampleCar } from "../src/lib/examples";
 import { panels, toggleFold } from "../src/lib/panels.svelte";
-import { endLook, hurry, lookAtWhole, turnBy, viewNow } from "../src/lib/space.svelte";
+import { endLook, hurry, lookAtWhole, space, turnBy, viewNow } from "../src/lib/space.svelte";
 import { setBackdrop, setTheme } from "../src/lib/theme.svelte";
 import { open, SPRITES } from "./rig";
 
@@ -33,7 +33,7 @@ test("the car from each side", async () => {
     ["Top", "down"],
     ["Right", "left"],
   ]) {
-    await rig.click(`[aria-label="Draw it from"] [aria-label=${name}]`);
+    await rig.click(`[aria-label="Sides"] [aria-label=${name}]`);
     expect(editor.sprite.stack).toBe(stack);
     hurry();
     await rig.shot(`60-depth-${name.toLowerCase()}`);
@@ -57,6 +57,33 @@ test("turned to look at, with a slice in hand and its flanks mirrored", async ()
   lookAtWhole();
   hurry();
   await rig.shot("61-depth-turned");
+});
+
+test("cut at a slice in 3D, and drawn on there", async () => {
+  const rig = await open(deep());
+  onTestFinished(() => {
+    endLook();
+    space.cut = false;
+    setTool("pencil");
+    rig.stop();
+  });
+  selectNode(["#3"]);
+  lookAtWhole();
+  hurry();
+  await new Promise(requestAnimationFrame);
+  await rig.click('[aria-label="Next slice"]');
+  const over = document.querySelector('[data-testid="canvas"]')!.getBoundingClientRect();
+  document.querySelector(".pane")!.dispatchEvent(
+    new PointerEvent("pointermove", {
+      bubbles: true,
+      clientX: over.left + over.width * 0.45,
+      clientY: over.top + over.height * 0.5,
+    }),
+  );
+  await rig.shot("62-depth-cut");
+  setTool("select");
+  selectBox({ x: 4, y: 3 }, { x: 14, y: 9 });
+  await rig.shot("62-depth-cut-selected");
 });
 
 test("dragged to near its right, which the axes mark", async () => {
@@ -114,9 +141,9 @@ test("cut across, the slice it is cut at in hand", async () => {
   if (panels.folded.voxels) toggleFold("voxels");
   const rig = await open(deep());
   onTestFinished(rig.stop);
-  await rig.click('[aria-label="Cut it across"] [aria-label="Front"]');
+  await rig.click('[aria-label="Cross-section"] [aria-label="Front"]');
   await rig.shot("64-depth-cut");
-  await rig.click('[aria-label="Cut it across"] [aria-label="Side"]');
+  await rig.click('[aria-label="Cross-section"] [aria-label="Side"]');
   await rig.shot("64-depth-cut-side");
 });
 

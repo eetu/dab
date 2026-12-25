@@ -42,6 +42,8 @@ export const WHOLE: Look = { zoom: 1, at: [0, 0, 0] };
  *  left, counted from the `face` as its slices are when it is drawn from there. */
 export type Section = { face: Way; at: number };
 
+type Size = Pick<Voxels, "w" | "h" | "d">;
+
 const AXIS: Record<Way, 0 | 1 | 2> = { left: 0, down: 1, back: 2 };
 
 /** How many layers a cut from `face` has to go through. */
@@ -96,7 +98,7 @@ export function zoomed(
 
 /** What `section` leaves of the grid's box, from `lo` to `hi`, for a viewer looking along `dir`:
  *  cut `across` an axis (-1 for none), with the plane at `plane` on it. */
-function leftBy(v: Voxels, dir: readonly number[], section?: Section | null) {
+function leftBy(v: Size, dir: readonly number[], section?: Section | null) {
   const lo = [0, 0, 0];
   const hi = [v.w, v.h, v.d];
   if (!section) return { lo, hi, across: -1, plane: 0 };
@@ -122,16 +124,51 @@ export function stepOf(orbit: Orbit, face: Way): [number, number] {
  *  rows, z from the back slice. */
 const alongOf = (e: Vec): Vec => [-e[0], e[1], -e[2]];
 
+/** How a grid lies on the picture, as the six of a CSS `matrix()`: from its cells to voxels right
+ *  and down of the picture's middle. */
+export type Lay = { a: number; b: number; c: number; d: number; e: number; f: number };
+
+/** The grid as drawn from `square`, laid on the plane `v` is cut in. */
+export function gridOn(v: Size, orbit: Orbit, square: Orbit, section: Section): Lay {
+  const to = axesOf(orbit);
+  const grid = axesOf(square);
+  const { across, plane } = leftBy(v, alongOf(to.e), section);
+  const size: Vec = [v.w, v.h, v.d];
+  const reach = (axis: Vec) => axis.reduce((sum, a, i) => sum + Math.abs(a) * size[i], 0) / 2;
+  // Its corner, from the middle of the plane.
+  const [x, y] = [reach(grid.r), reach(grid.u)];
+  const mid = across === 1 ? size[1] / 2 - plane : plane - size[across] / 2;
+  const o = grid.r.map((r, i) => (i === across ? mid : 0) - r * x + grid.u[i] * y);
+  const corner: Vec = [o[0], o[1], o[2]];
+  return {
+    a: dot(grid.r, to.r),
+    b: -dot(grid.r, to.u),
+    c: -dot(grid.u, to.r),
+    d: dot(grid.u, to.u),
+    e: dot(corner, to.r),
+    f: -dot(corner, to.u),
+  };
+}
+
+/** How much of itself a grid laid so shows: 1 square on, 0 edge on. */
+export const shows = ({ a, b, c, d }: Lay): number => Math.abs(a * d - b * c);
+
+/** The spot of the grid at `x`, `y` on the picture, in cells. */
+export function spotOn({ a, b, c, d, e, f }: Lay, x: number, y: number): [number, number] {
+  const k = a * d - b * c;
+  return [(d * (x - e) - c * (y - f)) / k, (a * (y - f) - b * (x - e)) / k];
+}
+
 /** The corners of the plane `v` is cut in, a voxel outside it all round, in voxels right and
  *  down of `at`. Nothing left of the subject is ever before it. */
-export function planeOf(v: Voxels, orbit: Orbit, at: Vec, section: Section): [number, number][] {
+export function planeOf(v: Size, orbit: Orbit, at: Vec, section: Section): [number, number][] {
   const { across, plane } = leftBy(v, alongOf(axesOf(orbit).e), section);
   return sheetOf(v, orbit, at, across, plane);
 }
 
 /** The same for the plane `plane` cells along the axis `across` (x, y down, z from the back). */
 export function sheetOf(
-  v: Voxels,
+  v: Size,
   orbit: Orbit,
   at: Vec,
   across: number,
@@ -238,7 +275,7 @@ export function surfaceAt(v: Voxels, orbit: Orbit, at: Vec, section?: Section | 
 /** `v` from `orbit`, `side` pixels square at `scale` pixels a voxel, `at` in its middle; what no
  *  voxel covers is clear. Cut by `section`, the cut itself is in the art's own colours and what is
  *  seen past it darker, so what is solid there reads apart from what lies behind. `light` is how
- *  much of the lighting shows, none of it leaving the art's own colours. */
+ *  much of the lighting shows, none of it leaving each voxel's own colour. */
 export function renderVoxels(
   v: Voxels,
   orbit: Orbit,
@@ -260,8 +297,8 @@ export function renderVoxels(
       if (!word) continue;
       // The face looks back along the ray; rows run down, the light's y up.
       const lit = Math.max(0, (met.axis === 1 ? met.sign : -met.sign) * LIGHT[met.axis]);
-      const full = met.cut ? SUN : (SHADOW + (SUN - SHADOW) * lit) * past;
-      const k = SUN - (SUN - full) * light;
+      const shaded = SUN - (SUN - SHADOW) * (1 - lit) * light;
+      const k = met.cut ? SUN : shaded * past;
       const i = 4 * (py * side + px);
       out.data[i] = (word & 255) * k;
       out.data[i + 1] = ((word >>> 8) & 255) * k;

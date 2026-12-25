@@ -32,7 +32,7 @@ import { goesThrough } from "./tree.svelte";
 export function addSlice(after = editor.sprite.slices?.length ?? 0) {
   commit(addSliceTo(editor.sprite, after));
   editor.path = slicePath(after + 1);
-  editor.status = `slice #${after + 1}, a copy of the one before it`;
+  editor.status = `slice #${after + 1}, a copy of the slice before`;
 }
 
 /** Slice `n` called `to`; an empty name takes it off and it is `#n` again. */
@@ -121,7 +121,7 @@ export const nextSide = (): Side => {
 export function turnTo(side: Side) {
   if (side === editor.side) return;
   const why = uncuttable(editor.sprite);
-  if (why) return refuse(`cannot be drawn from another side: ${why}`);
+  if (why) return refuse(`cannot turn to another side: ${why}`);
   if (left.opened !== editor.opened) left = { opened: editor.opened, at: {} };
   left.at[editor.side] = sliceNow() ?? 0;
   clearSelection();
@@ -148,7 +148,7 @@ export function cutFileFrom(side: Side) {
   const { cut } = editor;
   if (side === cut.side) return;
   const why = uncuttable(editor.sprite);
-  if (why) return refuse(`cannot be cut another way: ${why}`);
+  if (why) return refuse(`cannot slice the file from another side: ${why}`);
   const had = asFiled().slices?.some((l) => l.name);
   const slices = editor.sprite.slices?.map(({ frames }) => ({ frames }));
   commit({ ...editor.sprite, ...(slices && { slices }) });
@@ -159,7 +159,7 @@ export function cutFileFrom(side: Side) {
 /** Whether what lies on the file's own grid cannot be added now, since another side is looked at. */
 export function turnedAway(what: string): boolean {
   if (editor.side === editor.cut.side) return false;
-  refuse(`turn it to the ${editor.cut.side} to add ${what}: that is how its file has it`);
+  refuse(`turn to the ${editor.cut.side} to add ${what}: the file has its slices from there`);
   return true;
 }
 

@@ -275,9 +275,7 @@ test("T and the axes go round its sides: another grid each, the thing in the pan
     return [...c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data].join();
   };
   const side = (name: string) =>
-    host.querySelector(
-      `[aria-label="Draw it from"] [aria-label="${name}"]`,
-    ) as HTMLButtonElement | null;
+    host.querySelector(`[aria-label="Sides"] [aria-label="${name}"]`) as HTMLButtonElement | null;
   const at = () => [editor.sprite.stack, editor.sprite.w, editor.sprite.h, editor.path.length];
   const press = async () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "t" }));
@@ -310,9 +308,7 @@ test("a cut opens on the first slice with anything in it", async () => {
 });
 
 test("the sides are offered whatever is folded, not for a flat sprite, and greyed with the reason", async () => {
-  const sides = () => [
-    ...host.querySelectorAll<HTMLButtonElement>('[aria-label="Draw it from"] button'),
-  ];
+  const sides = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Sides"] button')];
   expect(sides().map((b) => [b.ariaLabel, b.disabled])).toEqual(
     ["Left", "Right", "Top", "Bottom", "Front", "Back"].map((name) => [name, false]),
   );
@@ -329,11 +325,11 @@ test("the sides are offered whatever is folded, not for a flat sprite, and greye
 
 const cutFrom = async (label: string) => {
   (
-    host.querySelector(`[aria-label="Cut it across"] [aria-label="${label}"]`) as HTMLButtonElement
+    host.querySelector(`[aria-label="Cross-section"] [aria-label="${label}"]`) as HTMLButtonElement
   ).click();
   await sleep(40);
 };
-const slider = () => host.querySelector('[aria-label="Where it is cut"]') as HTMLInputElement;
+const slider = () => host.querySelector('[aria-label="Cut position"]') as HTMLInputElement;
 const cutTo = async (at: number) => {
   slider().value = String(at);
   slider().dispatchEvent(new Event("input", { bubbles: true }));
@@ -404,9 +400,8 @@ const dragCut = async (dx: number, dy: number) => {
 };
 /** The side it is cut from, as the panel says. */
 const cutSide = () =>
-  host.querySelector('[aria-label="Cut it across"] [aria-pressed="true"]')?.ariaLabel;
-const eye = () =>
-  host.querySelector('[aria-label="Draw on the slice it is cut at"]') as HTMLButtonElement;
+  host.querySelector('[aria-label="Cross-section"] [aria-pressed="true"]')?.ariaLabel;
+const eye = () => host.querySelector('[aria-label="Draw at the cut"]') as HTMLButtonElement;
 
 test("the dashed line is dragged along the one way the cut goes, and stops at the ends", async () => {
   unfold(true);
@@ -495,6 +490,6 @@ test("slices with names have them again from their own side, and what cannot be 
   await cutFrom("Top");
   expect([eye().disabled, eye().title]).toEqual([
     true,
-    "Cannot be drawn from the top: its parts lie on this grid",
+    "Cannot turn to the top: its parts lie on this grid",
   ]);
 });

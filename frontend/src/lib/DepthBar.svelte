@@ -7,6 +7,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Crosshair from "@lucide/svelte/icons/crosshair";
   import Layers from "@lucide/svelte/icons/layers";
+  import Scissors from "@lucide/svelte/icons/scissors-line-dashed";
   import Mirror from "@lucide/svelte/icons/triangles-centerline-dashed-horizontal";
   import { depthOf, type Halves, halvesOf } from "dab-core";
 
@@ -28,6 +29,7 @@
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import { openMirror } from "./mirror.svelte";
+  import { isTurned, space } from "./space.svelte";
 
   const n = $derived(sliceNow());
   const last = $derived(depthOf(editor.sprite) - 1);
@@ -62,7 +64,7 @@
             <ChevronLeft size={14} />
           </IconButton>
           <output
-            title={`The slice you draw on: 0 is its ${editor.side}` +
+            title={`Slice you draw on, counted from the ${editor.side}` +
               (beside.length ? `. Mirrored on ${beside.join(" and ")}` : "")}
           >
             {at}{#each beside as b (b)}<span class="beside">+ {b}</span>{/each} / {last}{#if name}<span
@@ -82,16 +84,28 @@
             <ChevronRight size={14} />
           </IconButton>
         </div>
-        <button
-          class:on={editor.neighbours && !noNeighbours()}
-          aria-pressed={editor.neighbours && !noNeighbours()}
-          disabled={!!noNeighbours()}
-          title={noNeighbours() ??
-            "Show the slice before this one in blue and the one after in green, faint (⇧N)"}
-          onclick={() => (editor.neighbours = !editor.neighbours)}
-        >
-          <Layers size={13} /> Slices either side
-        </button>
+        {#if isTurned()}
+          <button
+            class:on={space.cut}
+            aria-pressed={space.cut}
+            disabled={n === null}
+            data-testid="depth-cut"
+            title="Hide everything in front of this slice, and draw on the cut"
+            onclick={() => (space.cut = !space.cut)}
+          >
+            <Scissors size={13} /> Cut at this slice
+          </button>
+        {:else}
+          <button
+            class:on={editor.neighbours && !noNeighbours()}
+            aria-pressed={editor.neighbours && !noNeighbours()}
+            disabled={!!noNeighbours()}
+            title={noNeighbours() ?? "Show the slice before in blue, the slice after in green (⇧N)"}
+            onclick={() => (editor.neighbours = !editor.neighbours)}
+          >
+            <Layers size={13} /> Slices either side
+          </button>
+        {/if}
       {/if}
     {/if}
     {#if marks.list.length}
@@ -106,12 +120,12 @@
     {/if}
     {#if mirrored.length}
       <div class="mirror" role="group" aria-label="Mirrored halves">
-        <span class="icon" title="Mirrored (X turns it off)"><Mirror size={13} /></span>
+        <span class="icon" title="Mirror (X)"><Mirror size={13} /></span>
         {#each halvesOf(mirrorNode()) as halves (halves)}
           <button
             class:on={mirrored.includes(halves)}
             aria-pressed={mirrored.includes(halves)}
-            title={`What you draw on one goes on the other. Cells not alike now: ${unlikeNow(halves).length}`}
+            title={`Mirror between ${HALVES[halves].toLowerCase()}`}
             onclick={() => toggleHalves(halves)}
           >
             {HALVES[halves]}
@@ -119,12 +133,12 @@
         {/each}
         {#if apart}
           <button
-            title="Select the cells that are not alike on both halves; press again for the next slice"
+            title="Select the cells that differ. Click again for the next slice"
             onclick={pickUnlike}
           >
             {apart === 1 ? "1 cell differs" : `${apart} cells differ`}
           </button>
-          <button title="Draw one half over the other" onclick={openMirror}>Mirror…</button>
+          <button title="Copy one half over the other" onclick={openMirror}>Mirror…</button>
         {:else}
           <span class="name">alike</span>
         {/if}

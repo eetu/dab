@@ -10,6 +10,9 @@
   // zoom, two-finger scroll to pan, ⌘/ctrl-wheel to zoom at the cursor, space or
   // middle-drag to pan, and a plain drag paints. Two fingers down means the
   // gesture belongs to the viewport, so a pinch never leaves a stray pixel.
+  //
+  // Cut open in 3D, a sprite has its stage laid on the cut by one CSS matrix, so what is drawn over
+  // the art, and every tool, is at that angle too. A press beside the cut turns the sprite.
   import {
     cellColour,
     isPartRef,
@@ -116,11 +119,24 @@
   import PlayBar from "./PlayBar.svelte";
   import { paintAssembly, paintRows } from "./render";
   import RotateBar from "./RotateBar.svelte";
-  import { isTurned } from "./space.svelte";
+  import {
+    fitView,
+    isTurned,
+    layNow,
+    letGo as letGoTurned,
+    panView,
+    space,
+    turnBy,
+    type View,
+    viewNow,
+    zoomNow,
+    zoomView,
+  } from "./space.svelte";
   import { backdrop } from "./theme.svelte";
   import Turned from "./Turned.svelte";
   import TurnHandles from "./TurnHandles.svelte";
-  import { cell, fitStage, panBy, viewport, zoomBy } from "./viewport.svelte";
+  import { fitStage, viewport } from "./viewport.svelte";
+  import { spotOn } from "./voxels";
 
   type Props = {
     /** Opens the flatten dialog — the file side lives with the folder, in App. */
@@ -140,6 +156,8 @@
   let shift = $state(false);
   let alt = $state(false);
   let panning = $state(false);
+  /** The sprite being turned in 3D: where the drag began, and how it was turned then. */
+  let orbiting: { x: number; y: number; from: View } | null = $state.raw(null);
   /** The box being dragged out before it selects anything: in the active node's cells with
    *  Select, in the stage's with Move. */
   let marquee: { from: Cell; to: Cell } | null = $state(null);
@@ -174,7 +192,9 @@
   const base = $derived(
     levelOf(editor.path) !== null || sliceOf(editor.path) !== null ? editor.path : [],
   );
-  const px = $derived(cell());
+  /** Where the grid lies on a sprite cut open in 3D. */
+  const lay = $derived(layNow());
+  const px = $derived(zoomNow());
 
   // The play head lives here because the surface is what plays. One interval,
   // one frame number: the strip follows `shownFrame`, so the two cannot be
@@ -259,7 +279,7 @@
     return r ? { x: e.clientX - r.left, y: e.clientY - r.top } : { x: 0, y: 0 };
   };
 
-  const fingers = twoFingers((factor, p) => zoomBy(factor, at(p)), panBy);
+  const fingers = twoFingers((factor, p) => zoomView(factor, at(p)), panView);
 
   const within = (p: Cell, size: { w: number; h: number }) =>
     p.x >= 0 && p.y >= 0 && p.x < size.w && p.y < size.h;
@@ -268,6 +288,16 @@
    *  round: the pixel under the cursor is the one you are pointing at, not the
    *  nearest boundary. */
   function spotAt(e: MouseEvent): Cell {
+    if (isTurned()) {
+      if (!lay) return { x: -1, y: -1 };
+      const p = at(e);
+      const [x, y] = spotOn(
+        lay,
+        (p.x - viewport.paneW / 2 - lay.tx) / lay.scale,
+        (p.y - viewport.paneH / 2 - lay.ty) / lay.scale,
+      );
+      return { x: Math.floor(x) - box.x, y: Math.floor(y) - box.y };
+    }
     const r = canvas?.getBoundingClientRect();
     if (!r) return { x: -1, y: -1 };
     return {
@@ -410,6 +440,10 @@
       return;
     }
     if (e.button !== 0) return;
+    if (isTurned() && !stageAt(e)) {
+      orbiting = { x: e.clientX, y: e.clientY, from: viewNow() };
+      return;
+    }
     shift = e.shiftKey;
     alt = e.altKey;
     if (editor.tool === "move") return grab(e);
@@ -439,7 +473,7 @@
     // Painting on something you cannot see is how a stroke ends up on the wrong
     // node without anyone noticing. Say so rather than swallowing it.
     if (nodeHidden) {
-      editor.status = `${editor.path.join("/")} is hidden — show it to draw on it`;
+      editor.status = `${editor.path.join("/")} is hidden, so nothing can be drawn there`;
       editor.statusBad = true;
       return;
     }
@@ -541,6 +575,8 @@
   /** Forget the drag in progress, keeping what it has written. */
   function letGo() {
     panning = false;
+    if (orbiting) space.moving = false;
+    orbiting = null;
     drag = null;
     marquee = null;
     moving = null;
@@ -554,7 +590,11 @@
   function move(e: PointerEvent) {
     if (fingers.move(e)) return;
     if (panning) {
-      panBy(e.movementX, e.movementY);
+      panView(e.movementX, e.movementY);
+      return;
+    }
+    if (orbiting) {
+      turnBy(e.clientX - orbiting.x, e.clientY - orbiting.y, orbiting.from);
       return;
     }
     if (placing) {
@@ -567,7 +607,7 @@
       placing = { at: to, fresh: false };
       // The stage grows with a part that leaves it, and is centred: held still, or the
       // cells would slide away under the pointer.
-      panBy(
+      panView(
         (box.x + box.w / 2 - was.x - was.w / 2) * px,
         (box.y + box.h / 2 - was.y - was.h / 2) * px,
       );
@@ -614,6 +654,11 @@
     const travelled = committed;
     committed = false;
     gesture.abort = null;
+    if (orbiting) {
+      orbiting = null;
+      letGoTurned();
+      return;
+    }
     const p = cellAt(e) ?? hover;
     if (placing) {
       placing = null;
@@ -806,7 +851,7 @@
         { kind: "separator" },
         playItem(),
         loupeItem(),
-        { label: "Fit to window", hint: "0", run: fitStage },
+        { label: "Fit to window", hint: "0", run: fitView },
         ...(hasSelection() ? [{ label: "Deselect", run: clearSelection } satisfies MenuItem] : []),
         ...markItems(null),
       ]);
@@ -901,8 +946,8 @@
   }
 
   const gestures = zoomAndPan(
-    (factor, p) => zoomBy(factor, at(p)),
-    (dx, dy) => (panBy(dx, dy), true),
+    (factor, p) => zoomView(factor, at(p)),
+    (dx, dy) => (panView(dx, dy), true),
   );
 
   // Space held = pan, the way every editor with a canvas does it.
@@ -979,7 +1024,9 @@
         : null;
     // Selecting through the slices, all that would come along is in sight.
     const rest = drawable && !turning.on ? seen : null;
-    const beside = editor.neighbours && drawable && !turning.on && !rest ? neighbourSlices() : {};
+    // In 3D the slice behind the cut is in sight itself.
+    const beside =
+      editor.neighbours && drawable && !turning.on && !rest && !lay ? neighbourSlices() : {};
     const pts = preview;
     const hint = aim?.shape ?? [];
     const mq = dragged;
@@ -1010,16 +1057,16 @@
     paintAssembly(g, sprite, -box.x, -box.y, paintOpts);
     // The brush as it would land, in the colours it would land in, clipped to
     // the node it can write to: the stamp a click is about to make.
-    const lay = perspective.on && hover && drawable ? perspectiveAt(hover) : null;
-    if (lay) {
+    const stamp = perspective.on && hover && drawable ? perspectiveAt(hover) : null;
+    if (stamp) {
       g.globalAlpha = 0.85;
-      for (let y = 0; y < lay.h; y++) {
-        for (let x = 0; x < lay.w; x++) {
-          const ch = lay.rows[y][x];
-          const nx = lay.x + x;
-          const ny = lay.y + y;
+      for (let y = 0; y < stamp.h; y++) {
+        for (let x = 0; x < stamp.w; x++) {
+          const ch = stamp.rows[y][x];
+          const nx = stamp.x + x;
+          const ny = stamp.y + y;
           if (ch === TRANSPARENT || nx < 0 || ny < 0 || nx >= node.w || ny >= node.h) continue;
-          g.fillStyle = lay.palette[ch];
+          g.fillStyle = stamp.palette[ch];
           g.fillRect(origin.x + nx, origin.y + ny, 1, 1);
         }
       }
@@ -1158,6 +1205,15 @@
     return { cells, cross: cells.length === 1 };
   });
 
+  /** The cell under the pointer, where the grid is seen at an angle and a crosshair says it less
+   *  well; in the colour a tool that draws would give it. */
+  const pointed = $derived.by(() => {
+    if (!lay || !hover || !drawable || marquee || moving || editor.tool === "mark") return null;
+    const draws = !picking && ["pencil", "fill", "line", "rect", "ellipse"].includes(editor.tool);
+    const ink = editor.ink === TRANSPARENT ? null : cellColour(node, editor.ink, shownVariant());
+    return { x: hover.x + origin.x, y: hover.y + origin.y, fill: (draws && ink) || "none" };
+  });
+
   /** Whether a press would carry the selection rather than start a box. */
   const carries = $derived.by(
     () => editor.tool === "select" && !!hover && !marquee && isSelected(hover.x, hover.y),
@@ -1189,6 +1245,7 @@
   class:picking
   class:arrow={editor.tool === "move"}
   class:carries
+  class:orbits={isTurned()}
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
@@ -1201,14 +1258,19 @@
   aria-label="Sprite canvas"
 >
   <div
-    class="stage backdrop"
+    class="stage"
+    class:backdrop={!lay}
+    class:laid={!!lay}
+    class:away={!!space.view && !lay}
     style:width={`${box.w * px}px`}
     style:height={`${box.h * px}px`}
-    style:transform={`translate(-50%, -50%) translate(${viewport.tx}px, ${viewport.ty}px)`}
+    style:transform={lay
+      ? `translate(${lay.tx}px, ${lay.ty}px) matrix(${lay.a}, ${lay.b}, ${lay.c}, ${lay.d}, ${lay.e * px}, ${lay.f * px}) translate(${box.x * px}px, ${box.y * px}px)`
+      : `translate(-50%, -50%) translate(${viewport.tx}px, ${viewport.ty}px)`}
     style:--cell={`${px}px`}
     class:grid={editor.grid && px >= 6 && !editor.playing}
   >
-    {#if editor.tile}
+    {#if editor.tile && !lay}
       <!-- The stage, wrapped: eight copies round it, the one in the middle
            under the real canvas. Behind it, so nothing here is ever drawn on. -->
       <canvas bind:this={tiles} class="tiles" data-testid="tiles"></canvas>
@@ -1272,6 +1334,17 @@
     {/if}
     <MirrorLines {box} />
     <Marks {box} next={nextMark} />
+    {#if pointed}
+      <svg
+        class="pointed"
+        viewBox={`0 0 ${box.w} ${box.h}`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <rect class="halo" x={pointed.x} y={pointed.y} width="1" height="1" />
+        <rect x={pointed.x} y={pointed.y} width="1" height="1" fill={pointed.fill} />
+      </svg>
+    {/if}
     <TurnHandles {canvas} {box} {origin} {px} {node} />
     <PlaneHandles {canvas} {box} {origin} {px} {node} />
   </div>
@@ -1279,7 +1352,7 @@
 
   <div class="foot">
     <p>
-      {node.w}×{node.h} · ×{px}
+      {node.w}×{node.h} · ×{Math.round(px * 10) / 10}
       {#if editor.path.length && !nodeHidden}· {editor.path.join("/")}{/if}
       {#if seen}· selects on {gridsNow().length} slices{/if}
       {#if editor.playing}· frame {surfaceFrame + 1}/{node.frames.length}
@@ -1288,7 +1361,11 @@
     <!-- What else the tool in hand does, which only its tooltip would say otherwise. -->
     {#if isTurned()}
       <p class="more" data-testid="more">
-        3D: drag to turn it · let go near a side, or press one, to draw there
+        3D: {lay
+          ? "draw on the cut · drag beside it to turn the sprite"
+          : space.cut
+            ? "drag to turn the cut toward you, to draw on it"
+            : "drag to turn the sprite · < and > cut it at a slice, to draw there"}
       </p>
     {:else if more.length && !editor.playing && !turning.on && !perspective.on}
       <p class="more" data-testid="more">
@@ -1316,6 +1393,9 @@
     user-select: none;
     background: var(--around);
   }
+  .pane.orbits {
+    cursor: move;
+  }
   .pane.panning {
     cursor: grab;
   }
@@ -1338,6 +1418,35 @@
     /* Drawn by the container, so the canvas itself stays a plain sprite with real alpha. */
     --check: 12px;
     box-shadow: 0 0 0 1px var(--halo-border);
+  }
+  /* On the cut, over the picture of the sprite in 3D. */
+  .stage.laid {
+    z-index: 1;
+    transform-origin: 0 0;
+    box-shadow: none;
+  }
+  .pointed {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .pointed rect {
+    stroke: #fff;
+    stroke-width: 2px;
+    vector-effect: non-scaling-stroke;
+  }
+  /* Under the white a dark one, so it shows on light art too. */
+  .pointed .halo {
+    fill: none;
+    stroke: rgba(0, 0, 0, 0.7);
+    stroke-width: 4px;
+  }
+  /* Behind that picture. */
+  .stage.away {
+    pointer-events: none;
   }
   /* Twice: under the art in the backdrop's own line, and over it in white. */
   .stage.grid::before,
@@ -1462,6 +1571,7 @@
   }
   .foot {
     position: absolute;
+    z-index: 1;
     inset: auto 0.6rem 0.4rem;
     display: flex;
     justify-content: space-between;

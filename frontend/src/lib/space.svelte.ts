@@ -1,4 +1,4 @@
-import { type Side, SIDES, voxelsOf, wayFrom } from "dab-core";
+import { cutOf, depthOf, type Side, SIDES, sliceFrom, voxelsOf, wayFrom, wayOf } from "dab-core";
 
 import {
   editor,
@@ -6,15 +6,27 @@ import {
   resolvePart,
   shownFrame,
   shownVariant,
+  sliceNow,
   turnTo,
   upright,
 } from "./editor.svelte";
-import { cell, fitZoom, middle, viewport } from "./viewport.svelte";
-import { axesOf, type Orbit } from "./voxels";
+import {
+  cell,
+  fitStage,
+  fitZoom,
+  larger,
+  middle,
+  panBy,
+  smaller,
+  viewport,
+  zoomBy,
+} from "./viewport.svelte";
+import { axesOf, gridOn, type Lay, type Orbit, type Section, shows } from "./voxels";
 
 // The stage in depth: a sprite with slices turns on the canvas itself, from the side it is drawn
 // from to the next, so where a side is in the thing is seen and not worked out. Square on to a side
-// the flat canvas is back and every tool works; anywhere between it is only looked at.
+// the flat canvas is back. Between the sides the whole is looked at, or cut at the slice in hand: the
+// flat canvas then lies on the cut (`layNow`), and every tool works there as it does square on.
 
 /** Looked at square on, from each side. */
 export const SQUARE: Record<Side, Orbit> = {
@@ -47,6 +59,8 @@ const DRAG = 0.012;
 const OUT = 80;
 /** Let go no farther than this off square on to a side, it turns to that: the cosine of 15°. */
 const CATCH = Math.cos(Math.PI / 12);
+/** A cut that shows less of itself than this is too near edge on to be drawn on: 12°. */
+const EDGE = Math.sin(Math.PI / 15);
 
 /** How it is shown: turned so, that many pixels a voxel, that far off the pane's middle. */
 export type View = Orbit & { scale: number; tx: number; ty: number };
@@ -56,8 +70,10 @@ export const space = $state({
   view: null as View | null,
   /** 0 in the art's own colours, as the flat canvas is, to 1, lit. */
   light: 1,
-  /** Looked at from between the sides, where nothing can be drawn, and not on its way to one. */
+  /** Looked at from between the sides, and not on its way to one. */
   looking: false,
+  /** Seen without what is before the slice in hand, whenever it is looked at. */
+  cut: false,
   /** Dragged to near this side, which it turns to if let go. */
   catching: null as Side | null,
   /** Drawn coarser, to keep up. */
@@ -79,6 +95,24 @@ export const voxelsNow = () =>
     hidden: (path) => !!editor.hidden[pathKey(path)],
     frame: shownFrame(),
   });
+
+/** The cut at the slice in hand. */
+export const sectionNow = (): Section | null => {
+  const n = sliceNow();
+  return n === null ? null : { face: wayNow(), at: sliceFrom(editor.sprite, editor.side, n) };
+};
+
+/** Where the grid in hand lies on a sprite looked at, to be drawn on: only on a cut that is turned
+ *  enough toward the viewer. */
+export function layNow(): (Lay & Pick<View, "scale" | "tx" | "ty">) | null {
+  const { view, cut } = space;
+  const section = cut && isTurned() && sectionNow();
+  if (!view || !section) return null;
+  const { w, h } = editor.sprite;
+  const box = cutOf(wayOf(editor.sprite), w, h, depthOf(editor.sprite));
+  const lay = gridOn(box, view, SQUARE[editor.side], section);
+  return shows(lay) < EDGE ? null : { ...lay, scale: view.scale, tx: view.tx, ty: view.ty };
+}
 
 const flat = (): Omit<View, "yaw" | "pitch"> => ({
   scale: cell(),
@@ -227,19 +261,32 @@ export function turnBy(dx: number, dy: number, from: View, out = false) {
   if (space.view) space.catching = sideNear(space.view);
 }
 
-/** Zoomed by `factor` about a point `x`, `y` px from the pane's middle; and moved. The flat canvas
- *  keeps the zoom it is drawn on at. */
-export function zoomLook(factor: number, x: number, y: number) {
+// What zooms and moves the canvas does it to what is on it: the flat one, or the look at the whole,
+// after which the flat one is as it was left.
+
+/** Zoomed by `factor` about the point `at` of the pane, or about its middle. */
+export function zoomView(factor: number, at: { x: number; y: number } | null) {
   const v = space.view;
-  if (!v) return;
+  if (!v || !isTurned()) return zoomBy(factor, at);
   const scale = Math.max(0.25, Math.min(64, v.scale * factor));
   const k = scale / v.scale;
+  const x = at ? at.x - viewport.paneW / 2 : 0;
+  const y = at ? at.y - viewport.paneH / 2 : 0;
   space.view = { ...v, scale, tx: x - (x - v.tx) * k, ty: y - (y - v.ty) * k };
 }
-export function panLook(dx: number, dy: number) {
+export function panView(dx: number, dy: number) {
   const v = space.view;
-  if (v) space.view = { ...v, tx: v.tx + dx, ty: v.ty + dy };
+  if (!v || !isTurned()) return panBy(dx, dy);
+  space.view = { ...v, tx: v.tx + dx, ty: v.ty + dy };
 }
+export function fitView() {
+  if (space.view && isTurned()) space.view = { ...space.view, ...whole() };
+  else fitStage();
+}
+/** Screen pixels a cell, as shown. */
+export const zoomNow = (): number => (space.view && isTurned() ? space.view.scale : cell());
+export const zoomIn = () => zoomView(larger(zoomNow()), null);
+export const zoomOut = () => zoomView(smaller(zoomNow()), null);
 
 /** The drag is over: near a side it turns square on to that, to be drawn on, and else it stays. */
 export function letGo() {

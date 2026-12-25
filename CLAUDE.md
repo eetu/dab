@@ -131,16 +131,22 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   own grid (a part, a level, a slice's name) asks `turnedAway`. Cutting the file another way is an
   edit of its own (`cutFileFrom`, the MCP's `recut`).
 - **A sprite in depth turns on the stage** (`space.svelte.ts`, `Turned.svelte`): from one side to the
-  next, or held between them to look at, where nothing is drawn: a slice is only ever drawn on square
-  on, with the flat canvas back. Let go near a side, it turns to that (`letGo`).
+  next, or held between them to look at. Let go near a side, it turns to that (`letGo`).
   `face` turns it with the turn shown, `turnTo` at once. The axes (`AxisControl.svelte`) lie over the
   canvas, so a fit keeps clear of them.
+- **Cut open in 3D, the flat stage lies on the cut.** The look has no perspective, so one CSS matrix
+  (`layNow`, `gridOn`) puts the stage on the plane of the slice in hand, with all that is drawn over
+  the art, and `spotAt` in `Canvas.svelte` goes back through it. A tool never asks how the sprite is
+  turned: it gets a cell. The pane has every press, on the cut for the tool and beside it to turn;
+  `Turned.svelte` is only the picture, and the outline that moves the cut. Taking another slice in
+  hand cuts there (`space.cut`). `zoomView` and `panView` move whichever is in sight.
 - **What a sprite in depth adds to set is in words, in a row above the canvas** (`DepthBar.svelte`):
   the slice in hand (`<` `>`), the slices either side, the mirror, the marks. Not in
   the header, which is full, nor in the 3D panel, which starts folded; and a row, not a bar over the
   canvas as a mode has, because it is there all the time and would hide the cells under it.
 - **A tool's other keys are listed with it** (`TOOLS`, `more`), and said in three places: its
-  tooltip, the help, and one line under the canvas while it is in hand. Select through to the other
+  tooltip, the help, and one line under the canvas while it is in hand. A tooltip is for someone who
+  has used a drawing tool: what the tool does in a few words, then its key. Select through to the other
   side (⇧M) is a button of its own under Select and Move, since it changes what they take.
 - **Mirroring is of the thing, not of a tool.** One switch (X, `editor/halves.ts`), by node, over the
   thing's own halves (`Halves`, `core/src/mirror.ts`) however it is cut, kept beside the file as marks

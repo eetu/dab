@@ -319,7 +319,9 @@ test("< and > step the slices, the selection kept, and stop at the ends", async 
 
 test("under the canvas is what else the tool in hand does", async () => {
   const more = () => host.querySelector('[data-testid="more"]')?.textContent?.trim();
-  expect(more()).toBe("Select: ⇧M this slice only · ⇧ adds · ⌥ painted cells only");
+  expect(more()).toBe(
+    "Select: ⇧M this slice only · ⇧ adds · ⌥ painted cells only · drag the selection moves the pixels",
+  );
   setTool("pencil");
   await sleep(20);
   expect(more()).toBe(undefined);
