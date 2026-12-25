@@ -1,8 +1,8 @@
 import { charPoints, rectPoints, shapePoints, type Stamp, TRANSPARENT } from "dab-core";
-import { SvelteSet } from "svelte/reactivity";
+import { SvelteMap } from "svelte/reactivity";
 
-import { editor, type Tool } from "./state.svelte";
-import { activeNode, frameNow, rowsNow } from "./tree.svelte";
+import { editor, SELECTING } from "./state.svelte";
+import { activeNode, frameNow, gridsNow, onSlices, rowsInSight, rowsNow } from "./tree.svelte";
 
 // A selection is a set of cells, not a rectangle: clicking a shape selects the
 // connected run under the cursor, which is rarely box-shaped. The bounds come
@@ -13,12 +13,21 @@ import { activeNode, frameNow, rowsNow } from "./tree.svelte";
 // that stamp down on the cleared frame at a new offset. So the undo stack gets
 // one entry for a whole drag — the state before the block moved — and the frame
 // is never a half-moved mess.
+//
+// On a sprite in depth it can go through every slice (`editor.through`): the same
+// cells, of each. Which slices is asked when a verb runs, so the cells stay flat. Picked by
+// colour, a cell says which: where another slice has another colour there, that one stays.
+
+type Cells = SvelteMap<string, string | null>;
+/** A cell to select, and the colour it is picked for if that is all there is to take of it. */
+type Pick = readonly [x: number, y: number, ch?: string | null];
 
 const key = (x: number, y: number) => `${x},${y}`;
 
 export const selection = $state({
-  /** "x,y" of every selected cell. Empty means no selection. */
-  cells: new SvelteSet<string>(),
+  /** "x,y" of every selected cell, and the colour it was picked for, null for whatever is in it.
+   *  Empty means no selection. */
+  cells: new SvelteMap() as Cells,
   x0: 0,
   y0: 0,
   x1: 0,
@@ -28,9 +37,11 @@ export const selection = $state({
   flash: 0,
 });
 
-type Float = { stamp: Stamp; base: string[]; x: number; y: number; frame: number };
+/** What was lifted out of one grid, and the grid without it. */
+export type Lift = { path: string[]; stamp: Stamp; base: string[] };
+type Float = { lifts: Lift[]; x: number; y: number; frame: number };
 
-/** The lifted block mid-move, the frame it was lifted out of, and which frame
+/** The lifted block mid-move, the grids it was lifted out of, and which frame
  *  of the strip that was — a base re-stamped onto another frame overwrites it. */
 let float: Float | null = null;
 
@@ -59,26 +70,50 @@ export const floating = $state({ on: false, frame: 0 });
 export const pasteFloating = () => floating.on && floating.frame === frameNow();
 
 /** What was copied, and where its top-left sat — where a paste lands when
- *  nothing is selected, so a frame copied onto the next one lines up. */
-export const clipboard = $state({ stamp: null as Stamp | null, x: 0, y: 0 });
+ *  nothing is selected, so a frame copied onto the next one lines up. `deep`: of each
+ *  slice, where it was copied through them; `stamp` is then of the one in hand. */
+export const clipboard = $state({
+  stamp: null as Stamp | null,
+  deep: null as { path: string[]; stamp: Stamp }[] | null,
+  x: 0,
+  y: 0,
+});
 
 export const hasSelection = () => selection.cells.size > 0;
 export const isSelected = (x: number, y: number) => selection.cells.has(key(x, y));
 
-/** The tools a selection lives under. */
-export const SELECTING: readonly Tool[] = ["select", "move"];
+const picksOf = (cells: Cells) =>
+  [...cells].map(([k, ch]) => {
+    const [x, y] = k.split(",").map(Number);
+    return [x, y, ch] as [number, number, string | null];
+  });
 
-const pointsOf = (cells: Iterable<string>) =>
-  [...cells].map((k) => k.split(",").map(Number) as [number, number]);
+/** The cells selected, each with the colour it was picked for. */
+export const picksNow = () => picksOf(selection.cells);
 
-export function setSelection(points: Iterable<readonly [number, number]>) {
-  const cells = new SvelteSet<string>();
+/** The cells selected. */
+export const cellsNow = () => picksNow().map(([x, y]) => [x, y] as [number, number]);
+
+/** Whether a grid gives up what it has in a cell: picked for a colour, only that colour. */
+export function takes(rows: readonly string[], x: number, y: number): boolean {
+  const ch = selection.cells.get(key(x, y));
+  // A colour renamed since is no colour to go by.
+  return !ch || rows[y]?.[x] === ch || !(ch in activeNode().palette);
+}
+
+/** Have a tool that selects in hand, before what it takes is asked. */
+export function takeUpSelect() {
+  if (!SELECTING.includes(editor.tool)) editor.tool = "select";
+}
+
+export function setSelection(points: Iterable<Pick>) {
+  const cells: Cells = new SvelteMap();
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
   let y1 = -Infinity;
-  for (const [x, y] of points) {
-    cells.add(key(x, y));
+  for (const [x, y, ch = null] of points) {
+    cells.set(key(x, y), ch);
     if (x < x0) x0 = x;
     if (y < y0) y0 = y;
     if (x > x1) x1 = x;
@@ -86,7 +121,7 @@ export function setSelection(points: Iterable<readonly [number, number]>) {
   }
   selection.cells = cells;
   if (cells.size) {
-    if (!SELECTING.includes(editor.tool)) editor.tool = "select";
+    takeUpSelect();
     selection.x0 = x0;
     selection.y0 = y0;
     selection.x1 = x1;
@@ -108,39 +143,44 @@ export function setSelection(points: Iterable<readonly [number, number]>) {
  */
 export function selectShapeAt(x: number, y: number, toggle = false) {
   dropFloat();
-  const shape = shapePoints(rowsNow(), x, y);
+  const shape = shapePoints(rowsInSight(), x, y);
   if (!toggle) return setSelection(shape);
-  const cells = new SvelteSet(selection.cells);
+  const cells: Cells = new SvelteMap(selection.cells);
   const leaves = isSelected(x, y);
-  for (const p of shape) leaves ? cells.delete(key(...p)) : cells.add(key(...p));
-  setSelection(pointsOf(cells));
+  for (const p of shape) leaves ? cells.delete(key(...p)) : cells.set(key(...p), null);
+  setSelection(picksOf(cells));
 }
 
 /** Every shape any of `cells` is in, joining what is selected if `add`. */
 export function selectShapes(cells: Iterable<readonly [number, number]>, add = false) {
   dropFloat();
-  const rows = rowsNow();
-  const got = new SvelteSet(add ? selection.cells : []);
+  const rows = rowsInSight();
+  const got: Cells = new SvelteMap(add ? selection.cells : []);
   for (const [x, y] of cells)
-    if (!got.has(key(x, y))) for (const p of shapePoints(rows, x, y)) got.add(key(...p));
-  setSelection(pointsOf(got));
+    if (!got.has(key(x, y))) for (const p of shapePoints(rows, x, y)) got.set(key(...p), null);
+  setSelection(picksOf(got));
 }
 
 /** Every cell of one character on the frame being drawn, connected or not —
  *  the scattered highlight a shape click cannot reach. Nothing for empty, the
- *  way a click on nothing selects nothing. */
+ *  way a click on nothing selects nothing. Through the slices, that colour alone of each. */
 export function selectColour(ch: string) {
   dropFloat();
-  const pts = charPoints(rowsNow(), ch);
-  if (!pts.length) {
-    selection.cells = new SvelteSet();
-    return;
-  }
-  setSelection(pts);
+  takeUpSelect();
+  setSelection(
+    gridsNow().flatMap(({ rows }) => charPoints(rows, ch).map(([x, y]): Pick => [x, y, ch])),
+  );
 }
 
+/** How many cells of a character that would be, whatever tool is in hand: it takes up Select. */
+export const cellsOf = (ch: string): number =>
+  gridsNow(editor.through && onSlices()).reduce(
+    (n, { rows }) => n + charPoints(rows, ch).length,
+    0,
+  );
+
 export const selectColourAt = (x: number, y: number) =>
-  selectColour(rowsNow()[y]?.[x] ?? TRANSPARENT);
+  selectColour(rowsInSight()[y]?.[x] ?? TRANSPARENT);
 
 type Cell = { x: number; y: number };
 
@@ -158,24 +198,40 @@ export function boxOn(a: Cell, b: Cell) {
  *  selected if `add`. */
 export function selectBox(from: Cell, to: Cell, opaqueOnly = false, add = false) {
   dropFloat();
-  const rows = rowsNow();
+  const rows = rowsInSight();
   const box = boxOn(from, to);
   const pts = box ? rectPoints(box.x0, box.y0, box.x1, box.y1, true) : [];
   setSelection([
-    ...(add ? pointsOf(selection.cells) : []),
+    ...(add ? picksNow() : []),
     ...pts.filter(([x, y]) => !opaqueOnly || (rows[y]?.[x] ?? TRANSPARENT) !== TRANSPARENT),
   ]);
 }
 
 export function selectAll() {
   dropFloat();
+  takeUpSelect();
   const { w, h } = activeNode();
   setSelection(rectPoints(0, 0, w - 1, h - 1, true));
 }
 
+/** Take every slice, or the one in hand. The cells selected stay so, but for those of a colour
+ *  that only other slices have there. */
+export function setThrough(on: boolean) {
+  dropFloat();
+  editor.through = on;
+  if (on || !hasSelection()) return;
+  const rows = rowsNow();
+  setSelection(picksNow().filter(([x, y]) => takes(rows, x, y)));
+}
+
+/** Nothing selected; a float is the caller's to bake or put back. */
+export const emptySelection = () => {
+  selection.cells = new SvelteMap();
+};
+
 export function clearSelection() {
   dropFloat();
-  selection.cells = new SvelteSet();
+  emptySelection();
 }
 
 /**

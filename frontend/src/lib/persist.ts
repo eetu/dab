@@ -246,6 +246,7 @@ export type Prefs = {
   tool?: string;
   onion?: boolean;
   neighbours?: boolean;
+  through?: boolean;
   grid?: boolean;
   tile?: boolean;
   fps?: number;

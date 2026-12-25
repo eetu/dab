@@ -41,7 +41,12 @@ export function addVariant(name: string) {
 export function renameVariant(from: string, to: string) {
   const key = to.trim();
   const existing = activeNode().variants;
-  if (!key || !existing?.[from] || existing[key]) return;
+  if (!key || key === from || !existing?.[from]) return;
+  if (existing[key]) {
+    editor.status = `there is already a variant called ${key}`;
+    editor.statusBad = true;
+    return;
+  }
   // Read the selection BEFORE the write: setVariants drops a selection whose name
   // has gone, and under a rename the old name always has.
   const wasShowing = editor.variant === from;

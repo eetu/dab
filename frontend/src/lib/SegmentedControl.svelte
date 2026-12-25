@@ -16,7 +16,7 @@
     label: string;
     /** Fill the row rather than sitting at its natural width. */
     fill?: boolean;
-    /** Drawn before each label, and instead of it in a narrow window. */
+    /** Drawn before each label. */
     icon?: Snippet<[T]>;
     /** Why it cannot be used now: greyed, with this as the tooltip. */
     disabled?: string | null;
@@ -44,7 +44,7 @@
       onclick={() => onchange(o.id)}
     >
       {@render icon?.(o.id)}
-      <span class:word={icon}>{o.label}</span>
+      <span>{o.label}</span>
     </button>
   {/each}
 </div>
@@ -86,11 +86,6 @@
   button:disabled {
     opacity: 0.45;
     cursor: default;
-  }
-  @media (max-width: 1280px) {
-    .word {
-      display: none;
-    }
   }
   button.on {
     background: var(--halo-accent-soft);

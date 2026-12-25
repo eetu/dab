@@ -15,8 +15,11 @@
     ["Arrows (⇧ ×10)", "Nudge the selection or the picked part; otherwise step frames"],
     ["⌫", "Delete the selection or the picked part"],
     [", / .", "Previous / next frame"],
+    ["< / >", "Previous / next slice"],
     ["P / N", "Play or stop · onion skin"],
-    ["T / ⇧N", "A sprite in depth: front, top or side · the slices either side"],
+    ["T", "Draw a sprite in depth from the front, the top or the side"],
+    ["⇧N", "Show or hide the slices either side"],
+    ["⇧M", "Select through to the other side, or on this slice only"],
     ["⇧K / ⌥K", "Show or hide the marks · clear them, or put them back"],
     ["Space-drag / ⌘-wheel", "Pan · zoom at the cursor (0 fits, + and − step)"],
     ["⌥-click", "Take the colour under the cursor, with any tool"],
@@ -43,7 +46,8 @@
       <p>
         A part is a grid of its own placed on the sprite, such as a door or a lamp, with its own
         frames. A borrowed part draws another sprite in the folder, so one wheel can serve every
-        car. With Move (V), click a part to pick it and drag it into place.
+        car. With Move (V), click a part to pick it and drag it into place, or double-click it to
+        pick a shape in it.
       </p>
       <h3>Frames and animations</h3>
       <p>
@@ -54,12 +58,20 @@
       <h3>Depth</h3>
       <p>
         Slices give a sprite depth, for a game that reads it as voxels. Each is the same grid one
-        voxel further on, and the sprite's ⋯ adds one. Front, Top and Side in the header cut the
+        voxel further on, and the sprite's ⋯ adds one. Front, Top and Side above the canvas cut the
         same voxels along another axis, so you can draw a car's flank, its roof and its nose each
         flat on. The 3D panel shows the whole thing: drag to turn it, pinch to zoom in on a detail,
         and it turns about that. Cut it from a side there to look inside, and drag the dashed line
         to move the cut. The canvas turns to that side and shows the slice it is cut at, unless you
         shut the eye beside the slider.
+      </p>
+      <p>
+        To move a piece that runs through the slices, such as a car's rear pillars with the window
+        and the roof between them, press ⇧M, or the button under Move: <em>
+          Select through to the other side
+        </em>. The canvas then shows the other slices dimmed, and one box moves, copies or deletes
+        the piece on all of them. To close the gap a move leaves, copy a strip from beside it, paste
+        and drag it in.
       </p>
       <p>
         To line up what you draw across slices, lay a mark (K) on one: a spot, a line, or from the
@@ -95,7 +107,12 @@
       <h3>Tools</h3>
       <ul>
         {#each TOOLS as t (t.id)}
-          <li><kbd>{t.key.toUpperCase()}</kbd> <strong>{t.label}</strong> — {t.hint}</li>
+          <li>
+            <kbd>{t.key.toUpperCase()}</kbd> <strong>{t.label}</strong> — {t.hint}
+            {#each t.more ?? [] as [press, does] (press)}
+              <span class="more"><kbd>{press}</kbd> {does}</span>
+            {/each}
+          </li>
         {/each}
       </ul>
       <h3>Keys</h3>
@@ -180,6 +197,11 @@
     font-size: 0.68rem;
     text-align: center;
     color: var(--halo-text-main);
+  }
+  .more {
+    display: block;
+    margin: 0.15rem 0 0 1.4rem;
+    color: var(--halo-text-muted);
   }
   code {
     font-family: ui-monospace, monospace;

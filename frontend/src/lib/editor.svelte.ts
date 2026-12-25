@@ -25,6 +25,7 @@ export {
   flipSelection,
   nudgeSelection,
   pasteClipboard,
+  sizeOf,
 } from "./editor/blocks.svelte";
 export {
   addCycle,
@@ -45,8 +46,16 @@ export {
   putBack,
   rename,
   selectNode,
+  stepSlice,
 } from "./editor/document.svelte";
-export { fillAt, paint, pickAt, setTool, strokePoints } from "./editor/drawing.svelte";
+export {
+  fillAt,
+  paint,
+  pickAt,
+  setTool,
+  strokePoints,
+  toggleThrough,
+} from "./editor/drawing.svelte";
 export { exportImage, type ExportKind, exportPlan } from "./editor/export.svelte";
 export { addFrame, duplicateFrame, moveFrame, removeFrame } from "./editor/frames.svelte";
 export { canRedo, canUndo, history, redoEdit, undoEdit } from "./editor/history.svelte";
@@ -115,6 +124,7 @@ export {
 export {
   afloat,
   boxOn,
+  cellsOf,
   clearSelection,
   clipboard,
   dropPaste,
@@ -130,18 +140,21 @@ export {
   selection,
   selectShapeAt,
   selectShapes,
+  setThrough,
 } from "./editor/selection.svelte";
 export {
   addSlice,
   FACES,
   inDepth,
   neighbourSlices,
+  noNeighbours,
   recutSlices,
   removeSlice,
   renameSlice,
+  sliceNow,
   stackSlices,
 } from "./editor/slices.svelte";
-export { editor, type Tool, TOOLS } from "./editor/state.svelte";
+export { editor, type More, SELECTING, type Tool, TOOLS } from "./editor/state.svelte";
 export {
   activeHidden,
   activeNode,
@@ -149,12 +162,17 @@ export {
   allNodes,
   blocked,
   frameOf,
+  goesThrough,
+  gridsNow,
   nodeOrigin,
+  noThrough,
+  onSlices,
   parentNode,
   partAt,
   pathKey,
   readOnly,
   resolvePart,
+  rowsInSight,
   sheet,
   stageBox,
   stageNode,
@@ -166,6 +184,7 @@ export {
   type Axis,
   beginTurn,
   cancelTurn,
+  ONE_SLICE,
   setAxis,
   setHinge,
   setTurn,

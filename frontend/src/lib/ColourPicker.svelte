@@ -231,7 +231,7 @@
   .alpha {
     background:
       linear-gradient(to right, transparent, var(--solid)),
-      repeating-conic-gradient(#3a3a3a 0% 25%, #1e1e1e 0% 50%) 0 0 / 8px 8px;
+      repeating-conic-gradient(var(--clear) 0% 25%, var(--ground) 0% 50%) 0 0 / 8px 8px;
   }
   .dot,
   .grip {
@@ -265,7 +265,7 @@
     box-shadow: 0 0 0 1px var(--halo-border);
     background:
       linear-gradient(var(--fill), var(--fill)),
-      repeating-conic-gradient(#3a3a3a 0% 25%, #1e1e1e 0% 50%) 0 0 / 8px 8px;
+      repeating-conic-gradient(var(--clear) 0% 25%, var(--ground) 0% 50%) 0 0 / 8px 8px;
   }
   .hex {
     flex: 1;

@@ -7,13 +7,15 @@ import {
   nodeAt,
   type Part,
   type Placement,
+  seenThrough,
   sliceOf,
+  slicePath,
   type SpriteBody,
   type SpriteFile,
   withNode,
 } from "dab-core";
 
-import { editor } from "./state.svelte";
+import { editor, SELECTING } from "./state.svelte";
 
 // Every operation in the editor is applied to the node at `editor.path` through
 // `withNode`, so a tool that knows nothing about parts edits one correctly. The
@@ -192,13 +194,53 @@ export function blocked(): boolean {
   return !!why;
 }
 
+/** Whether a node is one of a sprite's slices, its own grid the front one. */
+export const onSlices = (path: readonly string[] = editor.path): boolean =>
+  !!editor.sprite.slices?.length && (!path.length || sliceOf(path) !== null);
+
+/** Why nothing here can be selected through every slice, or null. */
+export const noThrough = (): string | null =>
+  onSlices() ? null : `a ${levelOf(editor.path) === null ? "part" : "level"} has no slices`;
+
+/** Whether a selection there goes through every slice. Only with a tool that selects in hand, so
+ *  nothing is cut from the other slices while the pencil is. */
+export const goesThrough = (path: readonly string[] = editor.path): boolean =>
+  editor.through && SELECTING.includes(editor.tool) && onSlices(path);
+
+/** The frame in hand of a node. */
+export type Grid = { path: string[]; rows: string[] };
+
+/** What a selection's verbs work on: the grid in hand, or that of every slice, the front first. */
+export function gridsNow(through = goesThrough()): Grid[] {
+  if (!through) return [{ path: [...editor.path], rows: rowsNow() }];
+  const at = frameNow();
+  const slices = editor.sprite.slices ?? [];
+  return [
+    { path: [], rows: editor.sprite.frames[at] },
+    ...slices.map((s, i) => ({ path: slicePath(i + 1), rows: s.frames[at] })),
+  ].filter(({ path }) => !editor.hidden[pathKey(path)]);
+}
+
+/** What there is to select by looking: the frame in hand, or every slice looked through. */
+export const rowsInSight = (): string[] =>
+  goesThrough() ? seenThrough(gridsNow().map(({ rows }) => rows)) : rowsNow();
+
+/** The sprite with the frame in hand of these nodes replaced. */
+export const withGrids = (grids: readonly Grid[]): SpriteFile => {
+  const at = frameNow();
+  return grids.reduce(
+    (sprite, { path, rows }) =>
+      withNode(sprite, path, (n) => ({
+        ...n,
+        frames: n.frames.map((f, i) => (i === at ? rows : f)),
+      })),
+    editor.sprite,
+  );
+};
+
 /** The sprite with one frame of the active node replaced. Every tool ends here,
  *  and none of them has to know whether it is drawing on a body or a door. */
-export const withFrame = (rows: string[]): SpriteFile =>
-  withNode(editor.sprite, editor.path, (n) => ({
-    ...n,
-    frames: n.frames.map((f, i) => (i === frameNow() ? rows : f)),
-  }));
+export const withFrame = (rows: string[]): SpriteFile => withGrids([{ path: editor.path, rows }]);
 
 /** The node above the active one. */
 export const parentNode = (): SpriteBody | null =>

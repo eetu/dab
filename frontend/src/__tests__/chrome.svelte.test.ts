@@ -4,7 +4,9 @@ import { beforeEach, expect, test } from "vitest";
 
 import App from "../App.svelte";
 import { editor, loadSprite } from "../lib/editor.svelte";
-import { setTheme, theme } from "../lib/theme.svelte";
+import { panels, toggleFold } from "../lib/panels.svelte";
+import { recallPrefs } from "../lib/persist";
+import { setBackdrop, setTheme, theme } from "../lib/theme.svelte";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -20,6 +22,7 @@ beforeEach(async () => {
       unmount(mounted);
       host.remove();
       setTheme("auto");
+      setBackdrop("auto");
     },
   };
   await sleep(60);
@@ -36,7 +39,6 @@ test("the theme switch writes the attribute the tokens read", async () => {
   setTheme("auto");
   expect(["light", "dark"]).toContain(document.documentElement.dataset.theme);
   // And the choice survives a "reload" (a fresh read of prefs).
-  const { recallPrefs } = await import("../lib/persist");
   expect(recallPrefs().theme).toBe("auto");
 });
 
@@ -97,7 +99,6 @@ test("a first visit opens the help by itself, once", async () => {
   ) as HTMLButtonElement;
   draw.click();
   await sleep(40);
-  const { recallPrefs } = await import("../lib/persist");
   expect(recallPrefs().seenHelp).toBe(true);
   unmount(mounted);
   host.remove();
@@ -147,4 +148,31 @@ test("the header's controls are all one height", async () => {
   );
   expect(all.length).toBeGreaterThan(8);
   expect(new Set(all.map((el) => el.getBoundingClientRect().height)).size).toBe(1);
+});
+
+test("the backdrop goes by the theme, until one is picked", async () => {
+  const cell = [["A"]];
+  const deep = { frames: cell, slices: [{ frames: cell }] };
+  loadSprite({ name: "box", w: 1, h: 1, palette: { A: "#ff0000" }, ...deep }, "box.json");
+  if (panels.folded.voxels) toggleFold("voxels");
+  await sleep(40);
+  const seenOn = () =>
+    [".stage", '[data-testid="voxels"]'].map((at) => {
+      const { backgroundImage } = getComputedStyle(app.host.querySelector(at)!);
+      return backgroundImage.includes("rgb(236, 236, 240)") ? "light" : "dark";
+    });
+  const choices = '[aria-label="What the sprite is seen against"]';
+  const pick = (label: string) =>
+    app.host.querySelector<HTMLElement>(`${choices} [aria-label="${label}"]`)!.click();
+  setTheme("light");
+  expect(seenOn()).toEqual(["light", "light"]);
+  setTheme("dark");
+  expect(seenOn()).toEqual(["dark", "dark"]);
+  pick("Light");
+  expect(seenOn()).toEqual(["light", "light"]);
+  expect(recallPrefs().backdrop).toBe("light");
+  setTheme("light");
+  pick("Dark");
+  expect(seenOn()).toEqual(["dark", "dark"]);
+  toggleFold("voxels");
 });

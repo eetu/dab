@@ -17,9 +17,18 @@
   import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import ZoomOut from "@lucide/svelte/icons/zoom-out";
 
-  import { editor, setTool, type Tool, TOOLS } from "./editor.svelte";
+  import {
+    editor,
+    goesThrough,
+    noThrough,
+    setTool,
+    toggleThrough,
+    type Tool,
+    TOOLS,
+  } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import { panels, toggleLoupe } from "./panels.svelte";
+  import ThroughIcon from "./ThroughIcon.svelte";
   import { cell, fitStage, zoomIn, zoomOut } from "./viewport.svelte";
 
   const ICONS: Record<Tool, typeof Pencil> = {
@@ -44,7 +53,10 @@
     <IconButton
       pill
       label={t.label}
-      hint={`${t.label} — ${t.hint} (${t.key.toUpperCase()})`}
+      hint={[
+        `${t.label} — ${t.hint} (${t.key.toUpperCase()})`,
+        ...(t.more ?? []).map(([press, does]) => `${press} ${does}`),
+      ].join("\n")}
       active={editor.tool === t.id}
       onclick={() => setTool(t.id)}
     >
@@ -53,6 +65,20 @@
            where a tooltip is discovery: the letter is how these get learned. -->
       <span class="key" class:lit={editor.tool === t.id}>{t.key}</span>
     </IconButton>
+    <!-- Under the two it is for, on a sprite with another side to go through to. -->
+    {#if t.id === "move" && editor.sprite.slices?.length}
+      <IconButton
+        pill
+        label="Select through to the other side"
+        hint={noThrough() ?? "Move, copy or delete on every slice at once (⇧M)"}
+        disabled={!!noThrough()}
+        active={goesThrough()}
+        onclick={toggleThrough}
+      >
+        <span class="raised"><ThroughIcon /></span>
+        <span class="key" class:lit={goesThrough()}>⇧m</span>
+      </IconButton>
+    {/if}
   {/each}
 
   <div class="sep"></div>
@@ -110,6 +136,10 @@
     text-transform: uppercase;
     color: var(--halo-text-light);
     pointer-events: none;
+  }
+  /* Clear of a shortcut two characters wide. */
+  .raised {
+    translate: -2px -3px;
   }
   .key.lit {
     color: var(--halo-accent);

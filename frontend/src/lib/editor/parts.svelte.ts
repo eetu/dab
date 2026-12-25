@@ -20,9 +20,9 @@ import {
 
 import { commit, settle } from "./history.svelte";
 import { shiftMarks } from "./marks.svelte";
-import { clearSelection, hasSelection, selection } from "./selection.svelte";
+import { cellsNow, clearSelection, hasSelection, takes } from "./selection.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, frameOf, partAt, pathKey, resolvePart } from "./tree.svelte";
+import { activeNode, frameOf, partAt, pathKey, resolvePart, rowsNow } from "./tree.svelte";
 
 // A part is a placement plus a body, and both live in the parent — so adding,
 // moving and removing one is an edit to the node above it. That is what keeps a
@@ -79,7 +79,8 @@ export function addPart(spec: {
  */
 export function partFromSelection(name: string, lift = false): string | null {
   if (!hasSelection() || onLevel()) return null;
-  const pts = [...selection.cells].map((k) => k.split(",").map(Number) as [number, number]);
+  const rows = rowsNow();
+  const pts = cellsNow().filter(([x, y]) => takes(rows, x, y));
   const made = liftPart(activeNode(), name, pts, { cut: lift });
   if (!made) return null;
   commit(withNode(editor.sprite, editor.path, () => made.node));

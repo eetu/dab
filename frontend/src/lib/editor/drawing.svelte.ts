@@ -1,4 +1,5 @@
 import {
+  depthOf,
   ellipsePoints,
   floodPoints,
   linePoints,
@@ -9,9 +10,9 @@ import {
 
 import { commit } from "./history.svelte";
 import { perspective } from "./perspective.svelte";
-import { clearSelection, dropFloat, SELECTING } from "./selection.svelte";
-import { editor, type Tool } from "./state.svelte";
-import { blocked, rowsNow, withFrame } from "./tree.svelte";
+import { clearSelection, dropFloat, setThrough, takeUpSelect } from "./selection.svelte";
+import { editor, SELECTING, type Tool } from "./state.svelte";
+import { blocked, goesThrough, noThrough, rowsNow, withFrame } from "./tree.svelte";
 import { turning } from "./turn.svelte";
 
 /** What a tool paints with — the eraser is a pencil loaded with transparent. */
@@ -80,4 +81,19 @@ export function setTool(tool: Tool) {
   if (turning.on || perspective.on) return;
   if (!SELECTING.includes(tool)) clearSelection();
   editor.tool = tool;
+}
+
+/** Select through to the other side, or this slice alone. With a tool in hand that does not
+ *  select, Select is taken up, going through. */
+export function toggleThrough() {
+  if (turning.on || perspective.on) return;
+  const why = noThrough();
+  if (!why) {
+    const on = !goesThrough();
+    takeUpSelect();
+    setThrough(on);
+    const n = depthOf(editor.sprite);
+    editor.status = on ? `selecting on all ${n} slices` : "selecting on this slice only";
+  } else editor.status = why;
+  editor.statusBad = !!why;
 }

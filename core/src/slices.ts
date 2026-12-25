@@ -1,10 +1,23 @@
 import { cutOf, gridOf, uncuttable, wayOf } from "./cuts.ts";
-import { depthOf, type Slice, type SpriteBody, type Way } from "./format.ts";
+import { depthOf, type Slice, type SpriteBody, TRANSPARENT, type Way } from "./format.ts";
 import { patch } from "./patch.ts";
 
 // Slices: a sprite in depth (see `Slice`). A new one is a copy of the one in front of it, as a
 // new level is derived and then drawn over: what lies a voxel further back mostly has the
 // outline of what lies in front of it, and redrawing that from nothing is the slow part.
+
+/** Grids of one size, the front first, looked through as if empty cells were clear: at each place
+ *  the first cell with anything in it. */
+export function seenThrough(grids: readonly (readonly string[])[]): string[] {
+  const [front = [], ...behind] = grids;
+  return front.map((row, y) =>
+    [...row]
+      .map((ch, x) =>
+        ch === TRANSPARENT ? (behind.find((rows) => rows[y][x] !== TRANSPARENT)?.[y][x] ?? ch) : ch,
+      )
+      .join(""),
+  );
+}
 
 /** `way` as a file writes it: `back` goes without saying. */
 const stackOf = (way: Way) => (way === "back" ? undefined : way);

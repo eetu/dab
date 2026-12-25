@@ -1,5 +1,6 @@
 import {
   allCells,
+  depthOf,
   type Flip,
   flipBody,
   flipRows,
@@ -9,25 +10,105 @@ import {
   stampRows,
   TRANSPARENT,
 } from "dab-core";
-import { SvelteSet } from "svelte/reactivity";
 
 import { commit, commitNode, undoEdit } from "./history.svelte";
 import {
+  cellsNow,
   clipboard,
   dropFloat,
+  emptySelection,
   floating,
   hasSelection,
   heldFloat,
   holdFloat,
+  type Lift,
+  picksNow,
   selection,
   setSelection,
+  takes,
+  takeUpSelect,
 } from "./selection.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, blocked, frameNow, rowsNow, withFrame } from "./tree.svelte";
+import {
+  activeNode,
+  blocked,
+  frameNow,
+  goesThrough,
+  gridsNow,
+  pathKey,
+  rowsNow,
+  withGrids,
+} from "./tree.svelte";
 
 // What is done WITH a selection: move, wipe, copy, cut, paste, flip. Apart from
 // selection.svelte.ts because undo has to let go of a float — so the selection
 // sits below history, and the verbs that commit sit above it.
+
+type Point = [number, number];
+
+const painted = ({ ch }: { ch: string }) => ch !== TRANSPARENT;
+
+/** The cells selected that are on the grid: a block half over the edge lost that half. */
+function pointsPicked(): Point[] {
+  const { w, h } = activeNode();
+  return cellsNow().filter(([x, y]) => x >= 0 && y >= 0 && x < w && y < h);
+}
+
+const cornerOf = (pts: readonly Point[]) => ({
+  x: Math.min(...pts.map(([x]) => x)),
+  y: Math.min(...pts.map(([, y]) => y)),
+});
+
+/** A grid without what it gives up of those cells. */
+const without = (rows: string[], pts: Point[]) =>
+  setPixels(
+    rows,
+    pts.filter(([x, y]) => takes(rows, x, y)),
+    TRANSPARENT,
+  );
+
+/** What a grid gives up of those cells, the ones it keeps left empty: as big a block, and lying the
+ *  same, whichever grid it is out of. */
+const stampOf = (rows: string[], pts: Point[]) =>
+  readStamp(
+    setPixels(
+      rows,
+      pts.filter(([x, y]) => !takes(rows, x, y)),
+      TRANSPARENT,
+    ),
+    pts,
+  );
+
+/** Those cells lifted out of every grid the selection is of. */
+const liftAll = (pts: Point[]): Lift[] =>
+  gridsNow().map(({ path, rows }) => ({
+    path,
+    stamp: stampOf(rows, pts),
+    base: without(rows, pts),
+  }));
+
+/** How many slices something was done on, to say; where only one was asked, nothing. */
+const sayOn = (what: string, n: number) => {
+  if (!goesThrough()) return;
+  editor.status = `${what} on ${n} of ${depthOf(editor.sprite)} slices`;
+};
+
+/** The sprite with every lift put down at `x`, `y`, over what it was lifted from. */
+const putDown = (lifts: Lift[], x: number, y: number) =>
+  withGrids(lifts.map(({ path, stamp, base }) => ({ path, rows: stampCells(base, stamp, x, y) })));
+
+/** Empty those cells of every grid. On how many there was something. */
+function wipe(pts: Point[]): number {
+  const grids = gridsNow();
+  const next = grids.map(({ path, rows }) => ({ path, rows: without(rows, pts) }));
+  const drawn = next.filter(({ rows }, i) => rows !== grids[i].rows).length;
+  if (drawn) commit(withGrids(next));
+  return drawn;
+}
+
+/** How big a block is, to say. */
+export const sizeOf = (w: number, h: number, through = goesThrough()) =>
+  `${w}×${h}${through ? `×${depthOf(editor.sprite)}` : ""}`;
 
 /**
  * Take a floating paste back out — what Escape means while one floats.
@@ -41,7 +122,7 @@ export function cancelPaste() {
   if (!floating.on) return;
   dropFloat();
   undoEdit();
-  selection.cells = new SvelteSet();
+  emptySelection();
 }
 
 /**
@@ -57,25 +138,21 @@ export function nudgeSelection(dx: number, dy: number) {
     dropFloat();
     float = null;
   }
-  const rows = rowsNow();
   if (!float) {
-    const pts = [...selection.cells].map((k) => k.split(",").map(Number) as [number, number]);
-    const stamp = readStamp(rows, pts);
-    const base = setPixels(rows, pts, TRANSPARENT);
-    commit(withFrame(base));
-    float = holdFloat({ stamp, base, x: selection.x0, y: selection.y0, frame: frameNow() });
+    const pts = pointsPicked();
+    if (!pts.length) return;
+    const lifts = liftAll(pts);
+    commit(withGrids(lifts.map(({ path, base }) => ({ path, rows: base }))));
+    sayOn("moved", lifts.filter(({ stamp }) => stamp.cells.some(painted)).length);
+    float = holdFloat({ lifts, ...cornerOf(pts), frame: frameNow() });
   }
   float.x += dx;
   float.y += dy;
-  editor.sprite = withFrame(stampCells(float.base, float.stamp, float.x, float.y));
+  editor.sprite = putDown(float.lifts, float.x, float.y);
   editor.dirty = true;
   // The marquee travels with the pixels.
-  const moved = [...selection.cells].map((k) => {
-    const [x, y] = k.split(",").map(Number);
-    return [x + dx, y + dy] as [number, number];
-  });
   const flash = selection.flash;
-  setSelection(moved);
+  setSelection(picksNow().map(([x, y, ch]) => [x + dx, y + dy, ch] as const));
   selection.flash = flash; // a move is not a fresh pick; don't re-flash it
 }
 
@@ -83,37 +160,37 @@ export function nudgeSelection(dx: number, dy: number) {
 export function deleteSelection() {
   if (!hasSelection() || blocked()) return;
   dropFloat();
-  const rows = rowsNow();
-  const pts = [...selection.cells].map((k) => k.split(",").map(Number) as [number, number]);
-  const next = setPixels(rows, pts, TRANSPARENT);
-  if (next !== rows) commit(withFrame(next));
+  const drawn = wipe(pointsPicked());
+  if (drawn) sayOn("deleted", drawn);
 }
 
 /** What copy and cut take: the selection, or the whole frame when nothing is
  *  selected — copying the last frame onto the next is the commonest copy in an
  *  animation, and it should not need ⌘A first. */
-function copyTarget(): { pts: [number, number][]; what: string } {
+function copyTarget(): { pts: Point[]; what: string } {
   if (hasSelection()) {
-    const pts = [...selection.cells].map((k) => k.split(",").map(Number) as [number, number]);
-    return { pts, what: `${selection.x1 - selection.x0 + 1}×${selection.y1 - selection.y0 + 1}` };
+    const { x0, y0, x1, y1 } = selection;
+    return { pts: pointsPicked(), what: sizeOf(x1 - x0 + 1, y1 - y0 + 1) };
   }
   const { w, h } = activeNode();
-  return { pts: allCells(w, h), what: `frame ${frameNow() + 1}` };
+  const deep = goesThrough() ? " of every slice" : "";
+  return { pts: allCells(w, h), what: `frame ${frameNow() + 1}${deep}` };
 }
 
 /** Copy the selection, or the whole frame. False when there was nothing to take:
  *  stamps are matte, so a block of nothing would paste as nothing. */
 export function copySelection(): boolean {
   const { pts, what } = copyTarget();
-  const rows = rowsNow();
-  if (pts.every(([x, y]) => (rows[y]?.[x] ?? TRANSPARENT) === TRANSPARENT)) {
+  const grids = gridsNow();
+  const stamps = grids.map(({ path, rows }) => ({ path, stamp: stampOf(rows, pts) }));
+  if (!stamps.some(({ stamp }) => stamp.cells.some(painted))) {
     editor.status = `nothing to copy — ${hasSelection() ? "the selection" : what} is empty`;
     editor.statusBad = true;
     return false;
   }
-  clipboard.stamp = readStamp(rows, pts);
-  clipboard.x = Math.min(...pts.map(([x]) => x));
-  clipboard.y = Math.min(...pts.map(([, y]) => y));
+  clipboard.stamp = stampOf(rowsNow(), pts);
+  clipboard.deep = goesThrough() ? stamps : null;
+  ({ x: clipboard.x, y: clipboard.y } = cornerOf(pts));
   editor.status = `copied ${what}`;
   editor.statusBad = false;
   return true;
@@ -125,8 +202,7 @@ export function cutSelection() {
   const { pts, what } = copyTarget();
   if (!copySelection()) return;
   dropFloat();
-  const rows = rowsNow();
-  commit(withFrame(setPixels(rows, pts, TRANSPARENT)));
+  wipe(pts);
   editor.status = `cut ${what}`;
 }
 
@@ -144,20 +220,31 @@ export function cutSelection() {
  *
  * Moving your OWN selection is different and stays a lift: those pixels were
  * picked up, so the hole they leave is the point.
+ *
+ * What was copied through every slice goes back on the slices it came from, while the
+ * selection still goes through them; else only the slice in hand gets its own.
  */
 export function pasteClipboard(at?: { x: number; y: number }) {
   const stamp = clipboard.stamp;
   if (!stamp?.cells.length || blocked()) return;
   dropFloat();
+  takeUpSelect();
   const x = at?.x ?? (hasSelection() ? selection.x0 : clipboard.x);
   const y = at?.y ?? (hasSelection() ? selection.y0 : clipboard.y);
-  const rows = rowsNow();
+  const deep = goesThrough() ? clipboard.deep : null;
+  const stampAt = (path: string[]) =>
+    deep ? deep.find((d) => pathKey(d.path) === pathKey(path))?.stamp : stamp;
+  const grids = deep ? gridsNow() : [{ path: [...editor.path], rows: rowsNow() }];
+  const lifts = grids.flatMap(({ path, rows }) => {
+    const own = stampAt(path);
+    return own ? [{ path, stamp: own, base: rows }] : [];
+  });
   // One undo entry covers the paste and wherever it is shoved to afterwards.
-  commit(withFrame(stampCells(rows, stamp, x, y)));
-  holdFloat({ stamp, base: rows, x, y, frame: frameNow() });
+  commit(putDown(lifts, x, y));
+  holdFloat({ lifts, x, y, frame: frameNow() });
   floating.on = true;
   floating.frame = frameNow();
-  setSelection(stamp.cells.map((c) => [x + c.dx, y + c.dy] as [number, number]));
+  setSelection(stamp.cells.map((c) => [x + c.dx, y + c.dy] as Point));
 }
 
 // ---------- flip ----------
@@ -175,19 +262,22 @@ export function pasteClipboard(at?: { x: number; y: number }) {
 export function flipSelection(dir: Flip) {
   if (!hasSelection() || blocked()) return;
   dropFloat();
-  const rows = rowsNow();
-  const pts = [...selection.cells].map((k) => k.split(",").map(Number) as [number, number]);
-  const stamp = readStamp(rows, pts);
-  const flipped = readStamp(flipRows(stampRows(stamp), dir), allCells(stamp.w, stamp.h));
-  const base = setPixels(rows, pts, TRANSPARENT);
-  const x = selection.x0;
-  const y = selection.y0;
-  commit(withFrame(stampCells(base, flipped, x, y)));
-  holdFloat({ stamp: flipped, base, x, y, frame: frameNow() });
+  const pts = pointsPicked();
+  if (!pts.length) return;
+  const lifts = liftAll(pts).map(({ stamp, ...rest }) => ({
+    ...rest,
+    stamp: readStamp(flipRows(stampRows(stamp), dir), allCells(stamp.w, stamp.h)),
+  }));
+  const { x, y } = cornerOf(pts);
+  // A block picked by colour is of that colour still.
+  const [[, , ch]] = picksNow();
+  const only = picksNow().every((p) => p[2] === ch) ? ch : null;
+  commit(putDown(lifts, x, y));
+  holdFloat({ lifts, x, y, frame: frameNow() });
   setSelection(
-    flipped.cells
-      .filter((c) => c.ch !== TRANSPARENT)
-      .map((c) => [x + c.dx, y + c.dy] as [number, number]),
+    lifts.flatMap(({ stamp }) =>
+      stamp.cells.filter(painted).map((c) => [x + c.dx, y + c.dy, only] as const),
+    ),
   );
 }
 

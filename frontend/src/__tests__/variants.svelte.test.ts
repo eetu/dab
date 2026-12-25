@@ -107,3 +107,74 @@ test("the canvas paints the shown variant, not the palette", async () => {
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
   expect([r, g, b]).toEqual([0, 255, 255]);
 });
+
+const chip = (says: string) =>
+  app.host.querySelector(`[aria-label="${says}"]`)!.closest("li") as HTMLElement;
+const nameField = () =>
+  app.host.querySelector('[aria-label^="Name of"]') as HTMLInputElement | null;
+const swatch = (says: string) =>
+  getComputedStyle(chip(says).querySelector(".swatch")!).backgroundImage;
+const rename = async (says: string, to: string, key: string) => {
+  chip(says)
+    .querySelector(".label")!
+    .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  await sleep(20);
+  const field = nameField()!;
+  expect(document.activeElement).toBe(field);
+  field.value = to;
+  field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  await sleep(20);
+};
+
+test("a press on a chip shows its variant, whose swatch has the colours that set it apart", async () => {
+  addVariant("cyan");
+  setVariantColour("cyan", "A", "#00ffff");
+  editor.variant = null;
+  await sleep(20);
+  (chip("Show variant cyan").querySelector(".label") as HTMLElement).click();
+  await sleep(20);
+  expect(editor.variant).toBe("cyan");
+  expect(chip("Show variant cyan").classList.contains("on")).toBe(true);
+  // B is the same in both, so it is in neither swatch.
+  expect(swatch("Show variant cyan")).toBe(
+    "linear-gradient(to right, rgb(0, 255, 255) 0%, rgb(0, 255, 255) 100%)",
+  );
+  expect(swatch("Show the palette")).toBe(
+    "linear-gradient(to right, rgb(255, 0, 0) 0%, rgb(255, 0, 0) 100%)",
+  );
+});
+
+test("double-click on a name edits it: Enter takes it, Escape leaves it as it was", async () => {
+  addVariant("cyan");
+  await sleep(20);
+  await rename("Show variant cyan", "ice", "Escape");
+  expect([nameField(), Object.keys(editor.sprite.variants!)]).toEqual([null, ["cyan"]]);
+  await rename("Show variant cyan", "ice", "Enter");
+  expect([nameField(), Object.keys(editor.sprite.variants!)]).toEqual([null, ["ice"]]);
+
+  addVariant("rust");
+  await sleep(20);
+  await rename("Show variant rust", "ice", "Enter");
+  expect(Object.keys(editor.sprite.variants!)).toEqual(["ice", "rust"]);
+  expect(editor.status).toBe("there is already a variant called ice");
+});
+
+test("a chip's menu renames in place, and is the same from its button", async () => {
+  addVariant("cyan");
+  await sleep(20);
+  const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  const said = () => items().map((i) => i.textContent!.trim());
+  chip("Show variant cyan").dispatchEvent(
+    new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+  );
+  await sleep(20);
+  const pointed = said();
+  (app.host.querySelector('[aria-label="Actions for cyan"]') as HTMLElement).click();
+  await sleep(20);
+  expect(said()).toEqual(pointed);
+  items()
+    .find((i) => i.textContent!.includes("Rename"))!
+    .click();
+  await sleep(60);
+  expect(document.activeElement).toBe(nameField());
+});

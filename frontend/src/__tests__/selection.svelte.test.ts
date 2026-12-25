@@ -432,7 +432,7 @@ test("⇧ adds a shape under Move, takes it out again, and adds a box under Sele
   press([6, 4]);
   expect(selection.cells.size).toBe(5);
   press([2, 2]);
-  expect([...selection.cells]).toEqual(["6,4"]);
+  expect([...selection.cells.keys()]).toEqual(["6,4"]);
   setTool("select");
   press([0, 0], [1, 0]);
   expect(selection.cells.size).toBe(3);

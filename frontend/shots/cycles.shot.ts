@@ -5,7 +5,7 @@
 // phases it writes, and a single frame plays with the play bar counting phases.
 import { expect, onTestFinished, test } from "vitest";
 
-import { addVariant, editor, setPlaying } from "../src/lib/editor.svelte";
+import { addVariant, editor, setPlaying, setVariantColour } from "../src/lib/editor.svelte";
 import { open, type Rig } from "./rig";
 
 /** A pool in a rock frame: five blues in diagonal bands, so a turn reads as flow. */
@@ -75,6 +75,19 @@ test("a cycle is one row beside a plain variant, with its menu", async () => {
   );
   await rig.settle();
   await rig.shot("32-cycle-menu");
+});
+
+test("a variant shown, its name being typed over", async () => {
+  const rig = await open(pool());
+  onTestFinished(() => rig.stop());
+  addVariant("night");
+  setVariantColour("night", "A", "#101030");
+  await rig.settle();
+  rig.host
+    .querySelector('[aria-label="Show variant night"] .label')!
+    .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  await rig.settle();
+  await rig.shot("34-variant-name");
 });
 
 test("one frame playing, its colours turning", async () => {

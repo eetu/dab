@@ -823,7 +823,7 @@
   .pick {
     display: block;
     padding: 0;
-    background: #1e1e1e;
+    background: var(--ground);
     border: 0;
     border-radius: 3px;
     cursor: pointer;
@@ -922,7 +922,7 @@
     padding: 1px;
     border: 1px solid transparent;
     border-radius: 3px;
-    background: #1e1e1e;
+    background: var(--ground);
     cursor: pointer;
   }
   .cel:hover {

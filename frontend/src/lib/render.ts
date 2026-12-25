@@ -34,7 +34,8 @@ const DIM_ALPHA = 0.72;
  *  to read as background that the art looked broken; most of the work is
  *  better done by draining the colour and leaving the shape solid. */
 const DIM_DESATURATE = 0.55;
-const OUTLINE_INK = "rgba(190,205,225,0.55)";
+/** Between dark and light, for it to show on either backdrop. */
+const OUTLINE_INK = "rgba(112,134,170,0.8)";
 
 /** A colour with most of its chroma taken out, kept at the same lightness —
  *  and at the same opacity, which is a property of the material rather than a

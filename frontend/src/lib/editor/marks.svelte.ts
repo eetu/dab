@@ -11,7 +11,7 @@ import {
 } from "dab-core";
 
 import type { Along } from "./history.svelte";
-import { selection } from "./selection.svelte";
+import { cellsNow } from "./selection.svelte";
 import { editor } from "./state.svelte";
 import { nodeOrigin } from "./tree.svelte";
 
@@ -64,12 +64,7 @@ export const markLine = (from: Cell, to: Cell) => lay(linePoints(from.x, from.y,
 /** The outline of what is selected. */
 export function markSelection() {
   const o = nodeOrigin(editor.path);
-  lay(
-    [...selection.cells].map((k) => {
-      const [x, y] = k.split(",").map(Number);
-      return [x + o.x, y + o.y] as const;
-    }),
-  );
+  lay(cellsNow().map(([x, y]) => [x + o.x, y + o.y] as const));
 }
 
 const covers = (cells: Cell[], x: number, y: number) => cells.some((c) => c.x === x && c.y === y);

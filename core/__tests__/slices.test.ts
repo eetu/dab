@@ -16,6 +16,7 @@ import {
   renameChar,
   renameSlice,
   resizeSprite,
+  seenThrough,
   setColour,
   setPixels,
   slicePath,
@@ -210,4 +211,15 @@ test("a voxel is found again once the thing is cut another way", () => {
       expect(rows?.[p.y]?.[p.x], `${from} to ${to}`).toBe("A");
     }
   }
+});
+
+test("looked through, the first slice with anything there shows", () => {
+  expect(
+    seenThrough([
+      ["A..", "..."],
+      ["BB.", "..."],
+      ["CCC", "..C"],
+    ]),
+  ).toEqual(["ABC", "..C"]);
+  expect(seenThrough([])).toEqual([]);
 });

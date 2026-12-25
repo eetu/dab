@@ -118,14 +118,20 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   A slice's `name` is only a label in the tree and the tool listing; its path stays
   its place, because a slice's identity is how deep it is, and a name in the path
   would let renaming break what a consumer holds.
-- **One solid, three ways to cut it.** `recutSlices` (Front, Top and Side in the header, T, the
+- **One solid, three ways to cut it.** `recutSlices` (Front, Top and Side above the canvas, T, the
   MCP's `recut`) cuts the slices anew along another axis without moving a voxel, since a roof, a
   flank and a nose are each drawn on a grid of their own; `stackSlices` only says which way the
   slices as drawn go. It cuts the file, not the view, so every tool draws on the result unchanged.
   Where a cut's cells lie in the box is `cuts.ts` alone, which `voxelsOf` reads too. A slice's
   name goes with the slice it named, and a sprite with parts or levels is not cut: both lie on the
-  grid as it is. The control is in the header because a folded panel hides its buttons, and the 3D
-  panel starts folded.
+  grid as it is.
+- **What a sprite in depth adds to set is in words, in a row above the canvas** (`DepthBar.svelte`):
+  the side it is drawn from, the slice in hand (`<` `>`), the slices either side, the marks. Not in
+  the header, which is full, nor in the 3D panel, which starts folded; and a row, not a bar over the
+  canvas as a mode has, because it is there all the time and would hide the cells under it.
+- **A tool's other keys are listed with it** (`TOOLS`, `more`), and said in three places: its
+  tooltip, the help, and one line under the canvas while it is in hand. Select through to the other
+  side (⇧M) is a button of its own under Select and Move, since it changes what they take.
 - **An edit both can make is one function in core.** The editor and the MCP call the same
   `mirrorSide` and `flipBody`, so a person and a model get the same result and a fix reaches both.
   A side in them is the thing's own (`Side`, `mirror.ts`), whichever way its slices are cut.
@@ -293,6 +299,10 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   Cut across (`Section`), the half toward the viewer is gone whichever way it is
   turned, and its layers are counted as the slices from that side are, so what is
   seen in there has a slice's number.
+- **The backdrop is dark or light, and so is what is drawn over the art.** It goes by the theme
+  until one is picked (`theme.svelte.ts`), so a light chrome may have a dark one: whatever shows
+  against the art takes its colours from `backdrop.css` (`--ground`, `--line`, `--aid`, `--said`),
+  never the theme's, and white over the art has a shade under it on light (`tint` in `Canvas`).
 - **Prefs are the desk, document state is the drawing.** Tool, onion, grid, fps
   and backdrop persist globally (`sprite-editor:prefs`); the chrome — folded
   panels, hidden regions, the loupe's state — lives beside it
@@ -381,6 +391,14 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   block was copied from — so copying a frame onto the next is ⌘C . ⌘V. A float
   belongs to the frame it was lifted on: stepping away hides its cue, and a nudge
   on another frame bakes it rather than stamping its base over that frame.
+- **A selection is cells, and which grids they are of is asked when a verb runs** (`gridsNow`): the
+  one in hand, or every slice with `editor.through` (⇧M), and that only with Select or Move in hand
+  (`goesThrough`), so the pencil's ⌘X is of its own slice. The verbs in `blocks.svelte.ts` lift,
+  clear and put down a list of grids, and a float holds a `Lift` for each. A cell picked by colour
+  holds the colour (`selection.cells`), and a grid with another there keeps it (`takes`). Going
+  through, a shape or a painted cell is looked for in every slice (`rowsInSight`), those slices are
+  drawn dimmed under the one in hand, and stepping between slices keeps the selection and the float.
+  A turn refuses, since it finds the colours it adds one grid at a time.
 - **Only a paste says it is floating.** A move and a turn both carry a base the
   block was lifted out of, so there is nothing under them to lose; a paste is the
   one sitting over art that is not its own. It is said twice — accent ants where

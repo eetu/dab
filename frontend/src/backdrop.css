@@ -1,0 +1,31 @@
+/* What a sprite is seen against, wherever it is shown: dark or light, by the header's switch
+   (theme.svelte.ts) and not by the theme, as a light chrome may hold art made for the dark. What
+   is drawn over the art, and has to show on it, goes by this too. */
+:root {
+  --ground: #1e1e1e;
+  --checks: #2a2a2a;
+  --around: #101014;
+  /* The checker behind a colour one can see through, plain at a swatch's size. */
+  --clear: #3a3a3a;
+  /* A grid line where there is no art: over art it is white on either. */
+  --line: transparent;
+  /* Aids: parts, hinges, handles. As r g b, for each to have its own alpha. */
+  --aid: 150 205 255;
+  --said: #8a8a8a;
+  --said-quiet: #757575;
+}
+:root[data-backdrop="light"] {
+  --ground: #ececf0;
+  --checks: #e0e0e6;
+  --around: #d6d6dc;
+  --clear: #c6c6ce;
+  --line: rgb(0 0 0 / 0.16);
+  --aid: 30 105 190;
+  --said: #55555c;
+  --said-quiet: #66666e;
+}
+/* `--check` is the checker's size, for the canvas to have a larger one than the panels. */
+.backdrop {
+  background: repeating-conic-gradient(var(--checks) 0% 25%, var(--ground) 0% 50%) 0 0 /
+    var(--check, 8px) var(--check, 8px);
+}
