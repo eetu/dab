@@ -76,8 +76,6 @@ export const space = $state({
   cut: false,
   /** Dragged to near this side, which it turns to if let go. */
   catching: null as Side | null,
-  /** Drawn coarser, to keep up. */
-  moving: false,
   /** Square on again, giving way to the flat canvas. */
   leaving: false,
 });
@@ -87,14 +85,17 @@ export const isTurned = (): boolean => !!space.view && space.looking;
 /** How it is turned, whether that is on the flat canvas or not. */
 export const orbitNow = (): Orbit => space.view ?? SQUARE[editor.side];
 
-/** The voxels of what is open, the frame and colours on show. */
-export const voxelsNow = () =>
+/** The voxels of what is open, the frame and colours on show: read again only once those change, so
+ *  whoever turns it gets the same ones at every step. */
+const solid = $derived(
   voxelsOf(upright(), {
     resolve: resolvePart,
     variant: shownVariant(),
     hidden: (path) => !!editor.hidden[pathKey(path)],
     frame: shownFrame(),
-  });
+  }),
+);
+export const voxelsNow = () => solid;
 
 /** The cut at the slice in hand. */
 export const sectionNow = (): Section | null => {
@@ -150,7 +151,7 @@ export function endLook() {
   cancelAnimationFrame(running);
   running = 0;
   Object.assign(space, {
-    ...{ view: null, light: 1, looking: false, catching: null, moving: false, leaving: false },
+    ...{ view: null, light: 1, looking: false, catching: null, leaving: false },
   });
 }
 
@@ -174,7 +175,7 @@ function turnOver(
   arrive = end ? done : endLook;
   const yaw = near(to.yaw, from.yaw);
   Object.assign(space, {
-    ...{ view: from, light: lit, looking: end > 0, catching: null, moving: true, leaving: false },
+    ...{ view: from, light: lit, looking: end > 0, catching: null, leaving: false },
   });
   let began = -1;
   const step = (now: number) => {
@@ -206,7 +207,6 @@ export function face(side: Side) {
   if (editor.side !== side) return;
   if (still()) return endLook();
   turnOver(from, lit, SQUARE[side], 0, () => {
-    space.moving = false;
     space.leaving = true;
     const began = performance.now();
     const wait = (now: number) => {
@@ -255,7 +255,6 @@ export function turnBy(dx: number, dy: number, from: View, out = false) {
     light: 1,
     looking: true,
     catching: null,
-    moving: dx !== 0 || dy !== 0,
     leaving: false,
   });
   if (space.view) space.catching = sideNear(space.view);
@@ -290,7 +289,6 @@ export const zoomOut = () => zoomView(smaller(zoomNow()), null);
 
 /** The drag is over: near a side it turns square on to that, to be drawn on, and else it stays. */
 export function letGo() {
-  space.moving = false;
   if (space.catching) face(space.catching);
 }
 

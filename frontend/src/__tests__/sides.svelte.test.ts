@@ -1,7 +1,7 @@
 // Turned to be drawn on from another side: the thing and its file stay as they are, and what is
 // drawn from there is in the file where it belongs.
 import { fromJson, type SpriteFile, stackSlices as stacked, toJson } from "dab-core";
-import { mount, unmount } from "svelte";
+import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import App from "../App.svelte";
@@ -26,7 +26,7 @@ import {
   undoEdit,
 } from "../lib/editor.svelte";
 import { keptMarks, keptSides } from "../lib/persist";
-import { endLook, face, isTurned, space, turnBy } from "../lib/space.svelte";
+import { endLook, face, isTurned, space, turnBy, viewNow, voxelsNow } from "../lib/space.svelte";
 import { viewport } from "../lib/viewport.svelte";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -312,6 +312,22 @@ const press = (at: { x: number; y: number }, to = at) => {
   point(pane, "pointermove", ...off(to));
   point(pane, "pointerup", ...off(to));
 };
+
+test("each step of a turn is drawn at once, and the voxels are read once for all of them", () => {
+  turnBy(60, 40, viewNow());
+  flushSync();
+  const from = viewNow();
+  const voxels = voxelsNow();
+  const canvas = host.querySelector<HTMLCanvasElement>(".turned canvas")!;
+  const pictures = new Set([canvas.toDataURL()]);
+  for (let i = 1; i <= 5; i++) {
+    turnBy(i * 12, 0, from);
+    flushSync();
+    pictures.add(canvas.toDataURL());
+    expect(voxelsNow()).toBe(voxels);
+  }
+  expect(pictures.size).toBe(6);
+});
 
 test("cut open in 3D, the cell pressed is the one drawn, from any angle", async () => {
   editor.tool = "pencil";

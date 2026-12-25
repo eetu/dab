@@ -1,8 +1,7 @@
 // The 3D view's picture: a sprite's voxels (`voxelsOf`, its frames as slices back to front) seen
-// from any side, square on, with no perspective. Each pixel is a ray into the grid, stopped by
-// the first voxel it meets; that voxel's face is lit by a light over the viewer's left
-// shoulder, so a top, a side and a front read apart in one colour. One ray a pixel, so the
-// edges stay hard, as the art's own.
+// from any side, square on, with no perspective. A voxel's face is lit by a light over the viewer's
+// left shoulder, so a top, a side and a front read apart in one colour. A pixel is all one face's
+// or another's, so the edges stay hard, as the art's own.
 
 import type { Voxels, Way } from "dab-core";
 
@@ -191,91 +190,94 @@ export function sheetOf(
   });
 }
 
-/** What a ray met: how far along it, and which way the face it came in by looks (an axis, and
- *  the ray's sign along it), and whether that is where the subject is cut. */
-type Met = { t: number; axis: number; sign: number; cut: boolean };
-
-/** Rays into `v` from `orbit`: for one `sx` voxels right and `sy` up of the subject's middle, the
- *  first voxel's word, or 0, and in `met` how it was met. */
-function raysInto(v: Voxels, orbit: Orbit, section?: Section | null) {
-  const { e, r, u } = axesOf(orbit);
-  const dir = alongOf(e);
-  const far = Math.hypot(v.w, v.h, v.d);
-  const { lo, hi, across } = leftBy(v, dir, section);
-  const step = dir.map((c) => (c > 0 ? 1 : c < 0 ? -1 : 0));
-  const reach = dir.map((c) => (c ? Math.abs(1 / c) : Number.POSITIVE_INFINITY));
-  const o = [0, 0, 0];
-  const cell = [0, 0, 0];
-  const next = [0, 0, 0];
-  const met: Met = { t: 0, axis: 0, sign: 0, cut: false };
-  const cast = (sx: number, sy: number): number => {
-    // Its start, out past the subject toward the viewer, in grid cells.
-    o[0] = v.w / 2 + e[0] * far + r[0] * sx + u[0] * sy;
-    o[1] = v.h / 2 - (e[1] * far + r[1] * sx + u[1] * sy);
-    o[2] = v.d / 2 + e[2] * far + r[2] * sx + u[2] * sy;
-    // Into the grid's box: the latest of the three entries, the earliest of the exits.
-    let enter = Number.NEGATIVE_INFINITY;
-    let leave = Number.POSITIVE_INFINITY;
-    let axis = 0;
-    for (let a = 0; a < 3; a++) {
-      if (!dir[a]) {
-        if (o[a] < lo[a] || o[a] >= hi[a]) return 0;
-        continue;
-      }
-      const t0 = (lo[a] - o[a]) / dir[a];
-      const t1 = (hi[a] - o[a]) / dir[a];
-      if (Math.min(t0, t1) > enter) {
-        enter = Math.min(t0, t1);
-        axis = a;
-      }
-      leave = Math.min(leave, Math.max(t0, t1));
-    }
-    if (!(enter < leave)) return 0;
-    // Cell by cell along it (Amanatides & Woo), from where it comes in.
-    for (let a = 0; a < 3; a++) {
-      const p = o[a] + dir[a] * (enter + 1e-7);
-      const c = clamp(Math.floor(p), lo[a], hi[a] - 1);
-      cell[a] = c;
-      next[a] = step[a]
-        ? enter + ((step[a] > 0 ? c + 1 : c) - p) / dir[a]
-        : Number.POSITIVE_INFINITY;
-    }
-    let t = enter;
-    for (;;) {
-      const word = v.px[(cell[2] * v.h + cell[1]) * v.w + cell[0]];
-      if (word >>> 24) {
-        met.t = t;
-        met.axis = axis;
-        met.sign = step[axis];
-        met.cut = t === enter && axis === across;
-        return word;
-      }
-      axis = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : next[1] < next[2] ? 1 : 2;
-      t = next[axis];
-      if (t > leave) return 0;
-      cell[axis] += step[axis];
-      next[axis] += reach[axis];
-      if (cell[axis] < lo[axis] || cell[axis] >= hi[axis]) return 0;
-    }
-  };
-  return { cast, met, far, e };
-}
-
 /** The point of the subject's surface seen where `at` is, to turn about: `at` itself where
  *  nothing is. */
 export function surfaceAt(v: Voxels, orbit: Orbit, at: Vec, section?: Section | null): Vec {
-  if (!v.w || !v.h || !v.d) return at;
-  const { r, u } = axesOf(orbit);
-  const { cast, met, far, e } = raysInto(v, orbit, section);
-  if (!cast(dot(at, r), dot(at, u))) return at;
-  const by = far - met.t - dot(at, e);
-  return [at[0] + e[0] * by, at[1] + e[1] * by, at[2] + e[2] * by];
+  const { e } = axesOf(orbit);
+  const dir = alongOf(e);
+  const { lo, hi } = leftBy(v, dir, section);
+  // A ray from `at` out past the subject toward the viewer, in grid cells, and back into the grid's
+  // box: the latest of the three entries, the earliest of the exits.
+  const far = Math.hypot(v.w, v.h, v.d) + Math.hypot(...at);
+  const o = [
+    v.w / 2 + at[0] + e[0] * far,
+    v.h / 2 - at[1] - e[1] * far,
+    v.d / 2 + at[2] + e[2] * far,
+  ];
+  let enter = Number.NEGATIVE_INFINITY;
+  let leave = Number.POSITIVE_INFINITY;
+  for (let a = 0; a < 3; a++) {
+    if (!dir[a]) {
+      if (o[a] < lo[a] || o[a] >= hi[a]) return at;
+      continue;
+    }
+    const ends = [(lo[a] - o[a]) / dir[a], (hi[a] - o[a]) / dir[a]];
+    enter = Math.max(enter, Math.min(...ends));
+    leave = Math.min(leave, Math.max(...ends));
+  }
+  if (!(enter < leave)) return at;
+  // Cell by cell along it (Amanatides & Woo), from where it comes in.
+  const cell = o.map((from, a) =>
+    clamp(Math.floor(from + dir[a] * (enter + 1e-7)), lo[a], hi[a] - 1),
+  );
+  const next = cell.map((c, a) =>
+    dir[a] ? ((dir[a] > 0 ? c + 1 : c) - o[a]) / dir[a] : Number.POSITIVE_INFINITY,
+  );
+  let t = enter;
+  while (t <= leave && cell.every((c, a) => c >= lo[a] && c < hi[a])) {
+    if (v.px[(cell[2] * v.h + cell[1]) * v.w + cell[0]] >>> 24) {
+      const by = far - t;
+      return [at[0] + e[0] * by, at[1] + e[1] * by, at[2] + e[2] * by];
+    }
+    const axis = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : next[1] < next[2] ? 1 : 2;
+    t = next[axis];
+    cell[axis] += Math.sign(dir[axis]);
+    next[axis] += Math.abs(1 / dir[axis]);
+  }
+  return at;
 }
+
+/** A face of a cell as it lies on the picture, the same for every cell from one way of looking: the
+ *  rows it takes below its corner (`top` to `foot`), and what it has of each, between two pairs of
+ *  opposite edges. An edge goes `lean` right a row down, and the one opposite it is from `from` to
+ *  `to` along. */
+type Face = {
+  /** From a cell's own corner to the face's. */
+  x: number;
+  y: number;
+  top: number;
+  foot: number;
+  edges: readonly [Edge, Edge];
+  /** What each value of a colour channel comes out as, lit. */
+  lit: Uint8ClampedArray;
+};
+type Edge = { lean: number; from: number; to: number };
+
+/** The pair of edges along `a`, a side of a face whose other side is `b`. One lying level bounds the
+ *  face's rows, and nothing along them. */
+const edgeOf = (a: readonly number[], b: readonly number[]): Edge => {
+  if (!a[1]) return { lean: 0, from: Number.NEGATIVE_INFINITY, to: Number.POSITIVE_INFINITY };
+  const lean = a[0] / a[1];
+  const over = b[0] - b[1] * lean;
+  return { lean, from: Math.min(0, over), to: Math.max(0, over) };
+};
+
+/** A face with less of itself than this to see, of a pixel, is edge on. */
+const EDGE_ON = 1e-6;
+/** The first whole pixel from `at` on. A face ends where the next begins, so what is a hair short
+ *  of a pixel is on it for both, and rounding leaves no hole between them. */
+const pixelFrom = (at: number) => Math.ceil(at - 1e-6);
+
+/** Every value of a colour channel, times `k`. */
+const times = (k: number) => Uint8ClampedArray.from({ length: 256 }, (_, c) => c * k);
 
 /** `v` from `orbit`, `side` pixels square at `scale` pixels a voxel, `at` in its middle; what no
  *  voxel covers is clear. Cut by `section`, the cut itself is in the art's own colours and what is
  *  seen past it darker, so what is solid there reads apart from what lies behind. `light` is how
- *  much of the lighting shows, none of it leaving each voxel's own colour. */
+ *  much of the lighting shows, none of it leaving each voxel's own colour.
+ *
+ *  Only the faces toward the viewer with nothing against them are drawn, the farthest first: a
+ *  thing has far fewer of those than its picture has pixels. */
 export function renderVoxels(
   v: Voxels,
   orbit: Orbit,
@@ -287,23 +289,90 @@ export function renderVoxels(
 ): ImageData {
   const out = new ImageData(side, side);
   if (!v.w || !v.h || !v.d) return out;
-  const { r, u } = axesOf(orbit);
-  const [cx, cy] = [dot(at, r), dot(at, u)];
-  const { cast, met } = raysInto(v, orbit, section);
+  const { e, r, u } = axesOf(orbit);
+  const dir = alongOf(e);
+  const { lo, hi, across } = leftBy(v, dir, section);
+  // A cell across, down and nearer, in pixels right and down; and the grid's own corner.
+  const ways = [
+    [r[0] * scale, -u[0] * scale],
+    [-r[1] * scale, u[1] * scale],
+    [r[2] * scale, -u[2] * scale],
+  ];
+  const corner: Vec = [-v.w / 2 - at[0], v.h / 2 - at[1], -v.d / 2 - at[2]];
+  const left = side / 2 + dot(corner, r) * scale;
+  const high = side / 2 - dot(corner, u) * scale;
+
+  const faceOf = (axis: number, k: number): Face | null => {
+    const [a, b] = ways.filter((_, i) => i !== axis);
+    if (!dir[axis] || Math.abs(a[0] * b[1] - a[1] * b[0]) < EDGE_ON) return null;
+    // It looks back along the ray, so it is on the cell's near end or its far one.
+    const end = dir[axis] < 0 ? 1 : 0;
+    return {
+      x: ways[axis][0] * end,
+      y: ways[axis][1] * end,
+      top: Math.min(0, a[1]) + Math.min(0, b[1]),
+      foot: Math.max(0, a[1]) + Math.max(0, b[1]),
+      edges: [edgeOf(a, b), edgeOf(b, a)],
+      lit: times(k),
+    };
+  };
   const past = section ? PAST : SUN;
-  for (let py = 0; py < side; py++)
-    for (let px = 0; px < side; px++) {
-      const word = cast(cx + (px + 0.5 - side / 2) / scale, cy + (side / 2 - py - 0.5) / scale);
-      if (!word) continue;
-      // The face looks back along the ray; rows run down, the light's y up.
-      const lit = Math.max(0, (met.axis === 1 ? met.sign : -met.sign) * LIGHT[met.axis]);
-      const shaded = SUN - (SUN - SHADOW) * (1 - lit) * light;
-      const k = met.cut ? SUN : shaded * past;
-      const i = 4 * (py * side + px);
-      out.data[i] = (word & 255) * k;
-      out.data[i + 1] = ((word >>> 8) & 255) * k;
-      out.data[i + 2] = ((word >>> 16) & 255) * k;
-      out.data[i + 3] = 255;
+  const faces = [0, 1, 2].map((axis) => {
+    // Rows run down, the light's y up.
+    const sign = Math.sign(dir[axis]);
+    const lit = Math.max(0, (axis === 1 ? sign : -sign) * LIGHT[axis]);
+    return faceOf(axis, (SUN - (SUN - SHADOW) * (1 - lit) * light) * past);
+  });
+  const cut = across < 0 ? null : faceOf(across, SUN);
+
+  const { px, w, h } = v;
+  const words = new Uint32Array(out.data.buffer);
+  const draw = (f: Face, word: number, x: number, y: number) => {
+    const { lit } = f;
+    const [one, two] = f.edges;
+    const colour =
+      (0xff000000 |
+        (lit[(word >>> 16) & 255] << 16) |
+        (lit[(word >>> 8) & 255] << 8) |
+        lit[word & 255]) >>>
+      0;
+    // Pixels are taken by their middles.
+    const fx = x + f.x - 0.5;
+    const fy = y + f.y - 0.5;
+    const foot = Math.min(side, pixelFrom(fy + f.foot));
+    for (let row = Math.max(0, pixelFrom(fy + f.top)); row < foot; row++) {
+      const down = row - fy;
+      const a = down * one.lean;
+      const b = down * two.lean;
+      const from = pixelFrom(fx + Math.max(a + one.from, b + two.from));
+      const to = Math.min(side, pixelFrom(fx + Math.min(a + one.to, b + two.to)));
+      for (let i = Math.max(0, from); i < to; i++) words[row * side + i] = colour;
     }
+  };
+
+  // Every cell left, the farthest first along each axis, and against which of its faces to look.
+  const toward = dir.map((c) => (c < 0 ? 1 : -1));
+  const first = toward.map((c, a) => (c > 0 ? lo[a] : hi[a] - 1));
+  const end = toward.map((c, a) => (c > 0 ? hi[a] : lo[a] - 1));
+  const steps = [toward[0], toward[1] * w, toward[2] * w * h];
+  for (let z = first[2]; z !== end[2]; z += toward[2])
+    for (let y = first[1]; y !== end[1]; y += toward[1])
+      for (let x = first[0]; x !== end[0]; x += toward[0]) {
+        const i = (z * h + y) * w + x;
+        const word = px[i];
+        if (!(word >>> 24)) continue;
+        for (let axis = 0; axis < 3; axis++) {
+          const edge = (axis === 0 ? x : axis === 1 ? y : z) + toward[axis] === end[axis];
+          if (!edge && px[i + steps[axis]] >>> 24) continue;
+          const f = edge && axis === across ? cut : faces[axis];
+          if (!f) continue;
+          draw(
+            f,
+            word,
+            left + x * ways[0][0] + y * ways[1][0] + z * ways[2][0],
+            high + x * ways[0][1] + y * ways[1][1] + z * ways[2][1],
+          );
+        }
+      }
   return out;
 }

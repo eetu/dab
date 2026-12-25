@@ -46,8 +46,6 @@
   const voxels = $derived(space.view ? voxelsNow() : null);
   const section = $derived(space.view ? sectionNow() : null);
   const view = $derived(space.view);
-  /** Screen pixels to one of the picture's: coarser on the move, so it keeps up. */
-  const coarse = $derived(view && space.moving && view.scale >= 2 ? 2 : 1);
   /** The picture's side, no more than what shows of it. */
   const side = $derived.by(() => {
     if (!view || !voxels) return 1;
@@ -56,28 +54,15 @@
       viewport.paneW + 2 * Math.abs(view.tx),
       viewport.paneH + 2 * Math.abs(view.ty),
     );
-    return Math.max(1, Math.ceil(Math.min(all, seen) / coarse / 2) * 2);
+    return Math.max(1, Math.ceil(Math.min(all, seen) / 2) * 2);
   });
 
-  /** The least between two pictures of a sprite being drawn on, ms: one takes 20 to 60, and what is
-   *  drawn shows on the stage over it at once. */
-  const BETWEEN = 100;
-  let shown: { voxels: typeof voxels; at: number } = { voxels: null, at: 0 };
   $effect(() => {
-    const el = canvas;
-    const [v, now, by, size, light] = [voxels, view, coarse, side, space.light];
+    if (!canvas || !view || !voxels) return;
+    if (canvas.width !== side) canvas.width = canvas.height = side;
     const cut = space.cut ? section : null;
-    if (!el || !now || !v) return;
-    const draw = () => {
-      if (el.width !== size) el.width = el.height = size;
-      const picture = renderVoxels(v, now, size, now.scale / by, WHOLE.at, cut, light);
-      el.getContext("2d")?.putImageData(picture, 0, 0);
-      shown = { voxels: v, at: performance.now() };
-    };
-    const wait = shown.at + BETWEEN - performance.now();
-    if (!shown.voxels || shown.voxels === v || wait <= 0) return draw();
-    const later = setTimeout(draw, wait);
-    return () => clearTimeout(later);
+    const picture = renderVoxels(voxels, view, side, view.scale, WHOLE.at, cut, space.light);
+    canvas.getContext("2d")?.putImageData(picture, 0, 0);
   });
 
   const points = (corners: [number, number][]) =>
@@ -116,7 +101,6 @@
     if (e.button !== 0 || viewport.hand || n === null) return;
     e.stopPropagation();
     sliding = { x: e.clientX, y: e.clientY, n, by: step };
-    space.moving = true;
     try {
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
     } catch {
@@ -133,7 +117,6 @@
   }
   function slideEnd() {
     sliding = null;
-    space.moving = false;
   }
 </script>
 
@@ -143,11 +126,7 @@
 {#if view}
   <div class="turned" class:leaving={space.leaving} data-testid="turned">
     <div class="middle" style:transform={`translate(${view.tx}px, ${view.ty}px)`}>
-      <canvas
-        bind:this={canvas}
-        style:width={`${side * coarse}px`}
-        style:height={`${side * coarse}px`}
-      ></canvas>
+      <canvas bind:this={canvas} style:width={`${side}px`} style:height={`${side}px`}></canvas>
       <svg aria-hidden="true">
         {#if slice}
           <polygon

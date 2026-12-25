@@ -3,7 +3,7 @@
 // shows the slices in their order and follows a stroke on any of them, that a slice is
 // drawn on like any node, that a colour taken out while one is in hand is taken out of
 // them all, that a drag turns it and is remembered, and that a cut shows its inside.
-import { slicePath } from "dab-core";
+import { slicePath, voxelAt, voxelsOf } from "dab-core";
 import { mount, unmount } from "svelte";
 import { beforeEach, expect, test } from "vitest";
 
@@ -19,6 +19,7 @@ import {
   turnTo,
 } from "../lib/editor.svelte";
 import { panels, setVoxelOrbit, toggleFold } from "../lib/panels.svelte";
+import { axesOf, renderVoxels, type Section, surfaceAt } from "../lib/voxels";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -492,4 +493,54 @@ test("slices with names have them again from their own side, and what cannot be 
     true,
     "Cannot turn to the top: its parts lie on this grid",
   ]);
+});
+
+test("each pixel is of the voxel a ray through it meets first, whole or cut, from any angle", () => {
+  const v = voxelsOf(CUBE);
+  const side = 60;
+  const scale = 6.3;
+  const cuts: (Section | null)[] = [null, { face: "back", at: 1 }, { face: "left", at: 2 }];
+  for (const orbit of [
+    { yaw: 0.6, pitch: 0.45 },
+    { yaw: 2.4, pitch: -0.7 },
+    { yaw: -1.1, pitch: 1.2 },
+    { yaw: 4, pitch: 0.01 },
+  ])
+    for (const cut of cuts) {
+      const { e, r, u } = axesOf(orbit);
+      const { data } = renderVoxels(v, orbit, side, scale, [0, 0, 0], cut, 0);
+      const drawn = new Uint32Array(data.buffer);
+      const off: string[] = [];
+      for (let y = 0; y < side; y++)
+        for (let x = 0; x < side; x++) {
+          const [sx, sy] = [(x + 0.5 - side / 2) / scale, (side / 2 - y - 0.5) / scale];
+          const at = [0, 1, 2].map((i) => r[i] * sx + u[i] * sy) as [number, number, number];
+          const met = surfaceAt(v, orbit, at, cut);
+          // A hair past the surface, to be in the voxel and not on its face.
+          const [px, py, pz] = met.map((c, i) => c - e[i] * 1e-6);
+          const cell = [v.w / 2 + px, v.h / 2 - py, v.d / 2 + pz].map(Math.floor);
+          const word = met === at ? 0 : voxelAt(v, cell[0], cell[1], cell[2]);
+          const got = drawn[y * side + x];
+          // Past a cut it is darker, so there only whether anything is met is compared.
+          if (cut ? !!got !== !!word : got !== word) off.push(`${x},${y}`);
+        }
+      expect(off, `${orbit.yaw} ${orbit.pitch} ${cut?.face}`).toEqual([]);
+    }
+});
+
+test("a solid block has no holes, turned or square on", () => {
+  const solid = { ...CUBE, frames: [full("B")], slices: [{ frames: [full("B")] }] };
+  const v = voxelsOf(solid);
+  const side = 64;
+  for (const yaw of [0, Math.PI / 4, Math.PI / 2, 2, Math.PI])
+    for (const pitch of [0, 0.5, Math.PI / 2])
+      for (const scale of [0.7, 4.5, 7]) {
+        const { data } = renderVoxels(v, { yaw, pitch }, side, scale);
+        for (let y = 0; y < side; y++) {
+          const row = Array.from({ length: side }, (_, x) =>
+            data[4 * (y * side + x) + 3] ? "#" : ".",
+          );
+          expect(row.join(""), `${yaw} ${pitch} ${scale}`).toMatch(/^\.*#*\.*$/);
+        }
+      }
 });

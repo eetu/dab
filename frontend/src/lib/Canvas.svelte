@@ -575,7 +575,6 @@
   /** Forget the drag in progress, keeping what it has written. */
   function letGo() {
     panning = false;
-    if (orbiting) space.moving = false;
     orbiting = null;
     drag = null;
     marquee = null;
