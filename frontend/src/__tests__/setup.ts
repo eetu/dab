@@ -6,16 +6,14 @@
 // and the app restores a draft on mount: a test that left its sprite dirty long
 // enough for the autosave handed it to the next file, whose mount then put it
 // back over the sprite that test had just loaded.
+//
+// And with every setting at its default: a tool or a toggle left on by one file
+// would be on in the next, in whatever order they run.
 import { beforeEach } from "vitest";
 
 beforeEach(() => {
   for (const key of ["sprite-editor:draft", "sprite-editor:saved", "sprite-editor:file"]) {
     localStorage.removeItem(key);
   }
-  try {
-    const held = JSON.parse(localStorage.getItem("sprite-editor:prefs") ?? "{}") as object;
-    localStorage.setItem("sprite-editor:prefs", JSON.stringify({ ...held, seenHelp: true }));
-  } catch {
-    /* a broken blob is the app's problem to survive, not the setup's */
-  }
+  localStorage.setItem("sprite-editor:prefs", JSON.stringify({ seenHelp: true }));
 });
