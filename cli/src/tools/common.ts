@@ -1,9 +1,20 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { drawOrder, levelOf, type SpriteBody, type SpriteFile, withNode } from "dab-core";
+import {
+  drawOrder,
+  HALVES,
+  type Halves,
+  halvesOf,
+  levelOf,
+  mirrorCells,
+  sliceOf,
+  type SpriteBody,
+  type SpriteFile,
+  withNode,
+} from "dab-core";
 import { z } from "zod";
 
-import { checkVersion, type Store, ToolError } from "../store";
+import { checkVersion, fail, type Store, ToolError } from "../store";
 import { changed, findNode, parseNode, ruled, where } from "../text";
 
 export type Result = CallToolResult;
@@ -38,11 +49,25 @@ export const arg = {
       "The version your last read of this file returned. A write against an older one is refused",
     ),
   show: z.boolean().optional().describe("Also return the changed cells as a ruled grid"),
+  mirror: z
+    .array(z.enum(HALVES as [Halves, ...Halves[]]))
+    .min(1)
+    .optional()
+    .describe(
+      "Draw it on the other half too, as its mirror image: over which two halves of the thing as " +
+        "it stands, whichever way its slices are cut. What else differs between them stays",
+    ),
 };
 
 export type Target = { file: string; version: string };
 
-type Context = { label: string; notes: string[] };
+type Cell = readonly [x: number, y: number];
+type Context = {
+  label: string;
+  notes: string[];
+  /** What a tool that draws drew: for `mirror`, which goes over what `onto` says yes to alone. */
+  drew: (cells: Cell[], onto?: (ch: string) => boolean) => void;
+};
 
 /**
  * One edit, planned: the node it is to, what to do to that node, and how to
@@ -58,6 +83,7 @@ export type Plan = {
   shared?: boolean;
   frame?: number;
   show?: boolean;
+  mirror?: Halves[];
 };
 
 /** A plan applied in memory: the sprite after it, and what to say about it. */
@@ -74,14 +100,50 @@ export function applyPlan(
   }
   const label = where(file, path);
   const before = findNode(sprite, file, path);
-  const after = plan.fn(before, { label, notes });
+  let drawn: Parameters<Context["drew"]> = [[]];
+  const after = plan.fn(before, { label, notes, drew: (...what) => (drawn = what) });
+  let next = withNode(sprite, path, () => after);
+  if (plan.mirror && plan.frame !== undefined) {
+    next = mirrored(next, file, path, plan.mirror, plan.frame, drawn, notes);
+  }
   return {
-    sprite: withNode(sprite, path, () => after),
+    sprite: next,
     label,
     lines: [...summarise(before, after), ...notes],
     shown:
       plan.show && plan.frame !== undefined ? showChange(before, after, plan.frame) : undefined,
   };
+}
+
+/** What was drawn on a node drawn on its other half too; a slice's is on the sprite. */
+function mirrored(
+  s: SpriteFile,
+  file: string,
+  path: string[],
+  over: Halves[],
+  frame: number,
+  [cells, onto]: Parameters<Context["drew"]>,
+  notes: string[],
+): SpriteFile {
+  const slice = sliceOf(path);
+  const whole = slice === null ? path : [];
+  const node = findNode(s, file, whole);
+  const has = halvesOf(node);
+  const no = over.find((halves) => !has.includes(halves));
+  if (no) fail(`${where(file, whole)} has no ${no} halves; it has ${has.join(", ") || "none"}`);
+  const { body, changed } = mirrorCells(
+    node,
+    over,
+    frame,
+    cells.map(([x, y]) => ({ slice: slice ?? 0, x, y })),
+    onto && ((_, ch) => onto(ch)),
+  );
+  const on = [...new Set(changed.map((c) => c.slice))].filter((n) => n !== (slice ?? 0));
+  notes.push(
+    `mirrored: ${changed.length} cells` +
+      (on.length ? `, on ${on.map((n) => (n ? `#${n}` : "its own grid")).join(" and ")}` : ""),
+  );
+  return changed.length ? withNode(s, whole, () => body) : s;
 }
 
 /**

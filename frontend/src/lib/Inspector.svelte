@@ -65,7 +65,7 @@
       <input type="checkbox" bind:checked={editor.grid} />
       <span>Grid</span>
     </label>
-    <label class="grid-toggle" title="Repeat it 3×3, to show a tile's seams">
+    <label class="grid-toggle" title="Repeat the sprite 3×3, to check a tile for seams">
       <input type="checkbox" bind:checked={editor.tile} />
       <span>Tile</span>
     </label>

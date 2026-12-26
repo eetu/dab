@@ -1,58 +1,56 @@
 <script lang="ts">
-  // What there is to set on a sprite in depth: the side it is drawn from, the slice in hand, and
-  // what shows beside it. In words, and in a row of its own above the canvas rather than over it:
+  // What there is to set on a sprite in depth: the slice in hand, counted from the side it is drawn
+  // from, and
+  // what shows beside it; and on any sprite its marks, and which halves are mirrored. In words, and in a row of its own above the canvas rather than over it:
   // it is there all the time, and would hide the cells under it.
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Crosshair from "@lucide/svelte/icons/crosshair";
   import Layers from "@lucide/svelte/icons/layers";
-  import { depthOf, uncuttable, type Way, wayOf, WAYS } from "dab-core";
+  import Scissors from "@lucide/svelte/icons/scissors-line-dashed";
+  import Mirror from "@lucide/svelte/icons/triangles-centerline-dashed-horizontal";
+  import { depthOf, type Halves, halvesOf } from "dab-core";
 
   import {
     editor,
-    FACES,
+    halvesNow,
     inDepth,
     marks,
+    mirrorNode,
     noNeighbours,
     perspective,
-    recutSlices,
+    pickUnlike,
     sliceNow,
+    slicesBeside,
     stepSlice,
+    toggleHalves,
     turning,
+    unlikeNow,
   } from "./editor.svelte";
-  import FaceIcon from "./FaceIcon.svelte";
   import IconButton from "./IconButton.svelte";
-  import SegmentedControl from "./SegmentedControl.svelte";
-
-  const SIDES = WAYS.map((way) => {
-    const { side } = FACES[way];
-    return {
-      id: way,
-      label: side[0].toUpperCase() + side.slice(1),
-      hint: `Draw it from ${way === "left" ? "its right side" : `the ${side}`} (T: the next)`,
-    };
-  });
+  import { openMirror } from "./mirror.svelte";
+  import { isTurned, space } from "./space.svelte";
 
   const n = $derived(sliceNow());
   const last = $derived(depthOf(editor.sprite) - 1);
   const name = $derived(n ? editor.sprite.slices?.[n - 1]?.name : undefined);
   /** Numbered as the tree does it: the front is no slice of its own there. */
   const at = $derived(n === null ? "–" : n ? `#${n}` : "0");
+
+  const HALVES: Record<Halves, string> = {
+    "left-right": "Left and right",
+    "top-bottom": "Top and bottom",
+    "front-back": "Front and back",
+  };
+  const mirrored = $derived(halvesNow());
+  const beside = $derived(slicesBeside().map((i) => (i ? `#${i}` : "0")));
+  const apart = $derived(mirrored.reduce((sum, halves) => sum + unlikeNow(halves).length, 0));
 </script>
 
-{#if inDepth() || marks.list.length}
+{#if inDepth() || marks.list.length || mirrored.length}
   <!-- Inert while a turn or the perspective brush has the canvas: what is on it is a preview. -->
   <div class="depth" role="group" aria-label="Depth" inert={turning.on || perspective.on}>
     {#if inDepth()}
-      <SegmentedControl
-        label="Draw it from"
-        options={SIDES}
-        value={wayOf(editor.sprite)}
-        disabled={uncuttable(editor.sprite)}
-        onchange={(id) => recutSlices(id as Way)}
-      >
-        {#snippet icon(id)}<FaceIcon face={id as Way} />{/snippet}
-      </SegmentedControl>
       {#if last}
         <div class="step" role="group" aria-label="Slice">
           <IconButton
@@ -65,8 +63,15 @@
           >
             <ChevronLeft size={14} />
           </IconButton>
-          <output title={`The slice you draw on: 0 is the ${FACES[wayOf(editor.sprite)].side}`}>
-            {at} / {last}{#if name}<span class="name">{name}</span>{/if}
+          <output
+            title={`Slice you draw on, counted from the ${editor.side}` +
+              (beside.length ? `. Mirrored on ${beside.join(" and ")}` : "")}
+          >
+            {at}{#each beside as b (b)}<span class="beside">+ {b}</span>{/each} / {last}{#if name}<span
+                class="name"
+              >
+                {name}
+              </span>{/if}
           </output>
           <IconButton
             size="sm"
@@ -79,16 +84,28 @@
             <ChevronRight size={14} />
           </IconButton>
         </div>
-        <button
-          class:on={editor.neighbours && !noNeighbours()}
-          aria-pressed={editor.neighbours && !noNeighbours()}
-          disabled={!!noNeighbours()}
-          title={noNeighbours() ??
-            "Show the slice before this one in blue and the one after in green, faint (⇧N)"}
-          onclick={() => (editor.neighbours = !editor.neighbours)}
-        >
-          <Layers size={13} /> Slices either side
-        </button>
+        {#if isTurned()}
+          <button
+            class:on={space.cut}
+            aria-pressed={space.cut}
+            disabled={n === null}
+            data-testid="depth-cut"
+            title="Hide everything in front of this slice, and draw on the cut"
+            onclick={() => (space.cut = !space.cut)}
+          >
+            <Scissors size={13} /> Cut at this slice
+          </button>
+        {:else}
+          <button
+            class:on={editor.neighbours && !noNeighbours()}
+            aria-pressed={editor.neighbours && !noNeighbours()}
+            disabled={!!noNeighbours()}
+            title={noNeighbours() ?? "Show the slice before in blue, the slice after in green (⇧N)"}
+            onclick={() => (editor.neighbours = !editor.neighbours)}
+          >
+            <Layers size={13} /> Slices either side
+          </button>
+        {/if}
       {/if}
     {/if}
     {#if marks.list.length}
@@ -100,6 +117,32 @@
       >
         <Crosshair size={13} /> Marks
       </button>
+    {/if}
+    {#if mirrored.length}
+      <div class="mirror" role="group" aria-label="Mirrored halves">
+        <span class="icon" title="Mirror (X)"><Mirror size={13} /></span>
+        {#each halvesOf(mirrorNode()) as halves (halves)}
+          <button
+            class:on={mirrored.includes(halves)}
+            aria-pressed={mirrored.includes(halves)}
+            title={`Mirror between ${HALVES[halves].toLowerCase()}`}
+            onclick={() => toggleHalves(halves)}
+          >
+            {HALVES[halves]}
+          </button>
+        {/each}
+        {#if apart}
+          <button
+            title="Select the cells that differ. Click again for the next slice"
+            onclick={pickUnlike}
+          >
+            {apart === 1 ? "1 cell differs" : `${apart} cells differ`}
+          </button>
+          <button title="Copy one half over the other" onclick={openMirror}>Mirror…</button>
+        {:else}
+          <span class="name">alike</span>
+        {/if}
+      </div>
     {/if}
   </div>
 {/if}
@@ -136,7 +179,21 @@
   .name {
     color: var(--halo-text-light);
   }
-  .depth > button {
+  .mirror {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .icon {
+    display: flex;
+    color: var(--halo-accent);
+  }
+  .beside {
+    color: var(--halo-accent);
+  }
+  .depth > button,
+  .mirror > button {
     display: flex;
     align-items: center;
     gap: 0.3rem;
@@ -149,10 +206,12 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  .depth > button:hover:not(:disabled) {
+  .depth > button:hover:not(:disabled),
+  .mirror > button:hover {
     color: var(--halo-text-main);
   }
-  .depth > button.on {
+  .depth > button.on,
+  .mirror > button.on {
     border-color: var(--halo-accent);
     background: var(--halo-accent-soft);
     color: var(--halo-accent);
@@ -161,7 +220,8 @@
     opacity: 0.45;
     cursor: default;
   }
-  .depth > button:focus-visible {
+  .depth > button:focus-visible,
+  .mirror > button:focus-visible {
     outline: 2px solid var(--halo-accent);
     outline-offset: 1px;
   }

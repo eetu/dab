@@ -15,6 +15,7 @@ import {
 } from "../src/lib/editor.svelte";
 import { EXAMPLE_SHEET, exampleCar } from "../src/lib/examples";
 import { panels, toggleFold } from "../src/lib/panels.svelte";
+import { endLook, hurry, lookAtWhole, space, turnBy, viewNow } from "../src/lib/space.svelte";
 import { setBackdrop, setTheme } from "../src/lib/theme.svelte";
 import { open, SPRITES } from "./rig";
 
@@ -30,10 +31,11 @@ test("the car from each side", async () => {
   await rig.shot("60-depth-front");
   for (const [name, stack] of [
     ["Top", "down"],
-    ["Side", "left"],
+    ["Right", "left"],
   ]) {
-    await rig.click(`[aria-label="Draw it from"] [aria-label=${name}]`);
+    await rig.click(`[aria-label="Sides"] [aria-label=${name}]`);
     expect(editor.sprite.stack).toBe(stack);
+    hurry();
     await rig.shot(`60-depth-${name.toLowerCase()}`);
   }
   await page.viewport(1440, 800);
@@ -41,6 +43,57 @@ test("the car from each side", async () => {
   await page.viewport(1200, 800);
   await rig.click('[aria-label="Actions for car"]');
   await rig.shot("61-depth-menu");
+});
+
+test("turned to look at, with a slice in hand and its flanks mirrored", async () => {
+  const rig = await open(deep());
+  onTestFinished(() => {
+    endLook();
+    rig.stop();
+    localStorage.removeItem("sprite-editor:mirrors");
+  });
+  selectNode(["#3"]);
+  editor.mirrors = { "": { on: true, over: ["front-back"] } };
+  lookAtWhole();
+  hurry();
+  await rig.shot("61-depth-turned");
+});
+
+test("cut at a slice in 3D, and drawn on there", async () => {
+  const rig = await open(deep());
+  onTestFinished(() => {
+    endLook();
+    space.cut = false;
+    setTool("pencil");
+    rig.stop();
+  });
+  selectNode(["#3"]);
+  lookAtWhole();
+  hurry();
+  await new Promise(requestAnimationFrame);
+  await rig.click('[aria-label="Next slice"]');
+  const over = document.querySelector('[data-testid="canvas"]')!.getBoundingClientRect();
+  document.querySelector(".pane")!.dispatchEvent(
+    new PointerEvent("pointermove", {
+      bubbles: true,
+      clientX: over.left + over.width * 0.45,
+      clientY: over.top + over.height * 0.5,
+    }),
+  );
+  await rig.shot("62-depth-cut");
+  setTool("select");
+  selectBox({ x: 4, y: 3 }, { x: 14, y: 9 });
+  await rig.shot("62-depth-cut-selected");
+});
+
+test("dragged to near its right, which the axes mark", async () => {
+  const rig = await open(deep());
+  onTestFinished(() => {
+    endLook();
+    rig.stop();
+  });
+  turnBy(121, 9, viewNow(), true);
+  await rig.shot("62-depth-catching");
 });
 
 test("close up on its roof, in 3D", async () => {
@@ -88,9 +141,9 @@ test("cut across, the slice it is cut at in hand", async () => {
   if (panels.folded.voxels) toggleFold("voxels");
   const rig = await open(deep());
   onTestFinished(rig.stop);
-  await rig.click('[aria-label="Cut it across"] [aria-label="Front"]');
+  await rig.click('[aria-label="Cross-section"] [aria-label="Front"]');
   await rig.shot("64-depth-cut");
-  await rig.click('[aria-label="Cut it across"] [aria-label="Side"]');
+  await rig.click('[aria-label="Cross-section"] [aria-label="Side"]');
   await rig.shot("64-depth-cut-side");
 });
 
@@ -131,4 +184,22 @@ test("the help", async () => {
   onTestFinished(rig.stop);
   await rig.click('[aria-label="How dab works"]');
   await rig.shot("62-help");
+});
+
+test("mirrored: a car's flanks, and a face down its middle", async () => {
+  if (panels.folded.voxels) toggleFold("voxels");
+  const rig = await open(deep());
+  onTestFinished(() => {
+    rig.stop();
+    editor.mirrors = {};
+    setTool("pencil");
+  });
+  await rig.click('nav [aria-label="Mirror"]');
+  selectNode(["#2"]);
+  await rig.shot("68-mirror-flanks");
+  setTool("select");
+  selectNode([]);
+  selectBox({ x: 1, y: 1 }, { x: 6, y: 5 });
+  await rig.click('[aria-label="Mirrored halves"] button');
+  await rig.shot("68-mirror-middle");
 });

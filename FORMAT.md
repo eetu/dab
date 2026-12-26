@@ -154,8 +154,8 @@ name is a label for whoever draws it.
 | `"left"`                | the side, seen from the right | front to back | top to bottom |
 
 `voxelsOf` gives a reader the same thing the right way up whichever it is, and
-`recutSlices` turns one into another with the voxels kept, so a thing can be drawn on
-from its front, its top and its side.
+`recutSlices` turns one into another with the voxels kept, though every row of the file
+changes. The editor draws on any side and leaves `"stack"` as it is.
 
 ## How dab writes a file
 

@@ -8,6 +8,7 @@ import {
   TRANSPARENT,
 } from "dab-core";
 
+import { onBothHalves } from "./halves";
 import { commit } from "./history.svelte";
 import { perspective } from "./perspective.svelte";
 import { clearSelection, dropFloat, setThrough, takeUpSelect } from "./selection.svelte";
@@ -37,29 +38,44 @@ export function strokePoints(
   }
 }
 
+/** A stroke begun that has changed nothing yet: its step to undo is still to be taken. */
+let begun = false;
+
 /**
  * Paint a stroke. `fresh` starts a new undo step; the rest of a drag folds into
- * it, so dragging the pencil across the sprite is one undo and not two hundred.
+ * it, so dragging the pencil across the sprite is one undo and not two hundred. With the
+ * mirror on it goes on the other half too, but not where `onto` says no to what is there.
  */
-export function paint(points: Iterable<readonly [number, number]>, fresh: boolean) {
+export function paint(
+  points: Iterable<readonly [number, number]>,
+  fresh: boolean,
+  onto?: (ch: string) => boolean,
+) {
   if (blocked()) return;
   // Drawing lets go of a floating block. Keeping the float would leave the next
   // nudge stamping onto a base taken before the stroke, which would put back
   // what was under it and rub the stroke out.
-  if (fresh) dropFloat();
+  if (fresh) {
+    dropFloat();
+    begun = true;
+  }
   const rows = rowsNow();
-  const next = setPixels(rows, points, inkFor(editor.tool));
-  if (next === rows) return;
-  if (fresh) commit(withFrame(next));
+  const cells = [...points];
+  const drawn = setPixels(rows, cells, inkFor(editor.tool));
+  const next = onBothHalves(drawn === rows ? editor.sprite : withFrame(drawn), cells, onto);
+  if (next === editor.sprite) return;
+  if (begun) commit(next);
   else {
-    editor.sprite = withFrame(next);
+    editor.sprite = next;
     editor.dirty = true;
   }
+  begun = false;
 }
 
 export function fillAt(x: number, y: number) {
   const rows = rowsNow();
-  paint(floodPoints(rows, x, y), true);
+  const was = rows[y]?.[x];
+  paint(floodPoints(rows, x, y), true, (ch) => ch === was);
 }
 
 export function pickAt(x: number, y: number) {

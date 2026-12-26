@@ -18,7 +18,6 @@ import {
   mirrorFrom,
   nudgeSelection,
   pasteClipboard,
-  recutSlices,
   selectBox,
   selectColour,
   selection,
@@ -28,6 +27,7 @@ import {
   setTool,
   stepSlice,
   turning,
+  turnTo,
   undoEdit,
 } from "../lib/editor.svelte";
 
@@ -192,7 +192,7 @@ test("a shape painted on other slices alone is there to pick", () => {
 });
 
 test("cut from the side it goes through the slices as they are then", () => {
-  recutSlices("left");
+  turnTo("right");
   expect(editor.sprite.slices?.length).toBe(7);
   const painted = () =>
     [editor.sprite, ...(editor.sprite.slices ?? [])].map((s) => s.frames[0][1].trim());
@@ -319,7 +319,9 @@ test("< and > step the slices, the selection kept, and stop at the ends", async 
 
 test("under the canvas is what else the tool in hand does", async () => {
   const more = () => host.querySelector('[data-testid="more"]')?.textContent?.trim();
-  expect(more()).toBe("Select: ⇧M this slice only · ⇧ adds · ⌥ painted cells only");
+  expect(more()).toBe(
+    "Select: ⇧M this slice only · ⇧ adds · ⌥ painted cells only · drag the selection moves the pixels",
+  );
   setTool("pencil");
   await sleep(20);
   expect(more()).toBe(undefined);

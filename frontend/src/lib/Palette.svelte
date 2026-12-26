@@ -161,12 +161,12 @@
     const on = showing?.name === c.name;
     openMenu(e, c.name, [
       {
-        label: on ? "Show the palette instead" : "Show it",
+        label: on ? "Show the palette instead" : "Show",
         run: () => (editor.variant = on ? null : c.phases[0]),
       },
       { label: "Rename…", run: () => (naming = c.name) },
       {
-        label: "Play it",
+        label: "Play",
         hint: "P",
         run: () => {
           editor.variant = c.phases[0];
@@ -218,7 +218,7 @@
 
   function paletteMenu(e: MouseEvent) {
     openMenu(e, "No variant", [
-      { label: "Show it", run: () => (editor.variant = null) },
+      { label: "Show", run: () => (editor.variant = null) },
       { label: "New variant", run: () => addVariant(nextVariantName()) },
     ]);
   }
@@ -228,7 +228,7 @@
   function variantMenu(e: MouseEvent, name: string) {
     openMenu(e, name, [
       {
-        label: editor.variant === name ? "Show the palette instead" : "Show it",
+        label: editor.variant === name ? "Show the palette instead" : "Show",
         run: () => (editor.variant = editor.variant === name ? null : name),
       },
       { label: "Rename…", run: () => (naming = name) },
@@ -347,7 +347,7 @@
       { label: "Rename character…", hint: ch, run: () => (renaming = ch) },
       { label: "Material…", hint: node.materials?.[ch] ?? "none", run: () => editMaterial(ch) },
       {
-        label: "Select its pixels",
+        label: "Select the pixels",
         hint: cellsOf(ch) ? String(cellsOf(ch)) : "none on this frame",
         disabled: !cellsOf(ch),
         run: () => selectColour(ch),
@@ -465,7 +465,7 @@
       }}
       oncontextmenu={(e) =>
         openMenu(e, "Transparent", [
-          { label: "Paint with it", run: () => (editor.ink = TRANSPARENT) },
+          { label: "Paint transparent", run: () => (editor.ink = TRANSPARENT) },
           { label: "Edit", hint: "`.` is fixed", disabled: true, run: () => {} },
         ])}
       title="Transparent"

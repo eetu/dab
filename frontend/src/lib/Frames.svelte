@@ -651,7 +651,7 @@
           class="label"
           onclick={() => (editor.animation = name)}
           ondblclick={() => void rename(name)}
-          title="Click for its steps, double-click to rename"
+          title="Click to edit the steps, double-click to rename"
         >
           {name}
         </button>

@@ -6,6 +6,34 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Mirror** (X, or the button in the tool rail): what you draw, move, paste or delete on one half
+  goes on the other half too, down the middle, across it, or from front to back through the slices.
+  The row above the canvas says which halves and how many cells differ between them, and pressing
+  that number selects them. What differs already, such as lettering, stays. The MCP tools that draw
+  take `mirror` for the same.
+- **A sprite in depth turns on the canvas.** Press an end of the axes in the corner to draw on that
+  side: the front, the top and the right as before, and now the back, the bottom and the left. Drag
+  the axes to look at the whole sprite in 3D, with the slice in hand and the mirror outlined. Let go
+  near a side and the sprite turns to it.
+- **Cut a sprite open in 3D and draw on the cut**, at any angle and with every tool. Stepping to
+  another slice cuts there, as does dragging the slice's outline; _Cut at this slice_ above the canvas
+  shows the whole sprite again. A drag beside the cut turns the sprite.
+- ⇧T turns to the opposite side.
+
+### Changed
+
+- **Turning a sprite no longer changes its file.** The file keeps its slices from one side, and
+  their names, whichever side you draw on, so a diff shows only what was drawn. _Slice the file from
+  the top_ (or the front, or the right) in the sprite's ⋯ changes that side, as `recut` does over MCP.
+- Shorter tooltips, and _How dab works_ rewritten.
+- _Mirror…_ on what is selected keeps either half, whichever of the two the selection is on.
+
+### Fixed
+
+- A pencil stroke that starts on a cell of its own colour can be undone.
+
 ## [0.2.8] - 2026-12-25
 
 ### Added

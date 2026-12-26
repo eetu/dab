@@ -68,7 +68,7 @@ test("? opens the help, which knows the tools and the keys", async () => {
   expect(dialog).toBeTruthy();
   const text = dialog!.textContent ?? "";
   expect(text).toContain("Pencil");
-  expect(text).toContain("Right-click everything");
+  expect(text).toContain("Right-click a row");
   expect(text).toContain("Parts");
   // Keys are inert while it is up — the dialog owns the keyboard.
   const before = editor.tool;

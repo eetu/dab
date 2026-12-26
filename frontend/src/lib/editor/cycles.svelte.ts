@@ -79,7 +79,7 @@ export function addCycle(chars: string[]): string | null {
   }
   commitColours((n) => addCycleTo(n, name, chars));
   editor.variant = phaseName(name, 0);
-  editor.status = `${name} · ${chars.length} phases — P plays it`;
+  editor.status = `${name} · ${chars.length} phases — P to play`;
   return name;
 }
 

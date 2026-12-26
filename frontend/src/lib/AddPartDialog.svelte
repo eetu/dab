@@ -84,7 +84,7 @@
 
 <Modal {open} title="New part" subject={`in ${where}`} {onclose} onconfirm={add}>
   <fieldset>
-    <legend>Where its pixels come from</legend>
+    <legend>Pixels</legend>
 
     <label class="pick">
       <input type="radio" bind:group={how} value="blank" />

@@ -21,6 +21,7 @@ import {
 import { commit, settle } from "./history.svelte";
 import { shiftMarks } from "./marks.svelte";
 import { cellsNow, clearSelection, hasSelection, takes } from "./selection.svelte";
+import { turnedAway } from "./slices.svelte";
 import { editor } from "./state.svelte";
 import { activeNode, frameOf, partAt, pathKey, resolvePart, rowsNow } from "./tree.svelte";
 
@@ -54,7 +55,7 @@ export function addPart(spec: {
   h?: number;
   name?: string;
 }): string | null {
-  if (onLevel()) return null;
+  if (onLevel() || turnedAway("a part")) return null;
   const node = activeNode();
   if (spec.use === editor.sprite.name) return null;
   const made = addPartTo(node, spec);
@@ -78,7 +79,7 @@ export function addPart(spec: {
  * of the drawing, and a body with three frames hands over a part with three.
  */
 export function partFromSelection(name: string, lift = false): string | null {
-  if (!hasSelection() || onLevel()) return null;
+  if (!hasSelection() || onLevel() || turnedAway("a part")) return null;
   const rows = rowsNow();
   const pts = cellsNow().filter(([x, y]) => takes(rows, x, y));
   const made = liftPart(activeNode(), name, pts, { cut: lift });

@@ -4,7 +4,7 @@
 
 import { cloneSprite, type SpriteFile } from "dab-core";
 
-import { editor } from "./editor.svelte";
+import { asFiled, editor } from "./editor.svelte";
 
 /** A draft: its id (its name can change), the sprite as last left, and whether it has been
  *  drawn on since it was made, which is when discarding it asks first. */
@@ -35,7 +35,7 @@ export const draftChanged = (d: Draft): boolean => d.changed || (d.id === openId
 /** The open document, just made, taken in as a draft. */
 export function beginDraft(changed = false) {
   const id = `${Date.now().toString(36)}-${made++}`;
-  drafts.list.push({ id, sprite: cloneSprite(editor.sprite), changed });
+  drafts.list.push({ id, sprite: cloneSprite(asFiled()), changed });
   markOpen(id);
 }
 
@@ -43,7 +43,7 @@ export function beginDraft(changed = false) {
 export function keepOpenDraft() {
   const d = openDraft();
   if (d) {
-    d.sprite = cloneSprite(editor.sprite);
+    d.sprite = cloneSprite(asFiled());
     d.changed = draftChanged(d);
   }
   drafts.open = null;
@@ -59,6 +59,6 @@ export function dropDraft(id: string) {
 export const draftsNow = (): Draft[] => {
   const open = openId();
   return drafts.list.map((d) =>
-    d.id === open ? { ...d, sprite: editor.sprite, changed: draftChanged(d) } : d,
+    d.id === open ? { ...d, sprite: asFiled(), changed: draftChanged(d) } : d,
   );
 };

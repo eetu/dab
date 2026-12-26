@@ -51,6 +51,33 @@ const disk = async (name: string) => {
 const PAL = { A: "#ff0000", B: "#0000ff" };
 
 describe("the dab MCP server", () => {
+  test("drawn with `mirror`, it goes on the other half too, and a letter there stays", async () => {
+    const flank = (letter: string) => ({ frames: [["....", `A${letter}AA`]] });
+    await put("van", {
+      ...{ name: "van", w: 4, h: 2, palette: PAL, ...flank("A") },
+      slices: [flank("A"), flank("B")],
+    });
+    let v = versionIn((await call("read_sprite", { file: "van" })).text);
+    const at = { file: "van", frame: 0, mirror: ["front-back"] };
+    const set = await call("set_pixels", { ...at, version: v, pixels: [[3, 0, "B"]] });
+    expect(set.text).toContain("mirrored: 1 cells, on #2");
+    v = versionIn(set.text);
+    const fill = { shape: "fill", x0: 0, y0: 1, ch: "." };
+    const back = await call("draw", { ...at, ...fill, version: v, node: "#2" });
+    expect(back.text).toContain("mirrored: 1 cells, on its own grid");
+    const van = await disk("van");
+    expect([van.frames, ...van.slices!.map((s) => s.frames)].map(([f]) => f)).toEqual([
+      ["...B", ".AAA"],
+      ["....", "AAAA"],
+      ["...B", ".BAA"],
+    ]);
+    await put("flat", { name: "flat", w: 2, h: 1, palette: PAL, frames: [["AB"]] });
+    v = versionIn((await call("read_sprite", { file: "flat" })).text);
+    const no = await call("set_pixels", { ...at, file: "flat", version: v, pixels: [[0, 0, "B"]] });
+    expect(no.error).toBe(true);
+    expect(no.text).toContain("no front-back halves; it has left-right");
+  });
+
   test("a sprite made, drawn on and read back is the file on disk, written by core", async () => {
     const made = await call("create_sprite", { file: "sign", w: 4, h: 3, palette: PAL });
     expect(made.error).toBe(false);

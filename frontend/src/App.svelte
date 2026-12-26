@@ -13,7 +13,14 @@
   import PanelLeft from "@lucide/svelte/icons/panel-left";
   import PanelRight from "@lucide/svelte/icons/panel-right";
   import SettingsIcon from "@lucide/svelte/icons/settings";
-  import { cloneSprite, type SpriteFile, toJson, validateSprite } from "dab-core";
+  import {
+    cloneSprite,
+    opposite,
+    type SpriteFile,
+    toJson,
+    uncuttable,
+    validateSprite,
+  } from "dab-core";
   import { onMount, untrack } from "svelte";
 
   import AddPartDialog from "./lib/AddPartDialog.svelte";
@@ -37,6 +44,7 @@
     activeNode,
     adoptFromDisk,
     applyTurn,
+    asFiled,
     cancelPaste,
     cancelTurn,
     clearMarks,
@@ -56,6 +64,7 @@
     loadSprite,
     marks,
     newSprite,
+    nextSide,
     noNeighbours,
     nudgePart,
     nudgeSelection,
@@ -64,7 +73,6 @@
     perspective,
     pickedPaths,
     putBack,
-    recutSlices,
     redoEdit,
     removePickedParts,
     resetMarks,
@@ -77,10 +85,12 @@
     sheet,
     spriteFromPart,
     stepSlice,
+    toggleMirror,
     toggleThrough,
     type Tool,
     TOOLS,
     turning,
+    turnTo,
     undoEdit,
     usedBy,
     usePartInstead,
@@ -131,16 +141,17 @@
   import {
     clearDraft,
     forgetSaved,
+    keptMarks,
+    keptMirrors,
+    keptSides,
     recallDraft,
     recallDrafts,
     recallFile,
-    recallMarks,
     recallPrefs,
     recallSaved,
     rememberDraft,
     rememberDrafts,
     rememberFile,
-    rememberMarks,
     rememberPrefs,
     rememberSaved,
     savedFile,
@@ -150,9 +161,9 @@
   import ResizeDialog from "./lib/ResizeDialog.svelte";
   import SegmentedControl from "./lib/SegmentedControl.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
+  import { face, fitView, isTurned, layNow, zoomIn, zoomOut } from "./lib/space.svelte";
   import { backdrop, BACKDROPS, setBackdrop, type Theme, watchTheme } from "./lib/theme.svelte";
   import ToolRail from "./lib/ToolRail.svelte";
-  import { fitStage, zoomIn, zoomOut } from "./lib/viewport.svelte";
   import Voxels from "./lib/Voxels.svelte";
 
   let settingsOpen = $state(false);
@@ -263,13 +274,13 @@
   async function autosave() {
     await last;
     if (!saveNow || !folder) return;
-    const { sprite, file: before } = editor;
+    const { sprite: drawn, file: before } = editor;
     try {
       const { file, removed } = await write(folder);
       if (removed) say(`renamed ${removed} → ${file}`);
       else if (!before) say(`saved ${file}`);
     } catch (e) {
-      failed = sprite;
+      failed = drawn;
       // Away is said when it lasts longer than a restart.
       if (e instanceof Away) return;
       if (!(e instanceof Conflict)) return sayBad(`not saved — ${(e as Error).message}`);
@@ -285,7 +296,8 @@
    *  leaves the folder lying about which is current. */
   function write(to: Folder, over = false): Promise<{ file: string; removed: string | null }> {
     return inTurn(async () => {
-      const { sprite, file: from, opened } = editor;
+      const { sprite: drawn, file: from, opened } = editor;
+      const sprite = asFiled();
       const named = `${sprite.name}.json`;
       if (named !== from && !over && entries.some((e) => e.file === named)) {
         throw new Conflict(named, to.kind === "served" ? (to.versions.get(named) ?? null) : null);
@@ -294,7 +306,7 @@
       // Unless another document has been opened meanwhile.
       if (editor.opened === opened) {
         editor.file = saved.file;
-        if (editor.sprite === sprite) {
+        if (editor.sprite === drawn) {
           editor.dirty = false;
           clearDraft();
         }
@@ -376,7 +388,7 @@
     const entry = entries.find((e) => e.file === file);
     if (!now || !entry) {
       blockedBy(now);
-      return sayBad(`${file} was deleted on disk — Save writes it back`);
+      return sayBad(`${file} was deleted on disk — Save writes the file again`);
     }
     adoptFromDisk(cloneSprite(entry.sprite));
     inTheWay = null;
@@ -393,12 +405,12 @@
   /** ⌘S and the header: into the folder, or a download without one. Asks before it writes over
    *  what is not this drawing's own. */
   async function save(over = false): Promise<void> {
-    const errors = validateSprite(editor.sprite);
+    const errors = validateSprite(asFiled());
     if (errors.length) return sayBad(`not saved — ${errors[0]}`);
     if (folder && (await ensureWritable(folder))) {
       try {
         const { file, removed } = await write(folder, over);
-        if (folder.kind !== "served") rememberSaved(editor.sprite, file);
+        if (folder.kind !== "served") rememberSaved(asFiled(), file);
         return say(removed ? `renamed ${removed} → ${file}` : `saved ${file}`);
       } catch (e) {
         if (!(e instanceof Conflict)) return sayBad(`not saved — ${(e as Error).message}`);
@@ -418,14 +430,14 @@
         return save(true);
       }
     }
-    downloadSprite(editor.sprite);
+    downloadSprite(asFiled());
     editor.dirty = false;
     // Downloaded, a draft has a copy outside this tab: discarding it loses nothing.
     const draft = openDraft();
     if (draft) draft.changed = false;
     // A download is the last state that left this tab, so it is what Revert
     // comes back to — there is no folder to re-read it from.
-    rememberSaved(editor.sprite, editor.file);
+    rememberSaved(asFiled(), editor.file);
     say(`downloaded ${editor.sprite.name}.json`);
   }
 
@@ -867,6 +879,11 @@
         setPlaying(false);
         return;
       }
+      // Drawn on in 3D, what is selected there goes first.
+      if (isTurned() && !(layNow() && (pasteFloating() || hasSelection()))) {
+        face(editor.side);
+        return;
+      }
       if (pasteFloating()) {
         cancelPaste();
         return;
@@ -937,8 +954,16 @@
       marks.shown = !marks.shown;
       return;
     }
+    if (key === "x") {
+      toggleMirror();
+      return;
+    }
     if (key === "t" && inDepth()) {
-      recutSlices();
+      face(nextSide());
+      return;
+    }
+    if (key === "T" && inDepth()) {
+      face(opposite(editor.side));
       return;
     }
     const tool = TOOLS.find((x) => x.key === e.key.toLowerCase());
@@ -969,7 +994,7 @@
       return;
     }
     // View keys, as in nib: 0 fits, +/− step the zoom.
-    if (e.key === "0") fitStage();
+    if (e.key === "0") fitView();
     if (e.key === "+" || e.key === "=" || e.key === "]") zoomIn();
     if (e.key === "-" || e.key === "_" || e.key === "[") zoomOut();
   }
@@ -1130,34 +1155,56 @@
   // drawing. Written on a timer rather than per stroke: a 72×18 sprite is a few
   // kB, but a pencil drag is hundreds of edits.
   $effect(() => {
-    const sprite = editor.sprite;
+    void editor.sprite;
     const file = editor.file;
     if (!editor.dirty) return;
     const served = folder?.kind === "served" ? folder.id : null;
     const id = setTimeout(() => {
       const base = file && folder?.kind === "served" ? folder.versions.get(file) : undefined;
-      rememberDraft(sprite, file, served, base);
+      rememberDraft(asFiled(), file, served, base);
     }, 400);
     return () => clearTimeout(id);
   });
 
-  // The marks laid on a file, kept beside it: opened again, or after a reload, they are there.
-  const marksKey = $derived(
+  // The marks laid on a file, which halves of it are mirrored and the side it was looked at from,
+  // kept beside it: opened again, or after a reload, they are there.
+  const besideKey = $derived(
     editor.file
       ? `${folder?.kind === "served" ? folder.id : (folder?.name ?? "")}/${editor.file}`
       : null,
   );
-  let marked = { opened: -1, key: null as string | null };
-  $effect(() => {
-    const { opened } = editor;
-    const list = $state.snapshot(marks.list);
-    const key = marksKey;
-    const other = opened !== marked.opened || (key !== marked.key && !list.length);
-    marked = { opened, key };
-    if (!key) return;
-    if (other && !list.length) untrack(() => resetMarks(recallMarks(key)));
-    else rememberMarks(key, list);
-  });
+  function keepBeside<T>(
+    /** `null` for nothing to keep. */
+    now: () => T | null,
+    kept: { recall: (key: string) => T | null; remember: (key: string, kept: T | null) => void },
+    put: (kept: T) => void,
+  ) {
+    let last = { opened: -1, key: null as string | null };
+    $effect(() => {
+      const { opened } = editor;
+      const held = now();
+      const key = besideKey;
+      const other = opened !== last.opened || (key !== last.key && !held);
+      last = { opened, key };
+      if (!key) return;
+      const back = other && !held ? kept.recall(key) : null;
+      if (back) untrack(() => put(back));
+      else if (held || !other) kept.remember(key, held);
+    });
+  }
+  keepBeside(() => (marks.list.length ? $state.snapshot(marks.list) : null), keptMarks, resetMarks);
+  keepBeside(
+    () => (Object.keys(editor.mirrors).length ? $state.snapshot(editor.mirrors) : null),
+    keptMirrors,
+    (mirrors) => (editor.mirrors = mirrors),
+  );
+  keepBeside(
+    () => (editor.side === editor.cut.side ? null : editor.side),
+    keptSides,
+    (side) => {
+      if (!uncuttable(editor.sprite)) turnTo(side);
+    },
+  );
 
   // And the sprites made here and never saved, on the same timer — once the ones a reload
   // left have come back, or an empty list would write over them.
@@ -1377,7 +1424,7 @@
     {#if pasteFloating()}
       <span class="afloat" data-testid="afloat">
         Floating
-        <button title="Put it down here" onclick={dropPaste}>Drop</button>
+        <button title="Leave the paste here" onclick={dropPaste}>Drop</button>
       </span>
     {/if}
     <span class="msg" class:bad={editor.statusBad}>{editor.status}</span>

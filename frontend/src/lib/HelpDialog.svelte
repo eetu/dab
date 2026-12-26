@@ -8,21 +8,21 @@
   let { open, onclose, onexample }: Props = $props();
 
   const KEYS: [string, string][] = [
-    ["⌘S", "Save now: in place, or as a download"],
-    ["⌘Z / ⇧⌘Z", "Undo / redo"],
-    ["⌘A / ⌘C / ⌘X / ⌘V", "Select all, copy, cut, paste; the whole frame if nothing is selected"],
-    ["Esc", "Cancel the drag, the playing or the paste, then deselect"],
-    ["Arrows (⇧ ×10)", "Nudge the selection or the picked part; otherwise step frames"],
-    ["⌫", "Delete the selection or the picked part"],
-    [", / .", "Previous / next frame"],
-    ["< / >", "Previous / next slice"],
-    ["P / N", "Play or stop · onion skin"],
-    ["T", "Draw a sprite in depth from the front, the top or the side"],
-    ["⇧N", "Show or hide the slices either side"],
-    ["⇧M", "Select through to the other side, or on this slice only"],
-    ["⇧K / ⌥K", "Show or hide the marks · clear them, or put them back"],
-    ["Space-drag / ⌘-wheel", "Pan · zoom at the cursor (0 fits, + and − step)"],
-    ["⌥-click", "Take the colour under the cursor, with any tool"],
+    ["⌘S", "Save"],
+    ["⌘Z / ⇧⌘Z", "Undo · redo"],
+    ["⌘A / ⌘C / ⌘X / ⌘V", "Select all · copy · cut · paste. With no selection, the whole frame"],
+    ["Esc", "Cancel the drag, the paste or the selection, or leave playback or 3D"],
+    ["Arrows (⇧ ×10)", "Move the selection or the part; with neither, step frames"],
+    ["⌫", "Delete the selection or the part"],
+    [", / .", "Previous · next frame"],
+    ["< / >", "Previous · next slice"],
+    ["P / N", "Play · onion skin"],
+    ["T / ⇧T", "Turn to the next side · to the opposite side"],
+    ["⇧N", "Show the slices either side"],
+    ["⇧M", "Select through every slice"],
+    ["X", "Mirror"],
+    ["⇧K / ⌥K", "Hide the marks · clear them, or bring them back"],
+    ["Space-drag / ⌘-wheel", "Pan · zoom (0 fits, + and − step)"],
     ["⌘B / ⌘⌥B / ⌘J", "Show or hide the left panel, the right panel, the frames"],
   ];
 </script>
@@ -30,77 +30,84 @@
 <Modal {open} title="How dab works" {onclose}>
   <div class="cols">
     <section>
-      <h3>The idea</h3>
+      <h3>Files</h3>
       <p>
-        A sprite is rows of characters and a palette, saved as JSON. <code>.</code> is transparent,
-        and <code>#rrggbbaa</code> is a colour you can see through. Under your dev server a sprite saves
-        itself as you draw, and Revert goes back to how it was when you opened it. In a folder you open
-        yourself, ⌘S saves in place.
+        A sprite is a JSON file of character rows and a palette. <code>.</code> is transparent, and
+        <code>#rrggbbaa</code> is a see-through colour. Under a dev server your work saves as you draw,
+        and Revert brings back the sprite as you opened it. In a folder you opened yourself, press ⌘S.
       </p>
-      <h3>Right-click everything</h3>
+      <h3>Menus</h3>
       <p>
-        Every row, thumbnail and swatch has a menu, and so has the canvas. A ⋯ button opens the same
-        one, and a greyed item says why.
+        Right-click a row, a thumbnail, a colour or the canvas to see what you can do there. The ⋯
+        buttons open the same menus.
       </p>
       <h3>Parts</h3>
       <p>
-        A part is a grid of its own placed on the sprite, such as a door or a lamp, with its own
-        frames. A borrowed part draws another sprite in the folder, so one wheel can serve every
-        car. With Move (V), click a part to pick it and drag it into place, or double-click it to
-        pick a shape in it.
+        A part is a smaller drawing placed on the sprite, such as a door or a lamp, and has frames
+        of its own. A borrowed part shows another sprite from the folder, so one wheel can serve
+        every car. Drag a part with Move (V) to place it, or double-click to select a shape inside
+        the part.
       </p>
-      <h3>Frames and animations</h3>
+      <h3>Animations</h3>
       <p>
-        An animation is a named run of frames, shown as a lane under the strip. Click a cell to put
-        that frame in or take it out, or drag across several. Click the name to reorder the steps. A
-        step repeated is a pause.
+        An animation is a named run of frames, shown as a lane under the strip. Click a cell in the
+        lane to add or remove that frame, and click the name to reorder the steps. Repeat a step to
+        hold the frame longer.
       </p>
-      <h3>Depth</h3>
+      <h3>Slices and 3D</h3>
       <p>
-        Slices give a sprite depth, for a game that reads it as voxels. Each is the same grid one
-        voxel further on, and the sprite's ⋯ adds one. Front, Top and Side above the canvas cut the
-        same voxels along another axis, so you can draw a car's flank, its roof and its nose each
-        flat on. The 3D panel shows the whole thing: drag to turn it, pinch to zoom in on a detail,
-        and it turns about that. Cut it from a side there to look inside, and drag the dashed line
-        to move the cut. The canvas turns to that side and shows the slice it is cut at, unless you
-        shut the eye beside the slider.
+        Slices stack behind the sprite and give it depth, for games that draw voxels. Add a slice
+        from the sprite's ⋯ menu, and step through the slices with &lt; and &gt;.
       </p>
       <p>
-        To move a piece that runs through the slices, such as a car's rear pillars with the window
-        and the roof between them, press ⇧M, or the button under Move: <em>
-          Select through to the other side
-        </em>. The canvas then shows the other slices dimmed, and one box moves, copies or deletes
-        the piece on all of them. To close the gap a move leaves, copy a strip from beside it, paste
-        and drag it in.
+        The axes in the corner of the canvas turn the sprite. Click an end to draw on that side, or
+        drag the axes to see the sprite in 3D. Let go near a side and the sprite snaps to it.
       </p>
       <p>
-        To line up what you draw across slices, lay a mark (K) on one: a spot, a line, or from the
-        right-click menu the outline of a selection. It shows at the same place on every slice and
-        from every side. Press on a mark to take it off, and drag to take off others.
+        Step to another slice in 3D and the sprite is cut open there. Every tool works on the cut,
+        at any angle. Drag beside the cut to turn the sprite, and drag the outline to move the cut.
+      </p>
+      <p>
+        Turning changes only what you see. To store the slices from another side, choose
+        <em>Slice the file from the top</em> in the ⋯ menu.
+      </p>
+      <p>
+        <em>Select through</em> (⇧M) selects on every slice at once. Use it to move a piece that runs
+        through the sprite, such as the rear pillars of a car.
+      </p>
+      <p>
+        Marks (K) are guides that show on every slice and from every side, to line up what you draw.
+        They are not saved in the file.
+      </p>
+      <h3>Mirror</h3>
+      <p>
+        Press X to draw a mirrored copy on the other half. The row above the canvas sets which
+        halves are mirrored and counts the cells that differ. To copy one half over the other,
+        choose <em>Mirror…</em>
       </p>
       <h3>Colours</h3>
       <p>
-        A variant recolours the sprite without redrawing it. To make colours rotate as it plays,
-        like water or lights, Shift-click a run of swatches and choose <em>Cycle these</em>. A
-        colour can be <em>made of</em> a material, which a game can burn, melt or float it by.
+        A variant recolours the sprite without redrawing it. For colours that rotate during
+        playback, such as water or lights, Shift-click a run of swatches and choose
+        <em>Cycle these</em>. A colour can also name a material, such as rubber or steel, for the
+        game to use.
       </p>
       <h3>Levels</h3>
       <p>
-        A level is the sprite drawn at another size, for a subject seen near and far. It has the
-        sprite's frames and animations. <em>New level…</em> is in the sprite's ⋯.
+        A level is the sprite drawn again at another size, for a subject seen near and far. Add one
+        with <em>New level…</em> in the sprite's ⋯ menu.
       </p>
       <h3>Perspective</h3>
       <p>
-        Copy something, then right-click → <em>Perspective brush</em>. Each click stamps the copy on
-        a plane you tilt into a floor or a wall. Drag the round anchor to where the plane is at true
-        size.
+        Copy something, then right-click and choose <em>Perspective brush</em>. Each click stamps
+        the copy on a plane that you tilt into a floor or a wall. Drag the round anchor to where the
+        copy should be at full size.
       </p>
-      <h3>Turning</h3>
+      <h3>Rotate</h3>
       <p>
-        Right-click → <em>Rotate…</em> Spin turns the art flat, while Swing and Tilt turn it on a
-        hinge you can drag, like a door or a bonnet. Set <em>frames</em> to write the whole movement as
-        an animation. Quarter turns are exact; other angles add colours, and the bar counts them before
-        you apply. Flatten a sprite with parts first.
+        Right-click and choose <em>Rotate…</em> Spin turns the art flat. Swing and Tilt turn it on a
+        hinge, like a door or a bonnet. Set <em>frames</em> to make an animation of the movement. Angles
+        other than quarter turns add colours, and the bar shows how many before you apply.
       </p>
     </section>
     <section>
@@ -108,7 +115,7 @@
       <ul>
         {#each TOOLS as t (t.id)}
           <li>
-            <kbd>{t.key.toUpperCase()}</kbd> <strong>{t.label}</strong> — {t.hint}
+            <kbd>{t.key.toUpperCase()}</kbd> <strong>{t.label}</strong>: {t.hint}
             {#each t.more ?? [] as [press, does] (press)}
               <span class="more"><kbd>{press}</kbd> {does}</span>
             {/each}

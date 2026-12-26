@@ -10,13 +10,13 @@ import {
   marks,
   marksHere,
   padNode,
-  recutSlices,
   redoEdit,
   resetMarks,
   selectBox,
   selectNode,
   setTool,
   stackSlices,
+  turnTo,
   undoEdit,
 } from "../lib/editor.svelte";
 
@@ -157,24 +157,24 @@ test("it is at the same place in the thing from every side", async () => {
   selectNode(["#1"]);
   await sleep(20);
   await drag([3, 2]);
-  recutSlices("down");
+  turnTo("top");
   await sleep(20);
   // From the top: the same column, and as far from the back as the slice it was laid on.
   expect(cells()).toEqual([`3,${DEEP - 1 - 1}`]);
-  recutSlices("left");
+  turnTo("right");
   await sleep(20);
   expect(cells()).toEqual(["1,2"]);
-  recutSlices("back");
+  turnTo("front");
   expect(cells()).toEqual(["3,2"]);
 });
 
 test("slices said to go another way keep their marks on the same cells", async () => {
   await drag([3, 2]);
-  stackSlices("down");
+  stackSlices("top");
   expect(cells()).toEqual(["3,2"]);
   undoEdit();
   expect(cells()).toEqual(["3,2"]);
-  recutSlices("down");
+  turnTo("top");
   expect(cells()).toEqual([`3,${DEEP - 1}`]);
 });
 

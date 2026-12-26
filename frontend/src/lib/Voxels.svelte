@@ -15,23 +15,24 @@
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import Maximize from "@lucide/svelte/icons/maximize";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
-  import { depthOf, sliceOf, slicePath, uncuttable, voxelsOf, type Way, wayOf } from "dab-core";
+  import {
+    depthOf,
+    sideOfWay,
+    sliceFrom,
+    sliceOf,
+    slicePath,
+    uncuttable,
+    type Way,
+  } from "dab-core";
   import { untrack } from "svelte";
 
-  import {
-    editor,
-    pathKey,
-    recutSlices,
-    resolvePart,
-    selectNode,
-    shownFrame,
-    shownVariant,
-  } from "./editor.svelte";
+  import { editor, selectNode, turnTo } from "./editor.svelte";
   import { twoFingers, zoomAndPan } from "./gestures";
   import IconButton from "./IconButton.svelte";
   import Panel from "./Panel.svelte";
   import { panels, setCutInHand, setVoxelOrbit } from "./panels.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
+  import { voxelsNow, wayNow } from "./space.svelte";
   import { viewport } from "./viewport.svelte";
   import {
     fitOf,
@@ -71,10 +72,16 @@
   function cutAt(at: number) {
     if (!cut) return;
     cut = { face: cut.face, at };
-    if (inHand) selectNode(at ? slicePath(at) : []);
+    if (!inHand) return;
+    const n = sliceFrom(editor.sprite, editor.side, at);
+    selectNode(n ? slicePath(n) : []);
   }
-  const way = $derived(wayOf(editor.sprite));
-  const drawn = $derived(editor.path.length ? sliceOf(editor.path) : 0);
+  const way = $derived(wayNow());
+  /** The slice in hand, as the cut counts them. */
+  const drawn = $derived.by(() => {
+    const n = editor.path.length ? sliceOf(editor.path) : 0;
+    return n === null ? null : sliceFrom(editor.sprite, editor.side, n);
+  });
   $effect(() => {
     const at = drawn;
     untrack(() => {
@@ -93,15 +100,15 @@
     if (!section) return;
     const { face, at } = section;
     setCutInHand(!inHand);
-    if (!inHand && panels.cutInHand) recutSlices(face);
+    if (!inHand && panels.cutInHand) turnTo(sideOfWay(face));
     cutAt(at);
   }
 
   const CUTS: { id: Way | "whole"; label: string; hint: string }[] = [
-    { id: "whole", label: "Whole", hint: "Not cut" },
-    { id: "back", label: "Front", hint: "Cut across, from the front" },
-    { id: "down", label: "Top", hint: "Cut across, from the top" },
-    { id: "left", label: "Side", hint: "Cut across, from the side" },
+    { id: "whole", label: "Whole", hint: "Whole sprite" },
+    { id: "back", label: "Front", hint: "Cut from the front" },
+    { id: "down", label: "Top", hint: "Cut from the top" },
+    { id: "left", label: "Side", hint: "Cut from the side" },
   ];
 
   /** Radians a pixel dragged; and how far over or under it may be looked at. */
@@ -114,14 +121,7 @@
   /** The closest look, px a voxel. */
   const CLOSEST = 48;
 
-  const voxels = $derived(
-    voxelsOf(editor.sprite, {
-      resolve: resolvePart,
-      variant: shownVariant(),
-      hidden: (path) => !!editor.hidden[pathKey(path)],
-      frame: shownFrame(),
-    }),
-  );
+  const voxels = $derived(voxelsNow());
   const layers = $derived(cut ? layersOf(voxels, cut.face) : 0);
   /** The cut, where there still is a layer: slices may have been taken out since. */
   const section = $derived(cut && { ...cut, at: Math.min(cut.at, layers - 1) });
@@ -240,18 +240,15 @@
     if (layer !== section.at) cutAt(layer);
   }
 
-  /** Cut from `face`: at the slice in hand if it is one of those, else through the middle. Slices
-   *  with names would lose them turned, so those wait for the eye to be pressed. */
+  /** Cut from `face`: at the slice in hand if it is one of those, else through the middle. */
   function cutFrom(face: Way | "whole") {
     if (face === "whole") {
       cut = null;
       return;
     }
-    const at =
-      (face === way ? sliceOf(editor.path) : null) ?? Math.floor(layersOf(voxels, face) / 2);
+    const at = (face === way && drawn) || Math.floor(layersOf(voxels, face) / 2);
     cut = { face, at };
-    const isNamed = editor.sprite.slices?.some((l) => l.name);
-    if (panels.cutInHand && !stuck && !isNamed) recutSlices(face);
+    if (panels.cutInHand && !stuck && face !== way) turnTo(sideOfWay(face));
     cutAt(at);
   }
 
@@ -275,7 +272,7 @@
       >
         <Maximize size={13} />
       </IconButton>
-      <IconButton size="sm" ghost label="Look square on" onclick={squareOn}>
+      <IconButton size="sm" ghost label="Front view" onclick={squareOn}>
         <RotateCcw size={13} />
       </IconButton>
     {/snippet}
@@ -284,7 +281,7 @@
         bind:this={canvas}
         data-testid="voxels-canvas"
         class:hand={panning || viewport.hand}
-        title="Drag to turn, double-click for square on; pinch or ⌘-wheel to zoom, scroll or Space-drag to pan"
+        title="Drag to turn, double-click for the front. Pinch to zoom, scroll to pan"
         style:width={`${side}px`}
         style:height={`${side}px`}
         onpointerdown={down}
@@ -320,7 +317,7 @@
     </div>
     <div class="cut">
       <SegmentedControl
-        label="Cut it across"
+        label="Cross-section"
         options={CUTS}
         value={cut?.face ?? "whole"}
         fill
@@ -333,21 +330,21 @@
             min="0"
             max={layers - 1}
             value={section.at}
-            aria-label="Where it is cut"
+            aria-label="Cut position"
             oninput={(e) => cutAt(Number(e.currentTarget.value))}
           />
-          <output title={alongSlices ? "The slice it is cut at" : "The layer it is cut at"}>
+          <output title={alongSlices ? "Slice at the cut" : "Layer at the cut"}>
             {alongSlices && section.at ? "#" : ""}{section.at}
           </output>
           <IconButton
             size="sm"
             ghost
-            label="Draw on the slice it is cut at"
+            label="Draw at the cut"
             hint={stuck
-              ? `Cannot be drawn from the ${wayName(section.face)}: ${stuck}`
+              ? `Cannot turn to the ${wayName(section.face)}: ${stuck}`
               : alongSlices
-                ? "Draw on the slice it is cut at"
-                : `Draw it from the ${wayName(section.face)}, on the slice it is cut at`}
+                ? "Draw on the slice at the cut"
+                : `Turn to the ${wayName(section.face)} and draw at the cut`}
             active={inHand}
             disabled={!!stuck}
             onclick={togetherOrNot}

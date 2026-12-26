@@ -7,9 +7,10 @@
 // directory handle is structured-cloneable, so IndexedDB can hold the real
 // thing; the draft is JSON in localStorage.
 
-import { fromJson, type SpriteFile, toJson } from "dab-core";
+import { fromJson, type Side, sideOfWay, type SpriteFile, toJson, type Way } from "dab-core";
 
 import type { Mark } from "./editor/marks.svelte";
+import type { Mirrors } from "./editor/state.svelte";
 
 const DB_NAME = "sprite-editor";
 const STORE = "handles";
@@ -206,31 +207,42 @@ export function savedFile(): string | null {
   }
 }
 
-// ---------- the marks ----------
+// ---------- the marks and the mirror ----------
 
-const MARKS_KEY = "sprite-editor:marks";
-
-const allMarks = (): Record<string, Mark[]> => {
-  try {
-    return JSON.parse(localStorage.getItem(MARKS_KEY) ?? "{}") as Record<string, Mark[]>;
-  } catch {
-    return {};
-  }
-};
-
-/** The marks laid on one file, by its folder and name. */
-export function rememberMarks(key: string, list: Mark[]) {
-  const all = allMarks();
-  if (list.length) all[key] = list;
-  else delete all[key];
-  try {
-    localStorage.setItem(MARKS_KEY, JSON.stringify(all));
-  } catch {
-    /* quota or private mode — the marks last as long as the tab */
-  }
+/** What the editor keeps of each file beside it, by the file's folder and name: `null` for
+ *  nothing. */
+function keptByFile<T>(at: string) {
+  const all = (): Record<string, T> => {
+    try {
+      return JSON.parse(localStorage.getItem(at) ?? "{}") as Record<string, T>;
+    } catch {
+      return {};
+    }
+  };
+  return {
+    recall: (key: string): T | null => all()[key] ?? null,
+    remember(key: string, kept: T | null) {
+      const { [key]: _, ...rest } = all();
+      try {
+        localStorage.setItem(at, JSON.stringify(kept ? { ...rest, [key]: kept } : rest));
+      } catch {
+        /* quota or private mode — it lasts as long as the tab */
+      }
+    },
+  };
 }
 
-export const recallMarks = (key: string): Mark[] => allMarks()[key] ?? [];
+const marksByFile = keptByFile<(Mark & { way?: Way })[]>("sprite-editor:marks");
+export const keptMarks = {
+  ...marksByFile,
+  /** Up to 0.2.8 a mark was kept by the way its slices went. */
+  recall: (key: string): Mark[] | null =>
+    marksByFile
+      .recall(key)
+      ?.map(({ way, ...m }) => ({ ...m, side: m.side ?? sideOfWay(way ?? "back") })) ?? null,
+};
+export const keptMirrors = keptByFile<Mirrors>("sprite-editor:mirrors");
+export const keptSides = keptByFile<Side>("sprite-editor:sides");
 
 // ---------- the workbench ----------
 

@@ -221,12 +221,17 @@ export function gridsNow(through = goesThrough()): Grid[] {
   ].filter(({ path }) => !editor.hidden[pathKey(path)]);
 }
 
+export const gridAt = (path: string[]): Grid => ({
+  path,
+  rows: (nodeAt(editor.sprite, path) ?? editor.sprite).frames[frameNow()],
+});
+
 /** What there is to select by looking: the frame in hand, or every slice looked through. */
 export const rowsInSight = (): string[] =>
   goesThrough() ? seenThrough(gridsNow().map(({ rows }) => rows)) : rowsNow();
 
-/** The sprite with the frame in hand of these nodes replaced. */
-export const withGrids = (grids: readonly Grid[]): SpriteFile => {
+/** The sprite, or `from`, with the frame in hand of these nodes replaced. */
+export const withGrids = (grids: readonly Grid[], from: SpriteFile = editor.sprite): SpriteFile => {
   const at = frameNow();
   return grids.reduce(
     (sprite, { path, rows }) =>
@@ -234,7 +239,7 @@ export const withGrids = (grids: readonly Grid[]): SpriteFile => {
         ...n,
         frames: n.frames.map((f, i) => (i === at ? rows : f)),
       })),
-    editor.sprite,
+    from,
   );
 };
 

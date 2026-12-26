@@ -1,4 +1,4 @@
-import { blankSprite, type SpriteFile, TRANSPARENT } from "dab-core";
+import { blankSprite, type Halves, type Side, type SpriteFile, TRANSPARENT } from "dab-core";
 
 // The editor's state: the sprite being drawn and what the tools are set to.
 
@@ -17,49 +17,57 @@ export type Tool =
 /** What another key or press does with a tool in hand: `["⇧", "adds"]`. */
 export type More = [press: string, does: string];
 
-/** The rail, in order. `key` is the single-press shortcut, as in nib. */
+/** The rail, in order. `key` is the single-press shortcut, as in nib. `hint` follows the label and a
+ *  colon, so it starts with what the tool does. */
 export const TOOLS: { id: Tool; label: string; key: string; hint: string; more?: More[] }[] = [
-  { id: "pencil", label: "Pencil", key: "b", hint: "Draw with the selected colour" },
-  { id: "eraser", label: "Eraser", key: "e", hint: "Paint transparent" },
-  { id: "fill", label: "Fill", key: "g", hint: "Fill a connected area" },
+  { id: "pencil", label: "Pencil", key: "b", hint: "draws with the selected colour" },
+  { id: "eraser", label: "Eraser", key: "e", hint: "makes pixels transparent" },
+  {
+    id: "fill",
+    label: "Fill",
+    key: "g",
+    hint: "colours a connected area with the selected colour",
+  },
   {
     id: "picker",
     label: "Picker",
     key: "i",
-    hint: "Take the colour under the cursor, or hold ⌥ with any tool",
+    hint: "takes a colour from the canvas",
+    more: [["⌥-click", "picks with any tool"]],
   },
-  { id: "line", label: "Line", key: "l", hint: "Drag a straight line" },
-  { id: "rect", label: "Rect", key: "r", hint: "Drag a box", more: [["⇧", "fills it"]] },
-  { id: "ellipse", label: "Ellipse", key: "o", hint: "Drag an ellipse", more: [["⇧", "fills it"]] },
+  { id: "line", label: "Line", key: "l", hint: "draws a straight line" },
+  { id: "rect", label: "Rect", key: "r", hint: "draws a rectangle", more: [["⇧", "filled"]] },
+  { id: "ellipse", label: "Ellipse", key: "o", hint: "draws an ellipse", more: [["⇧", "filled"]] },
   {
     id: "select",
     label: "Select",
     key: "m",
-    hint: "Drag a box, then drag inside it to move it",
+    hint: "takes a box of pixels, to move, copy or delete",
     more: [
       ["⇧", "adds"],
       ["⌥", "painted cells only"],
+      ["drag the selection", "moves the pixels"],
     ],
   },
   {
     id: "move",
     label: "Move",
     key: "v",
-    hint: "Click or drag what is under the pointer: a part, or a shape",
+    hint: "drags a part or a shape",
     more: [
       ["⇧", "picks several"],
-      ["double-click", "takes its whole colour"],
+      ["double-click", "selects the whole colour"],
     ],
   },
   {
     id: "mark",
     label: "Mark",
     key: "k",
-    hint: "Click a cell for lines through it, or drag a line. Marks show on every slice and stay out of the file",
+    hint: "lays guides that show on every slice. Click for a cross, drag for a line",
     more: [
-      ["press on a mark", "takes it off"],
-      ["⇧K", "hides them"],
-      ["⌥K", "clears them"],
+      ["click a mark", "removes the mark"],
+      ["⇧K", "hides marks"],
+      ["⌥K", "clears marks"],
     ],
   },
 ];
@@ -67,8 +75,17 @@ export const TOOLS: { id: Tool; label: string; key: string; hint: string; more?:
 /** The tools a selection lives under. */
 export const SELECTING: readonly Tool[] = ["select", "move"];
 
+export type Mirrors = Record<string, { on: boolean; over: Halves[] }>;
+
+/** How a file has its slices: the side it is drawn from, and what they are called. */
+export type FileCut = { side: Side; names: (string | undefined)[] };
+
 export const editor = $state({
+  /** The sprite as it is drawn from `side`. */
   sprite: blankSprite("untitled", 16, 16) as SpriteFile,
+  /** The side of it looked at. Turning it is no edit: its file keeps the cut it has (`asFiled`). */
+  side: "front" as Side,
+  cut: { side: "front", names: [] } as FileCut,
   /** The file this came from, so Save knows whether it is a new sprite. */
   file: null as string | null,
   dirty: false,
@@ -108,6 +125,9 @@ export const editor = $state({
   neighbours: true,
   /** With Select and Move: the same cells of every slice, not of the one in hand alone. */
   through: false,
+  /** By node: whether what is drawn on one half goes on the other, and over which halves. The
+   *  editor's alone, kept beside the file as the marks are. */
+  mirrors: {} as Mirrors,
   playing: false,
   fps: 6,
   /** The play head, driven by the preview and read by the frame strip, so both

@@ -1,8 +1,23 @@
-import { charPoints, rectPoints, shapePoints, type Stamp, TRANSPARENT } from "dab-core";
+import {
+  charPoints,
+  type MirrorImage,
+  rectPoints,
+  shapePoints,
+  type Stamp,
+  TRANSPARENT,
+} from "dab-core";
 import { SvelteMap } from "svelte/reactivity";
 
 import { editor, SELECTING } from "./state.svelte";
-import { activeNode, frameNow, gridsNow, onSlices, rowsInSight, rowsNow } from "./tree.svelte";
+import {
+  activeNode,
+  frameNow,
+  type Grid,
+  gridsNow,
+  onSlices,
+  rowsInSight,
+  rowsNow,
+} from "./tree.svelte";
 
 // A selection is a set of cells, not a rectangle: clicking a shape selects the
 // connected run under the cursor, which is rarely box-shaped. The bounds come
@@ -20,7 +35,7 @@ import { activeNode, frameNow, gridsNow, onSlices, rowsInSight, rowsNow } from "
 
 type Cells = SvelteMap<string, string | null>;
 /** A cell to select, and the colour it is picked for if that is all there is to take of it. */
-type Pick = readonly [x: number, y: number, ch?: string | null];
+export type Pick = readonly [x: number, y: number, ch?: string | null];
 
 const key = (x: number, y: number) => `${x},${y}`;
 
@@ -37,9 +52,16 @@ export const selection = $state({
   flash: 0,
 });
 
-/** What was lifted out of one grid, and the grid without it. */
-export type Lift = { path: string[]; stamp: Stamp; base: string[] };
-type Float = { lifts: Lift[]; x: number; y: number; frame: number };
+/** What was lifted out of one grid, and where on it that is now. As an `image` of what is in hand
+ *  it goes the way a mirror image does. */
+export type Block = {
+  path: string[];
+  stamp: Stamp;
+  x: number;
+  y: number;
+  image: MirrorImage | null;
+};
+type Float = { blocks: Block[]; bases: Grid[]; frame: number };
 
 /** The lifted block mid-move, the grids it was lifted out of, and which frame
  *  of the strip that was — a base re-stamped onto another frame overwrites it. */
@@ -47,8 +69,8 @@ let float: Float | null = null;
 
 export const heldFloat = (): Float | null => float;
 
-/** Float a block that has just been put down: the next nudge re-stamps it over
- *  `base` instead of opening another undo entry. */
+/** Float blocks that have just been put down: the next nudge re-stamps them over
+ *  `bases` instead of opening another undo entry. */
 export function holdFloat(next: Float): Float {
   float = next;
   return next;
@@ -95,11 +117,13 @@ export const picksNow = () => picksOf(selection.cells);
 export const cellsNow = () => picksNow().map(([x, y]) => [x, y] as [number, number]);
 
 /** Whether a grid gives up what it has in a cell: picked for a colour, only that colour. */
-export function takes(rows: readonly string[], x: number, y: number): boolean {
-  const ch = selection.cells.get(key(x, y));
+export const gives = (rows: readonly string[], [x, y, ch]: Pick): boolean =>
   // A colour renamed since is no colour to go by.
-  return !ch || rows[y]?.[x] === ch || !(ch in activeNode().palette);
-}
+  !ch || rows[y]?.[x] === ch || !(ch in activeNode().palette);
+
+/** Whether a grid gives up a cell that is selected. */
+export const takes = (rows: readonly string[], x: number, y: number): boolean =>
+  gives(rows, [x, y, selection.cells.get(key(x, y))]);
 
 /** Have a tool that selects in hand, before what it takes is asked. */
 export function takeUpSelect() {

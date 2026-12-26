@@ -1,4 +1,4 @@
-import { editor, stageBox } from "./editor.svelte";
+import { editor, inDepth, stageBox } from "./editor.svelte";
 
 // Where the sprite sits on screen: a zoom and a pan offset, driven by the same
 // gesture vocabulary as nib — pinch, two-finger scroll, ⌘/ctrl-wheel, space-drag.
@@ -50,21 +50,34 @@ export function fitZoom(w: number, h: number): number {
   return clamp(raw >= 1 ? Math.floor(raw) : raw, MIN_ZOOM, MAX_ZOOM);
 }
 
+/** How far off the pane's middle a fit sits: in what is left above the controls' band. */
+export const middle = () => (PAD - BELOW) / 2;
+
 /** Fill the pane and centre — the fit button, the `0` key, and every load —
  *  centred in what is left above the controls' band rather than in the pane. */
 export function fit(w: number, h: number) {
   viewport.zoom = fitZoom(w, h);
   viewport.tx = 0;
-  viewport.ty = (PAD - BELOW) / 2;
+  viewport.ty = middle();
   viewport.manual = false;
 }
 
-/** Fit the stage — with half a tile's room round it while tiling, or the
+/** The pane's top right corner, which the axes have on a sprite in depth. */
+const CORNER = { w: 100, h: 122 };
+
+/** Whether a stage of `w` × `h` would lie under the axes, which hide the cells there. */
+const underAxes = (w: number, h: number): boolean =>
+  viewport.paneW / 2 - (w * viewport.zoom) / 2 < CORNER.w &&
+  viewport.paneH / 2 + middle() - (h * viewport.zoom) / 2 < CORNER.h;
+
+/** Fit the stage — clear of the axes, and with half a tile's room round it while tiling, or the
  *  copies the preview is for sit off the pane. */
 export function fitStage() {
   const box = stageBox();
   const k = editor.tile ? 2 : 1;
   fit(box.w * k, box.h * k);
+  if (!inDepth()) return;
+  while (viewport.zoom >= 2 && underAxes(box.w * k, box.h * k)) viewport.zoom--;
 }
 
 /**
@@ -92,18 +105,12 @@ export function zoomBy(factor: number, screen: { x: number; y: number } | null) 
   viewport.manual = true;
 }
 
-/** A step of the keyboard/button zoom: whole numbers near 1, proportional above. */
-export const zoomIn = (at: { x: number; y: number } | null = null) =>
-  zoomBy(
-    (Math.round(viewport.zoom) + Math.max(1, Math.round(viewport.zoom * 0.25))) / viewport.zoom,
-    at,
-  );
-export const zoomOut = (at: { x: number; y: number } | null = null) =>
-  zoomBy(
-    Math.max(0.05, Math.round(viewport.zoom) - Math.max(1, Math.round(viewport.zoom * 0.2))) /
-      viewport.zoom,
-    at,
-  );
+/** A step of the keyboard/button zoom from `zoom`, as a factor: whole numbers near 1, proportional
+ *  above. */
+export const larger = (zoom: number) =>
+  (Math.round(zoom) + Math.max(1, Math.round(zoom * 0.25))) / zoom;
+export const smaller = (zoom: number) =>
+  Math.max(0.05, Math.round(zoom) - Math.max(1, Math.round(zoom * 0.2))) / zoom;
 
 export function panBy(dx: number, dy: number) {
   viewport.tx += dx;

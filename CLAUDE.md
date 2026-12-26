@@ -118,22 +118,43 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   A slice's `name` is only a label in the tree and the tool listing; its path stays
   its place, because a slice's identity is how deep it is, and a name in the path
   would let renaming break what a consumer holds.
-- **One solid, three ways to cut it.** `recutSlices` (Front, Top and Side above the canvas, T, the
-  MCP's `recut`) cuts the slices anew along another axis without moving a voxel, since a roof, a
-  flank and a nose are each drawn on a grid of their own; `stackSlices` only says which way the
-  slices as drawn go. It cuts the file, not the view, so every tool draws on the result unchanged.
-  Where a cut's cells lie in the box is `cuts.ts` alone, which `voxelsOf` reads too. A slice's
-  name goes with the slice it named, and a sprite with parts or levels is not cut: both lie on the
-  grid as it is.
+- **One solid, three ways to cut a file.** `recutSlices` cuts the slices anew along another axis
+  without moving a voxel; `stackSlices` only says which way the slices as drawn go. Where a cut's
+  cells lie in the box is `cuts.ts` alone, which `voxelsOf` reads too. A slice's name goes with the
+  slice it named, and a sprite with parts or levels is not cut: both lie on the grid as it is.
+- **Turning is the editor's, the cut is the file's.** `editor.sprite` is the sprite as drawn from
+  `editor.side`, any of six (`drawnFrom`, `core/src/sides.ts`), so every tool draws on it unchanged;
+  `editor.cut` is the side its file has it from, and the slices' names. Turned (`turnTo`), nothing is
+  committed, dirty or saved. **What leaves the editor is `asFiled()`, what comes in goes through
+  `loadSprite` or `putBack`**: `editor.sprite` written as it is would turn every row of a file.
+  Undo keeps the side of each step and shows it from the side looked at now. What needs the file's
+  own grid (a part, a level, a slice's name) asks `turnedAway`. Cutting the file another way is an
+  edit of its own (`cutFileFrom`, the MCP's `recut`).
+- **A sprite in depth turns on the stage** (`space.svelte.ts`, `Turned.svelte`): from one side to the
+  next, or held between them to look at. Let go near a side, it turns to that (`letGo`).
+  `face` turns it with the turn shown, `turnTo` at once. The axes (`AxisControl.svelte`) lie over the
+  canvas, so a fit keeps clear of them.
+- **Cut open in 3D, the flat stage lies on the cut.** The look has no perspective, so one CSS matrix
+  (`layNow`, `gridOn`) puts the stage on the plane of the slice in hand, with all that is drawn over
+  the art, and `spotAt` in `Canvas.svelte` goes back through it. A tool never asks how the sprite is
+  turned: it gets a cell. The pane has every press, on the cut for the tool and beside it to turn;
+  `Turned.svelte` is only the picture, and the outline that moves the cut. Taking another slice in
+  hand cuts there (`space.cut`). `zoomView` and `panView` move whichever is in sight.
 - **What a sprite in depth adds to set is in words, in a row above the canvas** (`DepthBar.svelte`):
-  the side it is drawn from, the slice in hand (`<` `>`), the slices either side, the marks. Not in
+  the slice in hand (`<` `>`), the slices either side, the mirror, the marks. Not in
   the header, which is full, nor in the 3D panel, which starts folded; and a row, not a bar over the
   canvas as a mode has, because it is there all the time and would hide the cells under it.
 - **A tool's other keys are listed with it** (`TOOLS`, `more`), and said in three places: its
   tooltip, the help, and one line under the canvas while it is in hand. Select through to the other
   side (⇧M) is a button of its own under Select and Move, since it changes what they take.
+- **Mirroring is of the thing, not of a tool.** One switch (X, `editor/halves.ts`), by node, over the
+  thing's own halves (`Halves`, `core/src/mirror.ts`) however it is cut, kept beside the file as marks
+  are. Only the cells an edit touches go over, so what differs stays, and the file has both halves as
+  drawn. What draws ends in `onBothHalves`; what lifts and puts down goes through `editor/lift.ts`,
+  where an image is a block of its own cells that goes the other way. A new edit to cells uses one
+  of those two, or it is not mirrored.
 - **An edit both can make is one function in core.** The editor and the MCP call the same
-  `mirrorSide` and `flipBody`, so a person and a model get the same result and a fix reaches both.
+  `mirrorSide`, `mirrorCells` and `flipBody`, so a person and a model get the same result and a fix reaches both.
   A side in them is the thing's own (`Side`, `mirror.ts`), whichever way its slices are cut.
 - **A colour cycle is generated variants, one per phase.** `name 1` … `name n`,
   each naming only the characters it turns, so the format gains no key and a

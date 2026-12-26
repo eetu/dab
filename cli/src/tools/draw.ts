@@ -13,7 +13,7 @@ import { z } from "zod";
 import type { Store } from "../store";
 import { fail } from "../store";
 import { checkChars, checkFrame, unspaced } from "../text";
-import { arg, registerWrite } from "./common";
+import { arg, type Plan, registerWrite } from "./common";
 
 type Cell = readonly [number, number, string];
 
@@ -26,7 +26,8 @@ function paint(
   n: SpriteBody,
   frame: number,
   cells: Iterable<Cell>,
-  ctx: { label: string; notes: string[] },
+  ctx: Parameters<Plan["fn"]>[1],
+  onto?: (ch: string) => boolean,
 ): SpriteBody {
   const last = new Map<string, Cell>();
   const off: Cell[] = [];
@@ -53,6 +54,10 @@ function paint(
   }
   let rows = n.frames[frame];
   for (const [ch, pts] of byChar) rows = setPixels(rows, pts, ch);
+  ctx.drew(
+    [...last.values()].map(([x, y]) => [x, y]),
+    onto,
+  );
   const frames = [...n.frames];
   frames[frame] = rows;
   return { ...n, frames };
@@ -75,6 +80,7 @@ export function registerDraw(server: McpServer, store: Store) {
         node: arg.node,
         frame: arg.frame,
         pixels: z.array(z.tuple([z.number().int(), z.number().int(), ch])).min(1),
+        mirror: arg.mirror,
         show: arg.show,
       },
     },
@@ -82,6 +88,7 @@ export function registerDraw(server: McpServer, store: Store) {
       node: a.node,
       frame: a.frame,
       show: a.show,
+      mirror: a.mirror,
       fn: (n, ctx) => {
         checkFrame(n, ctx.label, a.frame);
         checkChars(
@@ -115,6 +122,7 @@ export function registerDraw(server: McpServer, store: Store) {
         y1: z.number().int().optional(),
         filled: z.boolean().optional().describe("rect and ellipse: fill the inside; default false"),
         ch,
+        mirror: arg.mirror,
         show: arg.show,
       },
     },
@@ -122,15 +130,18 @@ export function registerDraw(server: McpServer, store: Store) {
       node: a.node,
       frame: a.frame,
       show: a.show,
+      mirror: a.mirror,
       fn: (n, ctx) => {
         checkFrame(n, ctx.label, a.frame);
         checkChars(n, ctx.label, [a.ch]);
         const points = shape(n.frames[a.frame], a);
+        const was = n.frames[a.frame][a.y0]?.[a.x0];
         return paint(
           n,
           a.frame,
           points.map(([x, y]) => [x, y, a.ch] as const),
           ctx,
+          a.shape === "fill" ? (there) => there === was : undefined,
         );
       },
     }),
@@ -155,6 +166,7 @@ export function registerDraw(server: McpServer, store: Store) {
         y: z.number().int().optional().describe("Top row; default 0"),
         rows: z.array(z.string()).min(1),
         matte: z.boolean().optional().describe(". is a gap rather than an eraser; default false"),
+        mirror: arg.mirror,
         show: arg.show,
       },
     },
@@ -162,6 +174,7 @@ export function registerDraw(server: McpServer, store: Store) {
       node: a.node,
       frame: a.frame,
       show: a.show,
+      mirror: a.mirror,
       fn: (n, ctx) => {
         checkFrame(n, ctx.label, a.frame);
         const rows = unspaced(a.rows);

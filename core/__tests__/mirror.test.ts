@@ -4,12 +4,16 @@ import { describe, expect, test } from "vitest";
 
 import {
   flipBody,
+  HALVES,
+  halvesOf,
+  mirrorCells,
   mirrorSide,
   opposite,
   recutSlices,
   SIDES,
   sidesOf,
   type SpriteFile,
+  unlike,
   voxelsOf,
   WAYS,
 } from "../src/index.ts";
@@ -78,5 +82,74 @@ describe("mirroring", () => {
     const { frames, slices } = flipBody(box(), "h");
     expect(frames[0]).toEqual(["G.R", "BBB"]);
     expect(slices?.map((l) => l.frames[0][0])).toEqual(["..G", ".RB"]);
+  });
+});
+
+describe("mirroring what is drawn", () => {
+  const at = (x: number, y: number, slice = 0) => ({ slice, x, y });
+
+  test("the cells drawn go onto their images, and nothing else does", () => {
+    const s = flat("RB..G", "..R..");
+    const done = mirrorCells(s, ["left-right"], 0, [at(0, 0)]);
+    expect(done.body.frames[0]).toEqual(["RB..R", "..R.."]);
+    expect(done.changed).toEqual([at(4, 0)]);
+    expect(mirrorCells(done.body, ["left-right"], 0, [at(0, 0)]).body).toBe(done.body);
+  });
+
+  test("a hole goes over too, and what is off the grid goes nowhere", () => {
+    const s = flat(".B..G");
+    expect(mirrorCells(s, ["left-right"], 0, [at(0, 0), at(-1, 0)]).body.frames[0]).toEqual([
+      ".B...",
+    ]);
+  });
+
+  test("a cell drawn on both halves stays as drawn on each", () => {
+    const s = flat("RG", "B.");
+    const both = [at(0, 0), at(1, 0)];
+    expect(mirrorCells(s, ["left-right"], 0, both).body).toBe(s);
+    expect(mirrorCells(s, ["left-right"], 0, [...both, at(0, 1)]).body.frames[0]).toEqual([
+      "RG",
+      "BB",
+    ]);
+  });
+
+  test("over two halves at once there are three images", () => {
+    const s = flat("R..", "...", "...");
+    expect(mirrorCells(s, ["left-right", "top-bottom"], 0, [at(0, 0)]).body.frames[0]).toEqual([
+      "R.R",
+      "...",
+      "R.R",
+    ]);
+  });
+
+  test("an image can be refused by what is there", () => {
+    const s = flat("RR.GB");
+    const onto = (_: unknown, ch: string) => ch === "G";
+    expect(mirrorCells(s, ["left-right"], 0, [at(0, 0), at(1, 0)], onto).body.frames[0]).toEqual([
+      "RR.RB",
+    ]);
+  });
+
+  test("the halves are the thing's own, however it is cut", () => {
+    expect(halvesOf(flat("RG", "RG"))).toEqual(["left-right", "top-bottom"]);
+    expect(halvesOf(box())).toEqual(HALVES);
+    for (const halves of HALVES) {
+      const [from] = halves.split("-") as [(typeof SIDES)[number]];
+      const whole = voxelsOf(mirrorSide(box(), from).body).px;
+      for (const way of WAYS) {
+        const s = recutSlices(box(), way);
+        const apart = unlike(s, halves);
+        expect(apart).toHaveLength(mirrorSide(s, from).changed);
+        const { body } = mirrorCells(s, [halves], 0, apart);
+        expect(voxelsOf(body).px).toEqual(whole);
+        expect(unlike(body, halves)).toEqual([]);
+      }
+    }
+  });
+
+  test("only the frame drawn on is mirrored", () => {
+    const s = { ...flat("R."), frames: [["R."], ["R."]] };
+    expect(mirrorCells(s, ["left-right"], 1, [at(0, 0)]).body.frames).toEqual([["R."], ["RR"]]);
+    expect(unlike(s, "left-right", 1)).toEqual([at(0, 0)]);
   });
 });

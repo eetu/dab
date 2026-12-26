@@ -10,6 +10,7 @@ import {
 } from "dab-core";
 
 import { commit, settle } from "./history.svelte";
+import { turnedAway } from "./slices.svelte";
 import { editor } from "./state.svelte";
 import { resolvePart, stageNode } from "./tree.svelte";
 
@@ -33,6 +34,7 @@ function source(): SpriteBody {
 /** Add a level at `w × h`, derived from the size on screen. Returns its name,
  *  or null — with the reason said — when the name is taken or unusable. */
 export function addLevel(name: string, w: number, h: number): string | null {
+  if (turnedAway("a level")) return null;
   const key = name.trim();
   const next = addLevelTo(editor.sprite, deriveLevel(source(), key, Math.round(w), Math.round(h)));
   if (next === editor.sprite) {
