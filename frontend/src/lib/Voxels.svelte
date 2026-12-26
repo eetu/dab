@@ -32,6 +32,7 @@
   import Panel from "./Panel.svelte";
   import { panels, setCutInHand, setVoxelOrbit } from "./panels.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
+  import SelectionBox from "./SelectionBox.svelte";
   import { voxelsNow, wayNow } from "./space.svelte";
   import { viewport } from "./viewport.svelte";
   import {
@@ -291,11 +292,12 @@
         ondblclick={squareOn}
         {...gestures}
       ></canvas>
-      {#if section}
-        {@const points = planeOf(voxels, orbit, look.at, section)
-          .map((p) => p.map((c) => c * scale))
-          .join(" ")}
-        <svg viewBox={`${-side / 2} ${-side / 2} ${side} ${side}`} width={side} aria-hidden="true">
+      <svg viewBox={`${-side / 2} ${-side / 2} ${side} ${side}`} width={side} aria-hidden="true">
+        <SelectionBox {orbit} at={look.at} {scale} />
+        {#if section}
+          {@const points = planeOf(voxels, orbit, look.at, section)
+            .map((p) => p.map((c) => c * scale))
+            .join(" ")}
           <polygon class="line" class:sliding {points} />
           <!-- Wide enough to take hold of; the slider says the same to a keyboard. -->
           <polygon
@@ -312,8 +314,8 @@
           >
             <title>Drag to move the cut</title>
           </polygon>
-        </svg>
-      {/if}
+        {/if}
+      </svg>
     </div>
     <div class="cut">
       <SegmentedControl

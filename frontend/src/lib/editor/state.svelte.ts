@@ -17,60 +17,78 @@ export type Tool =
 /** What another key or press does with a tool in hand: `["⇧", "adds"]`. */
 export type More = [press: string, does: string];
 
-/** The rail, in order. `key` is the single-press shortcut, as in nib. `hint` follows the label and a
- *  colon, so it starts with what the tool does. */
-export const TOOLS: { id: Tool; label: string; key: string; hint: string; more?: More[] }[] = [
-  { id: "pencil", label: "Pencil", key: "b", hint: "draws with the selected colour" },
-  { id: "eraser", label: "Eraser", key: "e", hint: "makes pixels transparent" },
-  {
-    id: "fill",
-    label: "Fill",
-    key: "g",
-    hint: "colours a connected area with the selected colour",
-  },
-  {
-    id: "picker",
-    label: "Picker",
-    key: "i",
-    hint: "takes a colour from the canvas",
-    more: [["⌥-click", "picks with any tool"]],
-  },
-  { id: "line", label: "Line", key: "l", hint: "draws a straight line" },
-  { id: "rect", label: "Rect", key: "r", hint: "draws a rectangle", more: [["⇧", "filled"]] },
-  { id: "ellipse", label: "Ellipse", key: "o", hint: "draws an ellipse", more: [["⇧", "filled"]] },
-  {
-    id: "select",
-    label: "Select",
-    key: "m",
-    hint: "takes a box of pixels, to move, copy or delete",
-    more: [
-      ["⇧", "adds"],
-      ["⌥", "painted cells only"],
-      ["drag the selection", "moves the pixels"],
-    ],
-  },
-  {
-    id: "move",
-    label: "Move",
-    key: "v",
-    hint: "drags a part or a shape",
-    more: [
-      ["⇧", "picks several"],
-      ["double-click", "selects the whole colour"],
-    ],
-  },
-  {
-    id: "mark",
-    label: "Mark",
-    key: "k",
-    hint: "lays guides that show on every slice. Click for a cross, drag for a line",
-    more: [
-      ["click a mark", "removes the mark"],
-      ["⇧K", "hides marks"],
-      ["⌥K", "clears marks"],
-    ],
-  },
+export type ToolEntry = { id: Tool; label: string; key: string; hint: string; more?: More[] };
+
+/** The rail, group by group: what takes hold of what is drawn, what draws, shapes, guides. `key` is the
+ *  single-press shortcut, as in nib. `hint` follows the label and a colon, so it starts with what the
+ *  tool does. */
+export const TOOL_GROUPS: ToolEntry[][] = [
+  [
+    {
+      id: "move",
+      label: "Move",
+      key: "v",
+      hint: "drags a part or a shape",
+      more: [
+        ["⇧", "picks several"],
+        ["double-click", "selects the whole colour"],
+      ],
+    },
+    {
+      id: "select",
+      label: "Select",
+      key: "m",
+      hint: "takes a box of pixels, to move, copy or delete",
+      more: [
+        ["⇧", "adds"],
+        ["⌥", "painted cells only"],
+        ["drag the selection", "moves the pixels"],
+      ],
+    },
+  ],
+  [
+    { id: "pencil", label: "Pencil", key: "b", hint: "draws with the selected colour" },
+    { id: "eraser", label: "Eraser", key: "e", hint: "makes pixels transparent" },
+    {
+      id: "fill",
+      label: "Fill",
+      key: "g",
+      hint: "colours a connected area with the selected colour",
+    },
+    {
+      id: "picker",
+      label: "Picker",
+      key: "i",
+      hint: "takes a colour from the canvas",
+      more: [["⌥-click", "picks with any tool"]],
+    },
+  ],
+  [
+    { id: "line", label: "Line", key: "l", hint: "draws a straight line" },
+    { id: "rect", label: "Rect", key: "r", hint: "draws a rectangle", more: [["⇧", "filled"]] },
+    {
+      id: "ellipse",
+      label: "Ellipse",
+      key: "o",
+      hint: "draws an ellipse",
+      more: [["⇧", "filled"]],
+    },
+  ],
+  [
+    {
+      id: "mark",
+      label: "Mark",
+      key: "k",
+      hint: "lays guides that show on every slice. Click for a cross, drag for a line",
+      more: [
+        ["click a mark", "removes the mark"],
+        ["⇧K", "hides marks"],
+        ["⌥K", "clears marks"],
+      ],
+    },
+  ],
 ];
+export const TOOLS = TOOL_GROUPS.flat();
 
 /** The tools a selection lives under. */
 export const SELECTING: readonly Tool[] = ["select", "move"];

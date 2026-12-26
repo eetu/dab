@@ -6,6 +6,7 @@ import { beforeEach, expect, test } from "vitest";
 import App from "../App.svelte";
 import {
   beginTurn,
+  clearSelection,
   copySelection,
   cutSelection,
   deleteSelection,
@@ -30,6 +31,7 @@ import {
   turnTo,
   undoEdit,
 } from "../lib/editor.svelte";
+import { endLook, space } from "../lib/space.svelte";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const KEYS = ["A", "B", "C", "D"];
@@ -267,21 +269,57 @@ test("⇧M takes up Select from another tool, and the pencil's cut is of its own
   expect([editor.tool, editor.through]).toEqual(["select", false]);
 });
 
+test("M selects on this slice, ⇧M through every one, and the button in the rail says which", async () => {
+  const button = () => host.querySelector<HTMLButtonElement>('.rail [aria-label="Select"]')!;
+  const shown = () => [button().querySelector(".key")!.textContent, button().title.split("\n")[0]];
+  const says = "Select: takes a box of pixels, to move, copy or delete";
+  expect(shown()).toEqual(["⇧m", `${says}, on every slice (⇧M)`]);
+  const icon = button().querySelector("svg")!.innerHTML;
+  pillar();
+  press("m");
+  await sleep(20);
+  expect([editor.tool, editor.through, selection.cells.size]).toEqual(["select", false, 6]);
+  expect(shown()).toEqual(["m", `${says} (M)`]);
+  expect(button().querySelector("svg")!.innerHTML).not.toBe(icon);
+  nudgeSelection(-1, 0);
+  expect(row(1)).toEqual(["...AA...", ...PILLARS.slice(1)]);
+  // With Move in hand it is ⇧M both ways, as M takes up Select.
+  setTool("move");
+  press("M", { shiftKey: true });
+  expect([editor.tool, editor.through]).toEqual(["move", true]);
+  button().click();
+  expect([editor.tool, editor.through], "pressed, it is as the button shows").toEqual([
+    "select",
+    true,
+  ]);
+});
+
 test("Caps Lock makes no other key of a letter", () => {
   setTool("pencil");
   press("M");
-  expect([editor.tool, editor.through]).toEqual(["select", true]);
+  expect([editor.tool, editor.through]).toEqual(["select", false]);
+  press("m", { shiftKey: true });
+  expect(editor.through).toBe(true);
   const onion = editor.onion;
   press("N");
   expect(editor.onion).toBe(!onion);
   press("N");
 });
 
-test("the button is under Move, greyed on a part and gone on a flat sprite", async () => {
+test("the switch is above the canvas, for Move too, greyed on a part and gone on a flat sprite", async () => {
   const button = () =>
-    host.querySelector<HTMLButtonElement>('[aria-label="Select through to the other side"]');
-  expect(button()!.previousElementSibling!.ariaLabel).toBe("Move");
-  expect(button()!.ariaPressed).toBe("true");
+    [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Depth"] button')].find(
+      (b) => b.textContent!.trim() === "Select through",
+    ) ?? null;
+  for (const [tool, on] of [
+    ["move", "true"],
+    ["pencil", "false"],
+    ["select", "true"],
+  ] as const) {
+    setTool(tool);
+    await sleep(20);
+    expect(button()!.ariaPressed).toBe(on);
+  }
   button()!.click();
   await sleep(20);
   expect([editor.through, button()!.ariaPressed]).toEqual([false, "false"]);
@@ -320,9 +358,32 @@ test("< and > step the slices, the selection kept, and stop at the ends", async 
 test("under the canvas is what else the tool in hand does", async () => {
   const more = () => host.querySelector('[data-testid="more"]')?.textContent?.trim();
   expect(more()).toBe(
-    "Select: ⇧M this slice only · ⇧ adds · ⌥ painted cells only · drag the selection moves the pixels",
+    "Select: M this slice only · ⇧ adds · ⌥ painted cells only · drag the selection moves the pixels",
   );
   setTool("pencil");
   await sleep(20);
   expect(more()).toBe(undefined);
+});
+
+test("seen in 3D, the selection is a box one slice thick, or through them all", async () => {
+  const box = () =>
+    [...host.querySelectorAll<SVGGElement>('.turned [data-testid="selection-box"] path.ants')].map(
+      (path) => path.getBBox(),
+    )[0];
+  pillar();
+  // From its right, slices go across and rows down.
+  space.view = { yaw: Math.PI / 2 - 1e-9, pitch: 0, scale: 10, tx: 0, ty: 0 };
+  space.looking = true;
+  await sleep(30);
+  expect([box().width, box().height].map(Math.round)).toEqual([40, 30]);
+  selectNode(["#1"]);
+  press("m");
+  space.cut = false;
+  pillar();
+  await sleep(30);
+  expect([box().width, box().height].map(Math.round)).toEqual([10, 30]);
+  clearSelection();
+  await sleep(30);
+  expect(box()).toBe(undefined);
+  endLook();
 });

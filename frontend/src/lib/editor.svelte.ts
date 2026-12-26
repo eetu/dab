@@ -52,9 +52,11 @@ export {
   fillAt,
   paint,
   pickAt,
+  selectHere,
   setTool,
   strokePoints,
   toggleThrough,
+  toolMore,
 } from "./editor/drawing.svelte";
 export { exportImage, type ExportKind, exportPlan } from "./editor/export.svelte";
 export { addFrame, duplicateFrame, moveFrame, removeFrame } from "./editor/frames.svelte";
@@ -170,7 +172,15 @@ export {
   turnTo,
   upright,
 } from "./editor/slices.svelte";
-export { editor, type More, SELECTING, type Tool, TOOLS } from "./editor/state.svelte";
+export {
+  editor,
+  type More,
+  SELECTING,
+  type Tool,
+  TOOL_GROUPS,
+  type ToolEntry,
+  TOOLS,
+} from "./editor/state.svelte";
 export {
   activeHidden,
   activeNode,

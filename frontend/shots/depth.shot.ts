@@ -163,7 +163,13 @@ test("marks laid on the front, seen four slices deeper", async () => {
 
 test("a box round its tail, through every slice", async () => {
   const rig = await open(deep());
-  onTestFinished(() => (setThrough(false), setTool("pencil"), rig.stop()));
+  onTestFinished(() => {
+    endLook();
+    space.cut = false;
+    setThrough(false);
+    setTool("pencil");
+    rig.stop();
+  });
   setTool("select");
   setThrough(true);
   selectNode(["#4"]);
@@ -177,6 +183,15 @@ test("a box round its tail, through every slice", async () => {
   await rig.shot("66-depth-through-moved");
   await page.viewport(1440, 800);
   await rig.shot("66-depth-through-wide");
+  await page.viewport(1200, 800);
+  lookAtWhole();
+  hurry();
+  await rig.shot("66-depth-through-turned");
+  setThrough(false);
+  await rig.shot("66-depth-here-turned");
+  setThrough(true);
+  await rig.click('[data-testid="depth-cut"]');
+  await rig.shot("66-depth-through-cut");
 });
 
 test("the help", async () => {

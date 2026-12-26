@@ -60,7 +60,6 @@
     marks,
     markSelection,
     markSpot,
-    type More,
     moveParts,
     neighbourSlices,
     nodeOrigin,
@@ -101,6 +100,7 @@
     stampPerspective,
     strokePoints,
     toggleThrough,
+    toolMore,
     TOOLS,
     turning,
     undoEdit,
@@ -794,7 +794,7 @@
     editor.sprite.slices?.length
       ? [
           {
-            label: goesThrough() ? "Select this slice only" : "Select through to the other side",
+            label: goesThrough() ? "Select this slice only" : "Select through every slice",
             hint: noThrough() ?? "⇧M",
             disabled: !!noThrough(),
             run: toggleThrough,
@@ -972,12 +972,7 @@
 
   const tool = $derived(TOOLS.find((t) => t.id === editor.tool));
   /** What else there is to do with the tool in hand, on this sprite. */
-  const more = $derived<More[]>([
-    ...(SELECTING.includes(editor.tool) && editor.sprite.slices?.length && !noThrough()
-      ? [["⇧M", seen ? "this slice only" : "through to the other side"] as More]
-      : []),
-    ...(tool?.more ?? []),
-  ]);
+  const more = $derived(tool ? toolMore(tool) : []);
 
   /** Whether a click would sample rather than paint, for the cursor to say so
    *  before the click rather than after it. */
