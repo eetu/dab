@@ -57,7 +57,7 @@
   },
   "devDependencies": {
     "@anarkisti/eslint-config": "^1.0.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@types/node": "^26.6.12",
     "dab-core": "workspace:*",
     "eslint": "^10.17.0",

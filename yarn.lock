@@ -10,7 +10,7 @@ __metadata:
   resolution: "@anarkisti/dab@workspace:cli"
   dependencies:
     "@anarkisti/eslint-config": "npm:^1.0.0"
-    "@modelcontextprotocol/sdk": "npm:^1.32.2"
+    "@modelcontextprotocol/sdk": "npm:^1.32.3"
     "@types/node": "npm:^26.6.12"
     dab-core: "workspace:*"
     eslint: "npm:^10.17.0"
@@ -408,18 +408,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lucide/svelte@npm:^1.91.0":
-  version: 1.91.0
-  resolution: "@lucide/svelte@npm:1.91.0"
+"@lucide/svelte@npm:^1.94.0":
+  version: 1.94.0
+  resolution: "@lucide/svelte@npm:1.94.0"
   peerDependencies:
     svelte: ^5
-  checksum: 10/4cc34bf33c91eeee8cb74de5869c4ff194627f76ed863048f09d93856503ba832cbbb40c282a94426f5c8f895b81f442722a720d412eec32aebd52b6cdcacbfb
+  checksum: 10/24841fc143efb9d8b78538ea8e99132eb5c72d448427b60930c4c5280ccd862264f478e1058d6cc34a414ead4c85198e92c934df3e607cd1be97f4a7740e9a81
   languageName: node
   linkType: hard
 
-"@modelcontextprotocol/sdk@npm:^1.32.2":
-  version: 1.32.2
-  resolution: "@modelcontextprotocol/sdk@npm:1.32.2"
+"@modelcontextprotocol/sdk@npm:^1.32.3":
+  version: 1.32.3
+  resolution: "@modelcontextprotocol/sdk@npm:1.32.3"
   dependencies:
     "@hono/node-server": "npm:^1.19.9 || ^2.0.5"
     ajv: "npm:^8.17.1"
@@ -446,7 +446,7 @@ __metadata:
       optional: true
     zod:
       optional: false
-  checksum: 10/94f3dcadc817ed7e8c58fed0a7a0d921cebe31f38b936abffcb13106204a6afea9f7526eee18650299e0d9df0c90e5c2d30f0990fa4048652d3bb7859f1a7234
+  checksum: 10/7675e898287b9a3d0fbbc9c13b46f14efb4f1d6d1bcf4ae31135ce310b4fe2ec97214dee8f3819be640811d00b5e63973bea21afbad548bc7cfbeee8d4fdb32b
   languageName: node
   linkType: hard
 
@@ -1221,7 +1221,7 @@ __metadata:
   resolution: "dab-frontend@workspace:frontend"
   dependencies:
     "@anarkisti/eslint-config": "npm:^1.0.0"
-    "@lucide/svelte": "npm:^1.91.0"
+    "@lucide/svelte": "npm:^1.94.0"
     "@sveltejs/vite-plugin-svelte": "npm:^7.3.3"
     "@types/node": "npm:^26.6.12"
     "@vitest/browser-playwright": "npm:^5.1.2"
@@ -1231,7 +1231,7 @@ __metadata:
     prettier: "npm:^3.10.3"
     prettier-plugin-svelte: "npm:^4.2.0"
     svelte: "npm:^5.61.1"
-    svelte-check: "npm:^4.8.0"
+    svelte-check: "npm:^4.8.1"
     typescript: "npm:^6.0.2"
     vite: "npm:^8.4.5"
     vitest: "npm:^5.1.2"
@@ -3138,9 +3138,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"svelte-check@npm:^4.8.0":
-  version: 4.8.0
-  resolution: "svelte-check@npm:4.8.0"
+"svelte-check@npm:^4.8.1":
+  version: 4.8.1
+  resolution: "svelte-check@npm:4.8.1"
   dependencies:
     "@jridgewell/trace-mapping": "npm:^0.3.25"
     "@sveltejs/load-config": "npm:^0.2.4"
@@ -3153,7 +3153,7 @@ __metadata:
     typescript: ^5.0.0 || ^6.0.0 || ^7.1.0
   bin:
     svelte-check: bin/svelte-check
-  checksum: 10/d24c54c3e797083d763f7c7f63196b91a44c6441b63c74c8f842b6d158fbb258e42753fd7a3251d26814823ef2218929122aab514ce0e3d47f8c9af8f97f8e21
+  checksum: 10/408fc69e4cb4d6909da721a48fd1e28677e011f4aff7ce92b4ec7047a501461b05aac21f1cfb400f0fcac77414540a0211b857927f46c37f254099f488ae80cd
   languageName: node
   linkType: hard
 
