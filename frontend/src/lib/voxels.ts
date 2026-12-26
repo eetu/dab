@@ -190,6 +190,51 @@ export function sheetOf(
   });
 }
 
+/** Cells of the grid drawn from one side and slices of it, each from the first to past the last. */
+export type Block = { x: [number, number]; y: [number, number]; slices: [number, number] };
+
+/** The edges of a block of the grid that `size` is drawn as from `square`, in voxels right and down of
+ *  `at`: those on a side of it that faces the viewer, and those behind it. */
+export function edgesOf(
+  size: Size,
+  orbit: Orbit,
+  at: Vec,
+  square: Orbit,
+  block: Block,
+): { before: [number, number][][]; behind: [number, number][][] } {
+  const to = axesOf(orbit);
+  const grid = axesOf(square);
+  // Out of the block's right, its top and its front; and how far each is from the subject's middle.
+  const out = [grid.r, grid.u, grid.e];
+  const reach = [
+    block.x.map((x) => x - size.w / 2),
+    [size.h / 2 - block.y[1], size.h / 2 - block.y[0]],
+    [size.d / 2 - block.slices[1], size.d / 2 - block.slices[0]],
+  ];
+  const spot = (ends: number[]): [number, number] => {
+    const p = [0, 1, 2].map((i) =>
+      out.reduce((sum, axis, k) => sum + axis[i] * reach[k][ends[k]], 0),
+    );
+    const from: Vec = [p[0] - at[0], p[1] - at[1], p[2] - at[2]];
+    return [dot(from, to.r), -dot(from, to.u)];
+  };
+  const faces = (axis: number, end: number) => dot(out[axis], to.e) * (end ? 1 : -1) > 1e-6;
+  const edges = { before: [] as [number, number][][], behind: [] as [number, number][][] };
+  for (const axis of [0, 1, 2]) {
+    const [a, b] = [0, 1, 2].filter((k) => k !== axis);
+    for (const [i, j] of [
+      [0, 0],
+      [0, 1],
+      [1, 0],
+      [1, 1],
+    ]) {
+      const ends = (end: number) => [0, 1, 2].map((k) => (k === axis ? end : k === a ? i : j));
+      edges[faces(a, i) || faces(b, j) ? "before" : "behind"].push([spot(ends(0)), spot(ends(1))]);
+    }
+  }
+  return edges;
+}
+
 /** The point of the subject's surface seen where `at` is, to turn about: `at` itself where
  *  nothing is. */
 export function surfaceAt(v: Voxels, orbit: Orbit, at: Vec, section?: Section | null): Vec {

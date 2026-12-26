@@ -12,8 +12,8 @@ import { onBothHalves } from "./halves";
 import { commit } from "./history.svelte";
 import { perspective } from "./perspective.svelte";
 import { clearSelection, dropFloat, setThrough, takeUpSelect } from "./selection.svelte";
-import { editor, SELECTING, type Tool } from "./state.svelte";
-import { blocked, goesThrough, noThrough, rowsNow, withFrame } from "./tree.svelte";
+import { editor, type More, SELECTING, type Tool, type ToolEntry } from "./state.svelte";
+import { blocked, goesThrough, noThrough, onSlices, rowsNow, withFrame } from "./tree.svelte";
 import { turning } from "./turn.svelte";
 
 /** What a tool paints with — the eraser is a pencil loaded with transparent. */
@@ -99,7 +99,28 @@ export function setTool(tool: Tool) {
   editor.tool = tool;
 }
 
-/** Select through to the other side, or this slice alone. With a tool in hand that does not
+/** What else there is to do with a tool, on this sprite. */
+export const toolMore = ({ id, more = [] }: ToolEntry): More[] =>
+  SELECTING.includes(id) && onSlices()
+    ? [
+        goesThrough()
+          ? [id === "select" ? "M" : "⇧M", "this slice only"]
+          : ["⇧M", "through every slice"],
+        ...more,
+      ]
+    : more;
+
+/** Select on this slice alone. */
+export function selectHere() {
+  const was = editor.through && onSlices();
+  setTool("select");
+  if (!was || editor.tool !== "select") return;
+  setThrough(false);
+  editor.status = "selecting on this slice only";
+  editor.statusBad = false;
+}
+
+/** Select through every slice, or this slice alone. With a tool in hand that does not
  *  select, Select is taken up, going through. */
 export function toggleThrough() {
   if (turning.on || perspective.on) return;

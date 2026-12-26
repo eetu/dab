@@ -19,7 +19,7 @@
     ["P / N", "Play · onion skin"],
     ["T / ⇧T", "Turn to the next side · to the opposite side"],
     ["⇧N", "Show the slices either side"],
-    ["⇧M", "Select through every slice"],
+    ["M / ⇧M", "Select on this slice · through every slice"],
     ["X", "Mirror"],
     ["⇧K / ⌥K", "Hide the marks · clear them, or bring them back"],
     ["Space-drag / ⌘-wheel", "Pan · zoom (0 fits, + and − step)"],
@@ -72,8 +72,9 @@
         <em>Slice the file from the top</em> in the ⋯ menu.
       </p>
       <p>
-        <em>Select through</em> (⇧M) selects on every slice at once. Use it to move a piece that runs
-        through the sprite, such as the rear pillars of a car.
+        <em>Select through</em> (⇧M, or the button above the canvas) has Select and Move take every slice
+        at once, and M goes back to one. Use it to move a piece that runs through the sprite, such as
+        the rear pillars of a car. In 3D, a dashed box shows how many slices are selected.
       </p>
       <p>
         Marks (K) are guides that show on every slice and from every side, to line up what you draw.

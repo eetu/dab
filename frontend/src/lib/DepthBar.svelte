@@ -1,8 +1,8 @@
 <script lang="ts">
   // What there is to set on a sprite in depth: the slice in hand, counted from the side it is drawn
-  // from, and
-  // what shows beside it; and on any sprite its marks, and which halves are mirrored. In words, and in a row of its own above the canvas rather than over it:
-  // it is there all the time, and would hide the cells under it.
+  // from, what shows beside it, and whether a selection takes every slice; and on any sprite its
+  // marks, and which halves are mirrored. In words, and in a row of its own above the canvas rather
+  // than over it: it is there all the time, and would hide the cells under it.
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Crosshair from "@lucide/svelte/icons/crosshair";
@@ -13,23 +13,27 @@
 
   import {
     editor,
+    goesThrough,
     halvesNow,
     inDepth,
     marks,
     mirrorNode,
     noNeighbours,
+    noThrough,
     perspective,
     pickUnlike,
     sliceNow,
     slicesBeside,
     stepSlice,
     toggleHalves,
+    toggleThrough,
     turning,
     unlikeNow,
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import { openMirror } from "./mirror.svelte";
   import { isTurned, space } from "./space.svelte";
+  import ThroughIcon from "./ThroughIcon.svelte";
 
   const n = $derived(sliceNow());
   const last = $derived(depthOf(editor.sprite) - 1);
@@ -106,6 +110,15 @@
             <Layers size={13} /> Slices either side
           </button>
         {/if}
+        <button
+          class:on={goesThrough()}
+          aria-pressed={goesThrough()}
+          disabled={!!noThrough()}
+          title={noThrough() ?? "Select and move pixels on every slice, not on this one alone (⇧M)"}
+          onclick={toggleThrough}
+        >
+          <ThroughIcon size={13} /> Select through
+        </button>
       {/if}
     {/if}
     {#if marks.list.length}
