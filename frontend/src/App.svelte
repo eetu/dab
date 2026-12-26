@@ -78,6 +78,7 @@
     resetMarks,
     restoreMarks,
     selectAll,
+    selectHere,
     selectNode,
     setPlaying,
     setTool,
@@ -964,6 +965,10 @@
     }
     if (key === "T" && inDepth()) {
       face(opposite(editor.side));
+      return;
+    }
+    if (key === "m") {
+      selectHere();
       return;
     }
     const tool = TOOLS.find((x) => x.key === e.key.toLowerCase());

@@ -141,12 +141,18 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   `Turned.svelte` is only the picture, and the outline that moves the cut. Taking another slice in
   hand cuts there (`space.cut`). `zoomView` and `panView` move whichever is in sight.
 - **What a sprite in depth adds to set is in words, in a row above the canvas** (`DepthBar.svelte`):
-  the slice in hand (`<` `>`), the slices either side, the mirror, the marks. Not in
+  the slice in hand (`<` `>`), the slices either side, select through, the mirror, the marks. Not in
   the header, which is full, nor in the 3D panel, which starts folded; and a row, not a bar over the
   canvas as a mode has, because it is there all the time and would hide the cells under it.
 - **A tool's other keys are listed with it** (`TOOLS`, `more`), and said in three places: its
-  tooltip, the help, and one line under the canvas while it is in hand. Select through to the other
-  side (⇧M) is a button of its own under Select and Move, since it changes what they take.
+  tooltip, the help, and one line under the canvas while it is in hand (`toolMore`).
+- **The rail goes by groups** (`TOOL_GROUPS`): Move and Select first, as in `../nib`, then what
+  draws, shapes, guides, the view. What only changes how a tool works on a sprite in depth is a switch
+  in the row above the canvas: Select through (⇧M) is one, for Select and Move alike. M always selects
+  on one slice; Select's icon and its letter show which it is.
+- **What is selected shows from any side** (`SelectionBox.svelte`, `edgesOf`): its extent as a dashed box, as
+  thick as the slices it takes. On a cut the flat stage has the outline, so the box is drawn there only
+  when it goes through.
 - **Mirroring is of the thing, not of a tool.** One switch (X, `editor/halves.ts`), by node, over the
   thing's own halves (`Halves`, `core/src/mirror.ts`) however it is cut, kept beside the file as marks
   are. Only the cells an edit touches go over, so what differs stays, and the file has both halves as

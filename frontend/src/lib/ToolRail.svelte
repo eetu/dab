@@ -20,15 +20,14 @@
 
   import {
     editor,
-    goesThrough,
     halvesNow,
-    noThrough,
+    onSlices,
     perspective,
     setTool,
     toggleMirror,
-    toggleThrough,
     type Tool,
-    TOOLS,
+    TOOL_GROUPS,
+    toolMore,
     turning,
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
@@ -53,42 +52,35 @@
 <!-- IconButton like every other icon in the app — this rail was the last place
      hand-rolling its own, with its own idea of "on". -->
 <nav class="rail" aria-label="Tools">
-  {#each TOOLS as t (t.id)}
-    {@const Icon = ICONS[t.id]}
-    <IconButton
-      pill
-      label={t.label}
-      hint={[
-        `${t.label}: ${t.hint} (${t.key.toUpperCase()})`,
-        ...(t.more ?? []).map(([press, does]) => `${press} ${does}`),
-      ].join("\n")}
-      active={editor.tool === t.id}
-      onclick={() => setTool(t.id)}
-    >
-      <Icon size={18} />
-      <!-- The shortcut, on the button. Eight icons in a rail is past the point
-           where a tooltip is discovery: the letter is how these get learned. -->
-      <span class="key" class:lit={editor.tool === t.id}>{t.key}</span>
-    </IconButton>
-    <!-- Under the two it is for, on a sprite with another side to go through to. -->
-    {#if t.id === "move" && editor.sprite.slices?.length}
+  {#each TOOL_GROUPS as group, i (i)}
+    {#if i}<div class="sep"></div>{/if}
+    {#each group as t (t.id)}
+      {@const Icon = ICONS[t.id]}
+      {@const through = t.id === "select" && editor.through && onSlices()}
+      {@const key = through ? `⇧${t.key}` : t.key}
       <IconButton
         pill
-        label="Select through to the other side"
-        hint={noThrough() ?? "Select through: takes every slice, front to back (⇧M)"}
-        disabled={!!noThrough()}
-        active={goesThrough()}
-        onclick={toggleThrough}
+        label={t.label}
+        hint={[
+          `${t.label}: ${t.hint}${through ? ", on every slice" : ""} (${key.toUpperCase()})`,
+          ...toolMore(t).map(([press, does]) => `${press} ${does}`),
+        ].join("\n")}
+        active={editor.tool === t.id}
+        onclick={() => setTool(t.id)}
       >
-        <span class="raised"><ThroughIcon /></span>
-        <span class="key" class:lit={goesThrough()}>⇧m</span>
+        {#if through}
+          <span class="raised"><ThroughIcon /></span>
+        {:else}
+          <Icon size={18} />
+        {/if}
+        <!-- The shortcut, on the button. Ten icons in a rail is past the point
+             where a tooltip is discovery: the letter is how these get learned. -->
+        <span class="key" class:lit={editor.tool === t.id}>{key}</span>
       </IconButton>
-    {/if}
+    {/each}
   {/each}
 
-  <div class="sep"></div>
-
-  <!-- Of every tool rather than one, so in a group of its own. -->
+  <!-- With Mark: an aid to every tool. -->
   <IconButton
     pill
     label="Mirror"
@@ -133,7 +125,7 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0.5rem 0.35rem;
-    /* Eight tools plus the view controls is taller than a short window, and a
+    /* Ten tools plus the view controls is taller than a short window, and a
        grid item that cannot shrink grows the whole app instead of scrolling. */
     min-height: 0;
     overflow-y: auto;

@@ -9,6 +9,7 @@
 
   import {
     editor,
+    goesThrough,
     halvesNow,
     inDepth,
     mirrorPath,
@@ -17,7 +18,17 @@
     stepSlice,
     turning,
   } from "./editor.svelte";
-  import { endLook, hurry, isTurned, sectionNow, space, voxelsNow, wayNow } from "./space.svelte";
+  import SelectionBox from "./SelectionBox.svelte";
+  import {
+    endLook,
+    hurry,
+    isTurned,
+    layNow,
+    sectionNow,
+    space,
+    voxelsNow,
+    wayNow,
+  } from "./space.svelte";
   import { viewport } from "./viewport.svelte";
   import { planeOf, renderVoxels, sheetOf, stepOf, WHOLE } from "./voxels";
 
@@ -156,6 +167,10 @@
         {#each mirrors as m, i (i)}
           <polygon class="mirror" points={m} data-testid="mirror-plane" />
         {/each}
+        <!-- On a cut the canvas itself shows what is selected of it. -->
+        {#if goesThrough() || !layNow()}
+          <SelectionBox orbit={view} scale={view.scale} />
+        {/if}
       </svg>
     </div>
   </div>

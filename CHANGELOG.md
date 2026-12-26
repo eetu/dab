@@ -21,12 +21,18 @@ Notable changes to `@anarkisti/dab`. The format follows
   another slice cuts there, as does dragging the slice's outline; _Cut at this slice_ above the canvas
   shows the whole sprite again. A drag beside the cut turns the sprite.
 - ⇧T turns to the opposite side.
+- **A dashed box shows the selection in 3D**, on the canvas and in the 3D panel: one slice thick, or
+  through all of them.
 
 ### Changed
 
 - **Turning a sprite no longer changes its file.** The file keeps its slices from one side, and
   their names, whichever side you draw on, so a diff shows only what was drawn. _Slice the file from
   the top_ (or the front, or the right) in the sprite's ⋯ changes that side, as `recut` does over MCP.
+- **The tool rail starts with Move and Select**, then drawing, shapes, guides and the view.
+- **Select through is a switch in the row above the canvas**, for Select and Move alike, rather than a
+  button in the tool rail. ⇧M turns it on and M goes back to one slice; Select's icon and the
+  letter on it show which.
 - Shorter tooltips, and _How dab works_ rewritten.
 - _Mirror…_ on what is selected keeps either half, whichever of the two the selection is on.
 
