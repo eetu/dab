@@ -4,6 +4,8 @@
   // two destructive confirms in the app (Discard, Revert), which have no text
   // field, were deaf to Escape and Enter.
   import { dialog, settle } from "./dialog.svelte";
+  import { folderTyped } from "./files";
+  import FolderPicks from "./FolderPicks.svelte";
   import Modal from "./Modal.svelte";
 
   let field: HTMLInputElement | null = $state(null);
@@ -16,7 +18,7 @@
     queueMicrotask(() => field?.select());
   });
 
-  const ok = $derived(!dialog.spec?.label || !!value.trim());
+  const ok = $derived(!dialog.spec?.label || !!dialog.spec.folders || !!value.trim());
   const submit = () => {
     if (ok) settle(dialog.spec?.label ? value.trim() : "");
   };
@@ -30,6 +32,15 @@
         <span>{spec.label}</span>
         <input bind:this={field} bind:value spellcheck="false" placeholder={spec.placeholder} />
       </label>
+      {#if spec.folders}
+        {@const { there, top } = spec.folders}
+        <FolderPicks
+          folders={there}
+          {top}
+          value={folderTyped(value, there)}
+          onpick={(f) => (value = f)}
+        />
+      {/if}
     {/if}
     {#if spec.note}<p class="note">{spec.note}</p>{/if}
 

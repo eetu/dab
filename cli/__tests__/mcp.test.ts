@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -165,6 +165,15 @@ describe("the dab MCP server", () => {
     expect((await disk("sign")).frames[0]).toEqual(["AA"]);
   });
 
+  test("a new folder is not made through a link that leads out", async () => {
+    const out = await mkdtemp(path.join(tmpdir(), "dab-out-"));
+    await symlink(out, path.join(root, "link"));
+    const made = await call("create_sprite", { file: "link/new/x", w: 1, h: 1 });
+    expect(made.text).toContain("leads outside");
+    expect(await readdir(out)).toEqual([]);
+    await rm(out, { recursive: true });
+  });
+
   test("nothing outside the folder can be named", async () => {
     const out = await call("read_sprite", { file: "../elsewhere" });
     expect(out.error).toBe(true);
@@ -268,6 +277,35 @@ describe("the dab MCP server", () => {
       to: "front",
     });
     expect(lost.text).toContain("has no part hood; its parts: wheel, door");
+  });
+
+  test("a part borrows from another folder, unless one by that name is beside it", async () => {
+    const wheel = (w: number) => ({
+      name: "wheel",
+      w,
+      h: 1,
+      palette: PAL,
+      frames: [["B".repeat(w)]],
+    });
+    const car = {
+      name: "car",
+      w: 4,
+      h: 1,
+      palette: PAL,
+      frames: [["AAAA"]],
+      parts: [{ name: "wheel", x: 0, y: 0, use: "wheel" }],
+    };
+    expect((await call("create_sprite", { file: "parts/wheel", w: 1, h: 1 })).error).toBe(false);
+    await put("parts/wheel", wheel(2));
+    await call("create_sprite", { file: "cars/car", w: 4, h: 1 });
+    await put("cars/car", car);
+    expect((await call("read_sprite", { file: "cars/car" })).text).toContain(
+      "borrows wheel.json, 2×1",
+    );
+    await put("cars/wheel", wheel(3));
+    expect((await call("read_sprite", { file: "cars/car" })).text).toContain(
+      "borrows wheel.json, 3×1",
+    );
   });
 
   test("a frame edit named on a level is the sprite's, and the levels stay in step", async () => {

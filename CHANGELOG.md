@@ -8,6 +8,9 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ### Added
 
+- **Sprites in folders.** The list groups them by folder, folded until you open one, and the filter
+  finds folders too. Right-click a sprite to move it to a folder, or a folder to add a sprite there.
+  A part that borrows a sprite by name finds it in any folder.
 - **Mirror** (X, or the button in the tool rail): what you draw, move, paste or delete on one half
   goes on the other half too, down the middle, across it, or from front to back through the slices.
   The row above the canvas says which halves and how many cells differ between them, and pressing

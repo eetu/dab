@@ -38,6 +38,7 @@ export * from "./colour.ts";
 export { cutOf, type Spot, spotIn, uncuttable, wayOf, WAYS } from "./cuts.ts";
 export * from "./cycles.ts";
 export * from "./flatten.ts";
+export * from "./folders.ts";
 export * from "./format.ts";
 export * from "./frames.ts";
 export * from "./geometry.ts";

@@ -6,9 +6,9 @@ import { cloneSprite, type SpriteFile } from "dab-core";
 
 import { asFiled, editor } from "./editor.svelte";
 
-/** A draft: its id (its name can change), the sprite as last left, and whether it has been
- *  drawn on since it was made, which is when discarding it asks first. */
-export type Draft = { id: string; sprite: SpriteFile; changed: boolean };
+/** A draft: its id (its name can change), the sprite as last left, whether it has been drawn on
+ *  since it was made, which is when discarding it asks first, and the folder it is to be saved in. */
+export type Draft = { id: string; sprite: SpriteFile; changed: boolean; into: string };
 
 /** The drafts, and which was opened into which document (`editor.opened`): one is open only
  *  while that document is the one in hand, so a document loaded any other way closes it rather
@@ -32,10 +32,10 @@ export function markOpen(id: string) {
 /** Whether `d` has anything to lose: the open one as the editor has it now. */
 export const draftChanged = (d: Draft): boolean => d.changed || (d.id === openId() && editor.dirty);
 
-/** The open document, just made, taken in as a draft. */
-export function beginDraft(changed = false) {
+/** The open document, just made, taken in as a draft, for the folder `into`. */
+export function beginDraft(changed = false, into = "") {
   const id = `${Date.now().toString(36)}-${made++}`;
-  drafts.list.push({ id, sprite: cloneSprite(asFiled()), changed });
+  drafts.list.push({ id, sprite: cloneSprite(asFiled()), changed, into });
   markOpen(id);
 }
 

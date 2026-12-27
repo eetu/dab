@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { createServer, request, type Server } from "node:http";
 import * as http2 from "node:http2";
 import type { AddressInfo } from "node:net";
@@ -63,13 +63,19 @@ describe("the files API", () => {
     await new Promise((done) => h2.close(done));
   });
 
-  test("lists the folder itself, each sprite with its version, and what did not load", async () => {
+  test("lists the folder and its own folders, each sprite with its version, and what did not load", async () => {
+    // JSON that is no sprite's, in a folder with no sprites.
+    await mkdir(path.join(root, "data"));
+    await writeFile(path.join(root, "data", "levels.json"), "{}");
     const res = await fetch(`${base}/files`);
     const body = await res.json();
-    expect(body.entries.map((e: { file: string }) => e.file)).toEqual(["sign.json"]);
-    expect(body.entries[0].version).toBe(versionOf(toJson(sign("AB"))));
+    expect(body.entries.map((e: { file: string }) => e.file)).toEqual([
+      "deeper/x.json",
+      "sign.json",
+    ]);
+    expect(body.entries[1].version).toBe(versionOf(toJson(sign("AB"))));
     expect(body.root).toBe(await realpath(root));
-    expect(body.problems[0].file).toBe("broken.json");
+    expect(body.problems.map((p: { file: string }) => p.file)).toEqual(["broken.json"]);
     expect(body.problems[0].errors.length).toBeGreaterThan(0);
   });
 
@@ -92,6 +98,12 @@ describe("the files API", () => {
     const again = await put("new.json", { ...sign("BB"), name: "new" }, { "if-none-match": "*" });
     expect(again.status).toBe(412);
     expect((await put("sign.json", sign("BB"), {})).status).toBe(400);
+  });
+
+  test("a new file makes the folder it goes in", async () => {
+    const made = await put("signs/tall/new.json", sign("AB"), { "if-none-match": "*" });
+    expect(made.status).toBe(200);
+    expect(await readFile(path.join(root, "signs/tall/new.json"), "utf8")).toBe(toJson(sign("AB")));
   });
 
   test("refuses invalid sprites, paths out of the folder, and deletes of a changed file", async () => {
@@ -177,6 +189,18 @@ describe("the files API", () => {
       headers: { "if-match": versionOf(ours) },
     });
     await until('"version":null');
+    quit.abort();
+  });
+
+  test("announces a change in a folder of its own, and each sprite of one moved", async () => {
+    const { until, quit } = await listen();
+    const theirs = toJson({ ...sign("BB"), name: "x" });
+    await writeFile(path.join(root, "deeper", "x.json"), theirs);
+    await until(`"file":"deeper/x.json","version":"${versionOf(theirs)}"`);
+
+    await rename(path.join(root, "deeper"), path.join(root, "moved"));
+    await until('"file":"deeper/x.json","version":null');
+    await until(`"file":"moved/x.json","version":"${versionOf(theirs)}"`);
     quit.abort();
   });
 });

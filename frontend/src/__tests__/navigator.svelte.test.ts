@@ -99,6 +99,7 @@ const fileNames = () =>
 
 beforeEach(() => {
   panels.folded = {};
+  panels.folders = {};
   loadSprite(carWithDoor(), "car.json");
   return () => stop?.();
 });
@@ -231,4 +232,66 @@ test("clicking a file reports it; the app is the one that opens it", async () =>
   await sleep(20);
   expect(opened.map((e) => e.file)).toEqual(["palm.json"]);
   expect(editor.file).toBe("car.json");
+});
+
+/** The same files, some in folders: `sign…` in signs, the crown's pieces in city/crown. */
+const FOLDERED: Entry[] = ENTRIES.map((e) => ({
+  ...e,
+  file: e.file.replace(/^sign/, "signs/sign").replace(/^crown/, "city/crown/crown"),
+}));
+const headings = () =>
+  [...host.querySelectorAll<HTMLButtonElement>(".folder")].map((b) => ({
+    b,
+    name: b.querySelector(".name")?.textContent?.trim(),
+    open: b.getAttribute("aria-expanded") === "true",
+    count: b.querySelector("small")?.textContent?.trim(),
+  }));
+const heading = (name: string) => headings().find((h) => h.name === name)!;
+
+test("files in folders are under a heading each, folded away until asked for", async () => {
+  boot(FOLDERED);
+  await sleep(40);
+  expect(headings()).toMatchObject([
+    { name: "city/crown", open: false, count: "3" },
+    { name: "signs", open: false, count: "10" },
+  ]);
+  expect(fileNames().filter((n) => /^(sign|crown)/.test(n))).toEqual([]);
+
+  heading("signs").b.click();
+  await sleep(20);
+  expect(heading("signs").open).toBe(true);
+  expect(fileNames().filter((n) => n.startsWith("sign"))).toHaveLength(10);
+  heading("signs").b.click();
+  await sleep(20);
+  expect(fileNames().filter((n) => n.startsWith("sign"))).toEqual([]);
+});
+
+test("opening a sprite unfolds its folder; folded away again, the heading says what is in it", async () => {
+  boot(FOLDERED);
+  await sleep(40);
+  loadSprite(sprite("signBar"), "signs/signBar.json");
+  await sleep(40);
+  expect(heading("signs").open).toBe(true);
+  expect(host.querySelector(".within .open")?.textContent).toContain("signBar");
+  heading("signs").b.click();
+  await sleep(20);
+  expect(heading("signs").open).toBe(false);
+  expect(heading("signs").b.textContent).toContain("signBar");
+});
+
+test("a filter finds by the folder too, and unfolds what it finds only while it is there", async () => {
+  boot(FOLDERED);
+  await sleep(40);
+  const type = async (q: string) => {
+    const find = host.querySelector(".find input") as HTMLInputElement;
+    find.value = q;
+    find.dispatchEvent(new Event("input", { bubbles: true }));
+    await sleep(40);
+  };
+  await type("city");
+  expect(fileNames()).toEqual(["crownMast", "crownStep", "crownTank"]);
+  await type("kanaw");
+  expect(headings()).toMatchObject([{ name: "signs", open: true, count: "1" }]);
+  await type("");
+  expect(headings().map((h) => h.open)).toEqual([false, false]);
 });

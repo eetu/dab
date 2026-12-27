@@ -113,10 +113,13 @@ export function recallDraft(): Held | null {
 
 /** Sprites made and never saved, each with its id and whether it was drawn on, and which is
  *  open: kept per served folder as the draft is (`""` for none), the others left alone. */
-type HeldDrafts = { open: string | null; list: { id: string; changed: boolean; sprite: string }[] };
+type HeldDrafts = {
+  open: string | null;
+  list: { id: string; changed: boolean; sprite: string; into?: string }[];
+};
 
 export function rememberDrafts(
-  list: readonly { id: string; changed: boolean; sprite: SpriteFile }[],
+  list: readonly { id: string; changed: boolean; sprite: SpriteFile; into: string }[],
   open: string | null,
   folder: string | null = null,
 ) {
@@ -124,7 +127,7 @@ export function rememberDrafts(
     const all = JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? "{}") as Record<string, HeldDrafts>;
     const mine: HeldDrafts = {
       open,
-      list: list.map((d) => ({ id: d.id, changed: d.changed, sprite: toJson(d.sprite) })),
+      list: list.map((d) => ({ ...d, sprite: toJson(d.sprite) })),
     };
     if (mine.list.length) all[folder ?? ""] = mine;
     else delete all[folder ?? ""];
@@ -136,7 +139,7 @@ export function rememberDrafts(
 
 export function recallDrafts(folder: string | null = null): {
   open: string | null;
-  list: { id: string; changed: boolean; sprite: SpriteFile }[];
+  list: { id: string; changed: boolean; sprite: SpriteFile; into: string }[];
 } {
   try {
     const all = JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? "{}") as Record<string, HeldDrafts>;
@@ -145,7 +148,7 @@ export function recallDrafts(folder: string | null = null): {
     // One that no longer parses is dropped, as the draft is.
     const list = mine.list.flatMap((d) => {
       const parsed = fromJson(d.sprite);
-      return "errors" in parsed ? [] : [{ id: d.id, changed: d.changed, sprite: parsed.sprite }];
+      return "errors" in parsed ? [] : [{ into: "", ...d, sprite: parsed.sprite }];
     });
     return { open: list.some((d) => d.id === mine.open) ? mine.open : null, list };
   } catch {
@@ -219,15 +222,35 @@ function keptByFile<T>(at: string) {
       return {};
     }
   };
+  const put = (kept: Record<string, T>) => {
+    try {
+      localStorage.setItem(at, JSON.stringify(kept));
+    } catch {
+      /* quota or private mode — it lasts as long as the tab */
+    }
+  };
   return {
     recall: (key: string): T | null => all()[key] ?? null,
     remember(key: string, kept: T | null) {
       const { [key]: _, ...rest } = all();
-      try {
-        localStorage.setItem(at, JSON.stringify(kept ? { ...rest, [key]: kept } : rest));
-      } catch {
-        /* quota or private mode — it lasts as long as the tab */
+      put(kept ? { ...rest, [key]: kept } : rest);
+    },
+    /** What was kept of each file of `folder` that is in another of its own folders now, by its
+     *  name, goes along. `files` is all there are. */
+    follow(folder: string, files: readonly string[]) {
+      const now = all();
+      const there = new Set(files.map((f) => `${folder}/${f}`));
+      const lost = Object.keys(now).filter((k) => k.startsWith(`${folder}/`) && !there.has(k));
+      let moved = false;
+      for (const key of lost) {
+        const name = key.slice(key.lastIndexOf("/"));
+        const to = [...there].filter((k) => k.endsWith(name));
+        if (to.length !== 1 || now[to[0]]) continue;
+        now[to[0]] = now[key];
+        delete now[key];
+        moved = true;
       }
+      if (moved) put(now);
     },
   };
 }

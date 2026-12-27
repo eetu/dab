@@ -14,6 +14,7 @@
   import FlipHorizontal from "@lucide/svelte/icons/flip-horizontal";
   import Layers from "@lucide/svelte/icons/layers";
   import {
+    folderOf,
     isPartRef,
     levelPath,
     type Part,
@@ -69,11 +70,13 @@
     ondetach?: (path: string[]) => void;
     /** So is opening one: it owns the folder listing and the dirty guard. */
     onopensprite?: (name: string) => void;
+    /** Given, the sprite is a file of the folder, and this asks which of its folders to put it in. */
+    onmove?: () => void;
     /** Given, the sprite is a draft (never saved), and this throws it away. */
     ondiscard?: () => void;
   };
 
-  let { ondetach, onopensprite, ondiscard }: Props = $props();
+  let { ondetach, onopensprite, onmove, ondiscard }: Props = $props();
 
   type Row = { path: string[]; part: Part | null; node: SpriteBody | null; depth: number };
 
@@ -234,6 +237,15 @@
           if (to) rename(to.trim());
         },
       },
+      ...(onmove
+        ? [
+            {
+              label: "Move to folder…",
+              hint: folderOf(editor.file ?? "") || undefined,
+              run: onmove,
+            } satisfies MenuItem,
+          ]
+        : []),
       { label: "Canvas size…", hint: `${editor.sprite.w}×${editor.sprite.h}`, run: openResize },
       { kind: "separator" },
       {

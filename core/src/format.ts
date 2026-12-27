@@ -131,8 +131,8 @@ export type Placement = {
 };
 
 /**
- * A part: a placement, plus either its own pixels or the name of a sprite in the
- * same folder to draw there.
+ * A part: a placement, plus either its own pixels or the name of another sprite to
+ * draw there: the one in the same folder, or else in any other (`usedFile`).
  *
  * Inline for composition, which is intrinsic — a car's trunk lid is not a thing
  * apart from that car, and giving it a file of its own would split one subject
