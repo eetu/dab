@@ -2,7 +2,7 @@ import { type FSWatcher, watch } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 
-import { fromJson } from "dab-core";
+import { folderOf, fromJson } from "dab-core";
 
 import { type Refusal, type Store, ToolError } from "./store";
 
@@ -10,13 +10,13 @@ import { type Refusal, type Store, ToolError } from "./store";
 // validation the MCP tools write through, so a save from either side is
 // refused rather than lost when the other got there first.
 //
-//   GET    /files          the root's path and sprites, each with its version
+//   GET    /files          the root's path and sprites, its folders' too, each with its version
 //   GET    /files/<file>   one file's text; its version in ETag
 //   PUT    /files/<file>   a sprite's JSON, If-Match its version, or
 //                          If-None-Match: * for a new file
 //   DELETE /files/<file>   If-Match its version
 //   GET    /events         server-sent events: { file, version } each time a
-//                          sprite in the root is written or removed (null)
+//                          sprite is written or removed (null)
 //
 // `?root=` on any of them is the folder it is meant for: a tab outlives the
 // server it was opened from, and the next one on the port may serve another
@@ -74,7 +74,7 @@ async function handle(
 
   if (!file) {
     if (req.method !== "GET") return send(res, 405, { error: "GET only" });
-    const files = await store.list({ deep: false });
+    const files = await store.list();
     const entries = [];
     const problems = [];
     for (const f of files) {
@@ -87,8 +87,15 @@ async function handle(
         problems.push({ file: f, errors: listed.length ? listed : [first] });
       }
     }
+    // JSON in a folder with no sprite in it is there for something else.
+    const drawn = new Set(["", ...entries.map((e) => folderOf(e.file))]);
     // `root` is the folder's identity: two projects can both call theirs `sprites`.
-    return send(res, 200, { name: path.basename(store.root), root: store.root, entries, problems });
+    return send(res, 200, {
+      name: path.basename(store.root),
+      root: store.root,
+      entries,
+      problems: problems.filter((p) => drawn.has(folderOf(p.file))),
+    });
   }
 
   if (req.method === "GET") {
@@ -127,25 +134,46 @@ function feed(store: Store) {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let watcher: FSWatcher | null = null;
 
+  /** The sprites there were when last looked: a folder moved or removed is told of as itself. */
+  let known = new Set<string>();
+  const look = async () => {
+    known = new Set(await store.list().catch(() => []));
+  };
+
   const announce = async (file: string) => {
     const version = (await store.read(file).catch(() => null))?.version ?? null;
+    if (version === null) known.delete(file);
+    else known.add(file);
     if (last.get(file) === version) return;
     last.set(file, version);
     const line = `data: ${JSON.stringify({ file, version })}\n\n`;
     for (const c of clients) c.write(line);
   };
 
+  /** Each sprite that is or was in `folder`. */
+  const sweep = async (folder: string) => {
+    const before = known;
+    await look();
+    for (const file of new Set([...before, ...known])) {
+      if (file.startsWith(`${folder}/`)) await announce(file);
+    }
+  };
+
   const start = () => {
-    watcher = watch(store.root, (_, name) => {
+    void look();
+    watcher = watch(store.root, { recursive: true }, (_, name) => {
+      if (!name) return;
+      const at = name.split(path.sep);
       // The store writes beside the file and renames into place; the hidden
       // temporary is not a sprite.
-      if (!name || name.startsWith(".") || !name.endsWith(".json")) return;
-      clearTimeout(timers.get(name));
+      if (at.some((n) => n.startsWith(".") || n === "node_modules")) return;
+      const file = at.join("/");
+      clearTimeout(timers.get(file));
       timers.set(
-        name,
+        file,
         setTimeout(() => {
-          timers.delete(name);
-          void announce(name);
+          timers.delete(file);
+          void (file.endsWith(".json") ? announce(file) : sweep(file));
         }, 40),
       );
     });

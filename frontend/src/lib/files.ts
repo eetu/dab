@@ -7,7 +7,7 @@
 // fallback: picking the repo's sprites folder once turns Save into an actual
 // write to the file the scene imports. Browsers without it (Firefox, Safari)
 // get a working editor whose Save is a download.
-import { fromJson, type SpriteFile, toJson } from "dab-core";
+import { fileIn, folderOf, fromJson, type SpriteFile, toJson } from "dab-core";
 
 import { forgetFolder, recallFolder, rememberFolder } from "./persist";
 
@@ -19,8 +19,9 @@ type FileHandle = {
 };
 type DirHandle = {
   name: string;
-  values(): AsyncIterable<FileHandle & { kind: "file" | "directory" }>;
+  values(): AsyncIterable<(FileHandle & { kind: "file" }) | (DirHandle & { kind: "directory" })>;
   getFileHandle(name: string, opts?: { create?: boolean }): Promise<FileHandle>;
+  getDirectoryHandle(name: string, opts?: { create?: boolean }): Promise<DirHandle>;
   removeEntry?(name: string): Promise<void>;
   queryPermission?(opts: { mode: "read" | "readwrite" }): Promise<PermissionState>;
   requestPermission?(opts: { mode: "read" | "readwrite" }): Promise<PermissionState>;
@@ -41,13 +42,15 @@ export type Folder =
    *  two projects can both call theirs `sprites`. `versions` is what each file
    *  was when last listed or written: what the next write of it replaces.
    *  `writing` is the files this tab has a write in flight to, whose change
-   *  can come back on the feed before the write's own answer does. */
+   *  can come back on the feed before the write's own answer does, and `wrote`
+   *  counts the writes answered. */
   | {
       kind: "served";
       name: string;
       id: string;
       versions: Map<string, string>;
       writing: Set<string>;
+      wrote: number;
     };
 
 type Served = Folder & { kind: "served" };
@@ -100,7 +103,7 @@ export async function servedFolder(): Promise<Folder | null> {
     const res = await fetch(`${API}/files`);
     if (!res.ok || !res.headers.get("content-type")?.includes("json")) return null;
     const { name, root } = (await res.json()) as { name: string; root: string };
-    return { kind: "served", name, id: root, versions: new Map(), writing: new Set() };
+    return { kind: "served", name, id: root, versions: new Map(), writing: new Set(), wrote: 0 };
   } catch {
     return null;
   }
@@ -164,6 +167,7 @@ async function writing<T>(folder: Served, file: string, run: () => Promise<T>) {
     return await run();
   } finally {
     folder.writing.delete(file);
+    folder.wrote++;
   }
 }
 
@@ -200,7 +204,7 @@ export async function ensureWritable(folder: Folder): Promise<boolean> {
   return r === "granted";
 }
 
-/** `version` is what a served file was when listed. */
+/** `file` is from the top folder, `cars/saab.json`; `version` is what a served file was when listed. */
 export type Entry = { file: string; sprite: SpriteFile; version?: string };
 export type LoadResult = { entries: Entry[]; problems: { file: string; errors: string[] }[] };
 /** `before` is what a served folder's `versions` were until this listing. */
@@ -208,13 +212,38 @@ export type Listed = LoadResult & { before?: Map<string, string> };
 
 type Listing = LoadResult & { entries: (Entry & { version: string })[] };
 
+/** Every `.json` in a folder on disk and in its own folders, by its path from the top one. */
+async function* jsonIn(
+  dir: DirHandle,
+  at = "",
+): AsyncGenerator<{ file: string; handle: FileHandle }> {
+  for await (const handle of dir.values()) {
+    if (handle.name.startsWith(".") || handle.name === "node_modules") continue;
+    const file = `${at}${handle.name}`;
+    if (handle.kind === "directory") yield* jsonIn(handle, `${file}/`);
+    else if (file.endsWith(".json")) yield { file, handle };
+  }
+}
+
+/** The folder on disk that `file` is in, made if so told, and its name there. */
+async function placeOf(top: DirHandle, file: string, create = false) {
+  let dir = top;
+  const at = file.split("/");
+  const name = at.pop() as string;
+  for (const step of at) dir = await dir.getDirectoryHandle(step, { create });
+  return { dir, name };
+}
+
 /** Every *.json in the folder that parses as a sprite, plus what didn't. A served folder's
  *  `versions` follow. */
 export async function listSprites(folder: Folder): Promise<Listed> {
   if (folder.kind === "served") {
+    const { wrote } = folder;
     const res = await ask(folder, "files");
     if (!res.ok) throw new Error(`${folder.name} could not be listed`);
     const { entries, problems } = (await res.json()) as Listing;
+    // Listed before a write that was answered first: news it is not.
+    if (folder.wrote !== wrote) return listSprites(folder);
     const before = new Map(folder.versions);
     folder.versions.clear();
     for (const e of entries) folder.versions.set(e.file, e.version);
@@ -222,21 +251,23 @@ export async function listSprites(folder: Folder): Promise<Listed> {
   }
   const entries: Entry[] = [];
   const problems: { file: string; errors: string[] }[] = [];
-  for await (const handle of folder.handle.values()) {
-    if (handle.kind !== "file" || !handle.name.endsWith(".json")) continue;
+  for await (const { file, handle } of jsonIn(folder.handle)) {
     const text = await (await handle.getFile()).text();
     const parsed = fromJson(text);
-    if ("errors" in parsed) problems.push({ file: handle.name, errors: parsed.errors });
-    else entries.push({ file: handle.name, sprite: parsed.sprite });
+    if ("errors" in parsed) problems.push({ file, errors: parsed.errors });
+    else entries.push({ file, sprite: parsed.sprite });
   }
   entries.sort((a, b) => a.file.localeCompare(b.file));
-  return { entries, problems };
+  // JSON in a folder with no sprite in it is there for something else.
+  const drawn = new Set(["", ...entries.map((e) => folderOf(e.file))]);
+  return { entries, problems: problems.filter((p) => drawn.has(folderOf(p.file))) };
 }
 
-/** Write straight into the folder, under the name the sprite carries. A served
- *  folder throws `Conflict` when the file is not what the editor last saw. */
-export async function saveToFolder(folder: Folder, sprite: SpriteFile): Promise<string> {
-  const file = `${sprite.name}.json`;
+/** Write straight into the folder, or the one called `into` in it, under the name the sprite
+ *  carries. A served folder throws `Conflict` when the file is not what the editor last saw. */
+export async function saveToFolder(folder: Folder, sprite: SpriteFile, into = ""): Promise<string> {
+  if (sprite.name.includes("/")) throw new Error(`a sprite's name cannot have a /`);
+  const file = fileIn(into, sprite.name);
   if (folder.kind === "served") {
     const known = folder.versions.get(file);
     // Marked until the new version is recorded, not just until the answer
@@ -254,15 +285,16 @@ export async function saveToFolder(folder: Folder, sprite: SpriteFile): Promise<
       return file;
     });
   }
-  const handle = await folder.handle.getFileHandle(file, { create: true });
-  const w = await handle.createWritable();
+  const { dir, name } = await placeOf(folder.handle, file, true);
+  const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
   await w.write(toJson(sprite));
   await w.close();
   return file;
 }
 
 /**
- * Save, and move rather than copy when the sprite has been renamed.
+ * Save, and move rather than copy when the sprite has been renamed, or is to go in another folder:
+ * `into`, the one it is in unless given.
  *
  * A rename that leaves the old file behind is not a rename — you end up with
  * two sprites, the scene still importing the stale one, and no way to tell from
@@ -273,12 +305,27 @@ export async function saveSprite(
   folder: Folder,
   sprite: SpriteFile,
   previousFile: string | null,
+  into = folderOf(previousFile ?? ""),
 ): Promise<{ file: string; removed: string | null }> {
-  const file = await saveToFolder(folder, sprite);
+  const file = await saveToFolder(folder, sprite, into);
   if (!previousFile || previousFile === file) return { file, removed: null };
   // Not fatal when this fails: the save landed. The stale file is reported so
   // the status line can say it is still there rather than claim a clean rename.
   return { file, removed: (await deleteFromFolder(folder, previousFile)) ? previousFile : null };
+}
+
+/** The folder someone typed, as a path from the top one: "" for that, null if there can be none.
+ *  One of `folders` typed in other capitals is that one, as it is on most disks. */
+export function folderTyped(typed: string, folders: readonly string[] = []): string | null {
+  const steps = typed.split("/").flatMap((s) => s.trim() || []);
+  if (steps.some((s) => s.startsWith(".") || s.includes("\\"))) return null;
+  let at = "";
+  for (const step of steps) {
+    const next = `${at && `${at}/`}${step}`;
+    const there = folders.find((f) => `${f}/`.toLowerCase().startsWith(`${next}/`.toLowerCase()));
+    at = there?.slice(0, next.length) ?? next;
+  }
+  return at;
 }
 
 /** Delete one file from the folder. The caller decides what that means for the
@@ -298,7 +345,8 @@ export async function deleteFromFolder(folder: Folder, file: string): Promise<bo
     });
   }
   try {
-    await folder.handle.removeEntry?.(file);
+    const { dir, name } = await placeOf(folder.handle, file);
+    await dir.removeEntry?.(name);
     return true;
   } catch {
     return false;

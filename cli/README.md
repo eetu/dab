@@ -45,7 +45,10 @@ is the same in every project, so the MCP server is registered once:
 claude mcp add --transport http dab http://localhost:3061/mcp
 ```
 
-It serves whichever project's dev server is running, one at a time. Pass
+Sprites can be kept in folders of their own, such as `cars/saab.json`, and the
+editor groups its list by them.
+
+The MCP server serves whichever project's dev server is running, one at a time. Pass
 `mcp: <port>` for another port, or `mcp: false` for none.
 
 ## Without a dev server

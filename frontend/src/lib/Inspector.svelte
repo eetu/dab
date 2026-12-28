@@ -4,6 +4,7 @@
   // about the document rather than a setting, and because the question it really
   // asks — which pixels — needs a picture to answer.
   import Info from "@lucide/svelte/icons/info";
+  import { fileIn, folderOf } from "dab-core";
 
   import { activeRef, editor, rename, usedBy } from "./editor.svelte";
   import Panel from "./Panel.svelte";
@@ -18,11 +19,11 @@
   // asks for this sprite by name (SIGN_NAMES, CROWN_NAMES, "car", "spoke"), in
   // which case that constant has to follow. Say which, rather than leaving it to
   // be discovered as a hole in the picture.
-  const willWrite = $derived(`${editor.sprite.name}.json`);
+  const willWrite = $derived(fileIn(folderOf(editor.file ?? ""), editor.sprite.name));
   const renamed = $derived(!!editor.file && editor.file !== willWrite);
   /** Sprites whose parts borrow this one by name. A rename moves one file and
    *  leaves every reference to the old name pointing at nothing. */
-  const borrowers = $derived(usedBy(editor.file?.replace(/\.json$/, "") ?? ""));
+  const borrowers = $derived(usedBy(editor.file?.replace(/^.*\/|\.json$/g, "") ?? ""));
 </script>
 
 <!-- The head of the SUBJECT column: what you are working on, with its colours

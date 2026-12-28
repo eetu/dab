@@ -4,36 +4,48 @@
   // New used to be a button that took an unnamed 16×16 immediately, over
   // whatever you had open — the only route into a fresh document that did not
   // ask, and the only one that could throw away unsaved work without saying so.
+  import { fileIn } from "dab-core";
+
   import { openDraft } from "./drafts.svelte";
   import { editor } from "./editor.svelte";
+  import { folderTyped } from "./files";
+  import FolderPicks from "./FolderPicks.svelte";
   import Modal from "./Modal.svelte";
 
   /** `oncreate` makes it: App keeps the list of drafts it joins. */
   type Props = {
     open: boolean;
+    /** The folders there are to put it in, `top` what the one they are in is called, and the one it
+     *  is asked for; null with none open. */
+    folders: string[] | null;
+    top: string;
+    into: string;
     onclose: () => void;
-    oncreate: (name: string, w: number, h: number) => void;
+    oncreate: (name: string, w: number, h: number, into: string) => void;
   };
-  let { open, onclose, oncreate }: Props = $props();
+  let { open, folders, top, into, onclose, oncreate }: Props = $props();
 
   let name = $state("untitled");
+  let typed = $state("");
   let w = $state(16);
   let h = $state(16);
 
   $effect(() => {
     if (!open) return;
     name = "untitled";
+    typed = into;
     w = 16;
     h = 16;
   });
 
-  const ready = $derived(!!name.trim() && w > 0 && h > 0);
+  const folder = $derived(folderTyped(typed, folders ?? []));
+  const ready = $derived(!!name.trim() && !name.includes("/") && folder !== null && w > 0 && h > 0);
   // A draft open is kept in the list, so only a file's unsaved changes are lost.
   const losing = $derived(editor.dirty && !openDraft());
 
   function create() {
     if (!ready) return;
-    oncreate(name.trim(), w, h);
+    oncreate(name.trim(), w, h, folder ?? "");
     onclose();
   }
 </script>
@@ -53,10 +65,19 @@
       <input type="number" min="1" max="512" bind:value={h} />
     </label>
   </div>
+  {#if folders}
+    <label class="field">
+      <span>Folder</span>
+      <input bind:value={typed} spellcheck="false" placeholder={top} />
+    </label>
+    {#if folders.length}
+      <FolderPicks {folders} {top} value={folder} onpick={(f) => (typed = f)} />
+    {/if}
+  {/if}
 
   <p class="note">
-    Saved as <code>{(name.trim() || "untitled") + ".json"}</code> in the open folder. The size can change
-    later.
+    Saved as <code>{fileIn(folder ?? "", name.trim() || "untitled")}</code> in the open folder. The size
+    can change later.
   </p>
 
   {#if losing}
@@ -90,6 +111,7 @@
     flex: 0 0 4.5rem;
   }
   input {
+    box-sizing: border-box;
     width: 100%;
     background: var(--halo-bg-light);
     color: var(--halo-text-main);

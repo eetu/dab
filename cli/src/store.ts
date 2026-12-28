@@ -1,16 +1,18 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
 import {
+  folderOf,
   fromJson,
   isPartBody,
   isPartRef,
   type SpriteBody,
   type SpriteFile,
   toJson,
+  usedFile,
   validateSprite,
 } from "dab-core";
 
@@ -128,13 +130,14 @@ export class Store {
     if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
       fail(`${file} is outside the sprite folder ${this.root}; name a file inside it`, "outside");
     }
-    // A symlink inside the root may still point out of it.
-    const real = await realpath(abs).catch(async (e) => {
-      if (!missing(e)) throw e;
-      // Not written yet: then it is its folder that has to be inside.
-      const dir = await realpath(path.dirname(abs)).catch(() => path.dirname(abs));
-      return path.join(dir, path.basename(abs));
-    });
+    // A symlink inside the root may still point out of it. What is not written yet, a folder too, is
+    // where the nearest folder there is says.
+    const realOf = (p: string): Promise<string> =>
+      realpath(p).catch(async (e) => {
+        if (!missing(e)) throw e;
+        return path.join(await realOf(path.dirname(p)), path.basename(p));
+      });
+    const real = await realOf(abs);
     const back = path.relative(this.root, real);
     if (back.startsWith("..") || path.isAbsolute(back)) {
       fail(`${file} leads outside the sprite folder ${this.root}`, "outside");
@@ -198,6 +201,7 @@ export class Store {
       `.${path.basename(abs)}.${process.pid}.${writes++}.tmp`,
     );
     try {
+      if (now === null) await mkdir(path.dirname(abs), { recursive: true });
       await writeFile(tmp, text);
       await rename(tmp, abs);
     } catch (e) {
@@ -221,24 +225,22 @@ export class Store {
     return readFile(abs, "utf8").catch((e) => (missing(e) ? null : Promise.reject(e)));
   }
 
-  /** Every `.json` under the root, as root-relative paths. `deep: false` is the
-   *  root alone, which is the folder the editor shows. */
-  async list({ deep = true } = {}): Promise<string[]> {
+  /** Every `.json` under the root, as root-relative paths. */
+  async list(): Promise<string[]> {
     const out: string[] = [];
     const walk = async (dir: string) => {
       for (const e of await readdir(dir, { withFileTypes: true })) {
         if (e.name.startsWith(".") || e.name === "node_modules") continue;
         const abs = path.join(dir, e.name);
-        if (e.isDirectory()) {
-          if (deep) await walk(abs);
-        } else if (e.name.endsWith(".json")) out.push(path.relative(this.root, abs));
+        if (e.isDirectory()) await walk(abs);
+        else if (e.name.endsWith(".json")) out.push(path.relative(this.root, abs));
       }
     };
     await walk(this.root);
     return out.map((f) => f.split(path.sep).join("/")).sort();
   }
 
-  /** What a sprite's `use` parts draw: the sprites they name, from its folder.
+  /** What a sprite's `use` parts draw: the sprites they name (`usedFile`).
    *  Loaded up front, since a flatten asks synchronously. */
   async resolver(loaded: Loaded): Promise<(name: string) => SpriteBody | null> {
     const names = new Set<string>();
@@ -249,10 +251,11 @@ export class Store {
       }
     };
     walk(loaded.sprite);
-    const dir = path.posix.dirname(loaded.file);
     const found = new Map<string, SpriteBody>();
+    const files = names.size ? await this.list() : [];
     for (const name of names) {
-      const other = await this.load(path.posix.join(dir, name)).catch(() => null);
+      const file = usedFile(name, folderOf(loaded.file), files);
+      const other = file && (await this.load(file).catch(() => null));
       if (other) found.set(name, other.sprite);
     }
     return (name) => found.get(name) ?? null;

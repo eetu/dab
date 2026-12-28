@@ -29,7 +29,8 @@ src/mcpport.ts  MCP on port 3061 for whichever project is running — registered
 src/editor.ts   serves a built SPA from a folder, index.html for any route
 src/api.ts      the files API — list, read, versioned write and delete, and
                 /events, the folder's changes as server-sent events (one
-                watcher, alive while anyone listens). It answers loopback
+                watcher, alive while anyone listens), its own folders'
+                included. It answers loopback
                 requests addressed to localhost only, so `vite --host` does
                 not put a write API on the LAN
 src/server.ts   the MCP server, its instructions to the model, the tool modules

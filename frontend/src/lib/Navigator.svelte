@@ -1,8 +1,9 @@
 <script lang="ts">
   // NAVIGATE — the left region, answering "what exists?", as ONE tree.
   //
-  // The folder's files, and under the open one what it is made of: its levels
-  // and its parts, where they live — a part is inside its file. This used to be
+  // The folder's files, those in folders of its own under their headings, and
+  // under the open one what it is made of: its levels and its parts, where they
+  // live — a part is inside its file. This used to be
   // two tabs, Parts and Folder, and a person had to hold in their head that the
   // tree on one tab belonged to the row lit on the other. Godot and Unity keep
   // the file browser and the scene tree apart because a scene is assembled from
@@ -11,17 +12,20 @@
   // Exactly one file is unfolded, and it is the open one. Peeking into a closed
   // sprite would show rows that look drawable and are not — the split again,
   // inside one list — so a closed file is a row you open, and that is all.
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Plus from "@lucide/svelte/icons/plus";
   import Search from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
-  import { tick } from "svelte";
+  import { folderOf } from "dab-core";
+  import { tick, untrack } from "svelte";
 
   import { type Draft, drafts, openId } from "./drafts.svelte";
   import { addPart, editor, selectNode, usedBy } from "./editor.svelte";
   import type { Entry, Folder } from "./files";
   import IconButton from "./IconButton.svelte";
   import { type MenuItem, openMenu } from "./menu.svelte";
+  import { panels, setFolders } from "./panels.svelte";
   import Parts from "./Parts.svelte";
   import Thumbnail from "./Thumbnail.svelte";
 
@@ -32,13 +36,15 @@
     canWrite: boolean;
     onopen: (entry: Entry) => void;
     onrename: (entry: Entry) => void;
+    /** Ask which folder to put a file in. */
+    onmove?: (entry: Entry) => void;
     onduplicate: (entry: Entry) => void;
     ondelete: (entry: Entry) => void;
     onforget?: () => void;
     ondetach?: (path: string[]) => void;
     onopensprite?: (name: string) => void;
-    /** Ask for a new sprite: its name and size. */
-    onnew?: () => void;
+    /** Ask for a new sprite: its name and size, and that it goes in folder `into` if given. */
+    onnew?: (into?: string) => void;
     /** Open a draft, a sprite made here and never saved; throw one away. */
     onopendraft?: (id: string) => void;
     ondiscarddraft?: (id: string) => void;
@@ -51,6 +57,7 @@
     canWrite,
     onopen,
     onrename,
+    onmove,
     onduplicate,
     ondelete,
     onforget,
@@ -74,8 +81,34 @@
   const shown = $derived.by(() => {
     const q = filter.trim().toLowerCase();
     if (!q) return entries;
-    return entries.filter((e) => e.file === editor.file || e.sprite.name.toLowerCase().includes(q));
+    return entries.filter(
+      (e) =>
+        e.file === editor.file || `${folderOf(e.file)}/${e.sprite.name}`.toLowerCase().includes(q),
+    );
   });
+  /** What is shown, by the folder it is in: the top one's files, then each of its folders. */
+  const groups = $derived.by(() => {
+    const by: Record<string, Entry[]> = {};
+    for (const e of shown) (by[folderOf(e.file)] ??= []).push(e);
+    return Object.entries(by).sort(([a], [b]) => a.localeCompare(b));
+  });
+
+  /** A folder's place in what is remembered to be open: two projects can both have `cars`. */
+  const placeOf = (at: string) =>
+    `${folder?.kind === "served" ? folder.id : (folder?.name ?? "")}/${at}`;
+  /** What the filter finds shows wherever it is. */
+  const filtering = $derived(!!filter.trim());
+  const isOpen = (at: string) => filtering || !!panels.folders[placeOf(at)];
+
+  function folderMenu(e: MouseEvent, at: string) {
+    const all = groups.flatMap(([g]) => (g ? [placeOf(g)] : []));
+    openMenu(e, at, [
+      { label: "Add a sprite…", disabled: !onnew, run: () => onnew?.(at) },
+      { kind: "separator" },
+      { label: "Unfold all folders", run: () => setFolders(all, true) },
+      { label: "Fold all folders", run: () => setFolders(all, false) },
+    ]);
+  }
   const shownDrafts = $derived.by(() => {
     const q = filter.trim().toLowerCase();
     if (!q) return drafts.list;
@@ -116,6 +149,12 @@
         run: () => onrename(entry),
       },
       {
+        label: "Move to folder…",
+        hint: cantWrite ?? (folderOf(entry.file) || undefined),
+        disabled: !!cantWrite || !onmove,
+        run: () => onmove?.(entry),
+      },
+      {
         label: "Duplicate",
         hint: cantWrite ?? undefined,
         disabled: !!cantWrite,
@@ -147,12 +186,19 @@
     openMenu(e, entry.file, items);
   }
 
-  // Opening a sprite unfolds it where it sits in the list, which in a long
-  // folder can be below the fold — so it is brought into view.
+  // Opening a sprite unfolds it where it sits in the list, and the folder it is
+  // in, which in a long list can be below the fold — so it is brought into view.
   let body = $state<HTMLElement>();
   $effect(() => {
-    void editor.file;
-    void tick().then(() => body?.querySelector(".open")?.scrollIntoView({ block: "nearest" }));
+    const at = folderOf(editor.file ?? "");
+    const place = placeOf(at);
+    if (at && openInFolder) untrack(() => setFolders([place], true));
+    void tick().then(() => {
+      const open = body?.querySelector<HTMLElement>(".open");
+      // One with more inside than there is room for shows from its own row down.
+      const tall = open && body && open.offsetHeight > body.clientHeight;
+      open?.scrollIntoView({ block: tall ? "start" : "nearest" });
+    });
   });
 
   const meta = (e: Entry) =>
@@ -160,6 +206,38 @@
       e.sprite.parts?.length ? ` ·${e.sprite.parts.length}p` : ""
     }`;
 </script>
+
+{#snippet files(list: Entry[])}
+  <ul class="files">
+    {#each list as e (e.file)}
+      {#if e.file === editor.file}
+        <li class="open">
+          <Parts
+            {ondetach}
+            {onopensprite}
+            onmove={onmove && folder && canWrite ? () => onmove(e) : undefined}
+          />
+        </li>
+      {:else}
+        <li class="file" oncontextmenu={(ev) => fileMenu(ev, e)}>
+          <button onclick={() => onopen(e)} title={`Open ${e.file}`}>
+            <!-- Closed, so it points right; opening unfolds it in place. -->
+            <span class="twist" aria-hidden="true">
+              {#if (e.sprite.parts?.length ?? 0) + (e.sprite.levels?.length ?? 0)}
+                <ChevronRight size={12} />
+              {/if}
+            </span>
+            <span class="shot">
+              <Thumbnail node={e.sprite} frame={0} assembly height="1.4rem" />
+            </span>
+            <span class="name">{e.sprite.name}</span>
+            <small>{meta(e)}</small>
+          </button>
+        </li>
+      {/if}
+    {/each}
+  </ul>
+{/snippet}
 
 <aside class="nav">
   <!-- The heading names the folder and says how much is in it; what belongs to
@@ -171,7 +249,7 @@
     {#if folder}<span class="count">{entries.length}</span>{/if}
     <div class="acts">
       {#if onnew}
-        <IconButton size="sm" label="Add a sprite" onclick={onnew}>
+        <IconButton size="sm" label="Add a sprite" onclick={() => onnew()}>
           <Plus size={13} />
         </IconButton>
       {/if}
@@ -254,29 +332,34 @@
       </ul>
     {/if}
 
-    <ul class="files">
-      {#each shown as e (e.file)}
-        {#if e.file === editor.file}
-          <li class="open"><Parts {ondetach} {onopensprite} /></li>
-        {:else}
-          <li class="file" oncontextmenu={(ev) => fileMenu(ev, e)}>
-            <button onclick={() => onopen(e)} title={`Open ${e.file}`}>
-              <!-- Closed, so it points right; opening unfolds it in place. -->
-              <span class="twist" aria-hidden="true">
-                {#if (e.sprite.parts?.length ?? 0) + (e.sprite.levels?.length ?? 0)}
-                  <ChevronRight size={12} />
-                {/if}
-              </span>
-              <span class="shot">
-                <Thumbnail node={e.sprite} frame={0} assembly height="1.4rem" />
-              </span>
-              <span class="name">{e.sprite.name}</span>
-              <small>{meta(e)}</small>
-            </button>
-          </li>
-        {/if}
-      {/each}
-    </ul>
+    {#each groups as [at, list] (at)}
+      {#if !at}
+        {@render files(list)}
+      {:else}
+        {@const open = isOpen(at)}
+        <section>
+          <button
+            class="folder"
+            aria-expanded={open}
+            aria-disabled={filtering}
+            title={filtering ? "Unfolded by the filter" : open ? `Fold ${at}` : `Unfold ${at}`}
+            onclick={() => filtering || setFolders([placeOf(at)], !open)}
+            oncontextmenu={(ev) => folderMenu(ev, at)}
+          >
+            <span class="twist" aria-hidden="true">
+              {#if open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+            </span>
+            <span class="name">{at}</span>
+            <!-- Folded away with the sprite you are drawing in it. -->
+            {#if !open && list.some((e) => e.file === editor.file)}
+              <span class="holds">{editor.sprite.name}</span>
+            {/if}
+            <small>{list.length}</small>
+          </button>
+          {#if open}<div class="within">{@render files(list)}</div>{/if}
+        </section>
+      {/if}
+    {/each}
 
     {#if filter && shown.length <= (openInFolder ? 1 : 0)}
       <p class="note">Nothing else matches <code>{filter}</code>.</p>
@@ -378,6 +461,46 @@
   .file button:hover {
     border-color: var(--halo-border);
     background: var(--halo-bg-main);
+  }
+  /* A folder's heading stays in sight while its files scroll under it. */
+  .folder {
+    position: sticky;
+    top: -0.5rem;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    width: 100%;
+    min-height: 1.6rem;
+    padding: 0.1rem 0.25rem;
+    background: var(--halo-bg-light);
+    border: 0;
+    color: var(--halo-text-muted);
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+  .folder:hover:not([aria-disabled="true"]) {
+    color: var(--halo-text-main);
+  }
+  .folder[aria-disabled="true"] {
+    cursor: default;
+  }
+  .holds {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--halo-accent-ink, var(--halo-accent));
+    font-weight: 400;
+  }
+  .within {
+    margin-left: 0.6rem;
+  }
+  .within .open {
+    scroll-margin-top: 1.7rem;
   }
   /* Unsaved work: the accent dot the open sprite's row carries too. */
   .dirty {

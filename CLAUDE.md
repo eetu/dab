@@ -231,6 +231,13 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   from many files; a sprite is one file and its parts are inside it. Only the
   open file unfolds — peeking into a closed one would show rows that look
   drawable and are not, which is the split again inside one list.
+- **Folders in the sprite folder group the list.** A file's identity is its path
+  (`cars/saab.json`, `core/src/folders.ts`), and its name is what it is called.
+  The top folder's files come first, then each folder under a heading, folded
+  until opened; opening a sprite unfolds its own. A new, renamed, duplicated or
+  detached sprite stays in the folder of what it came from. `use` stays a bare
+  name (`usedFile`), so moving a file breaks no other: only code that imports it
+  by path has to follow. A move is a write and a delete, as a rename is.
 - **An animation is a lane under the frames it names, and "animation" is what it
   is called.** The old arrangement was a row of frames with a column of clips
   beside it, each listing its frames again as chips: three reading directions for
@@ -367,7 +374,9 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   or a float are kept, still based on the version they started from, so Save
   asks. Replacing held work silently is the one thing this must never do.
   With nothing open and nothing drawn, a file that appears opens itself: the
-  person is watching for what the model makes.
+  person is watching for what the model makes. An open file gone from its place,
+  with the same name and version in another folder, was moved, and is followed
+  there.
 - **The server and the tab come and go without each other.** `yarn dev` is
   stopped and started under an open editor, so neither relies on what the other
   was told: the files and their versions are the truth, and everything else is

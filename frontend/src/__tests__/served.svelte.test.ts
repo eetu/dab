@@ -594,3 +594,136 @@ test("a tab whose server now serves another folder saves nothing into it", async
   await expect(saveSprite(elsewhere, sign("BB"), "sign.json")).rejects.toThrow("another folder");
   expect(api.disk.get("sign.json")!.text).toBe(toJson(sign("AB")));
 });
+
+/** Answers the dialog that is open with `text`, by its button. */
+async function answer(text: string) {
+  const box = document.querySelector('[role="dialog"]') as HTMLElement;
+  const input = box.querySelector("input") as HTMLInputElement;
+  input.value = text;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await sleep(20);
+  [...box.querySelectorAll("button")].at(-1)!.click();
+  await sleep(80);
+}
+/** Picks `label` from the menu of the row or heading that says `name`. */
+async function pick(host: HTMLElement, name: string, label: string) {
+  const row = [...host.querySelectorAll<HTMLElement>(".nav button")].find(
+    (b) => b.querySelector(".name")?.textContent?.trim() === name,
+  )!;
+  row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  await sleep(30);
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    .find((b) => b.textContent?.includes(label))!
+    .click();
+  await sleep(40);
+}
+
+test("the open sprite moves to another folder and goes on being drawn there", async () => {
+  api.write("city/sign.json", toJson(sign("AA")));
+  const { host, stop } = await openSign();
+  try {
+    draw("BB");
+    await pick(host, "sign", "Move to folder");
+    await answer("city");
+    expect(editor.status).toContain("city/sign.json already exists");
+    expect(editor.file).toBe("sign.json");
+
+    await pick(host, "sign", "Move to folder");
+    await answer("road/signs");
+    expect(editor.status).toBe("moved sign.json → road/signs/sign.json");
+    expect([...api.disk.keys()].sort()).toEqual(["city/sign.json", "road/signs/sign.json"]);
+    expect(disk("road/signs/sign.json")).toEqual(["BB"]);
+    expect(editor.file).toBe("road/signs/sign.json");
+
+    draw("AA");
+    await sleep(600);
+    expect(disk("road/signs/sign.json")).toEqual(["AA"]);
+    expect(label(host)).toBe("Saved");
+  } finally {
+    stop();
+  }
+});
+
+test("a file moved on disk is followed to where it is", async () => {
+  const { host, stop } = await openSign();
+  try {
+    const { text } = api.disk.get("sign.json")!;
+    api.disk.set("road/sign.json", api.disk.get("sign.json")!);
+    api.disk.delete("sign.json");
+    for (const f of FakeFeed.open) {
+      f.onmessage?.({
+        data: JSON.stringify({ file: "sign.json", version: null }),
+      } as MessageEvent<string>);
+    }
+    await sleep(80);
+    expect(editor.file).toBe("road/sign.json");
+    expect(editor.status).toContain("sign.json is road/sign.json now");
+    draw("BB");
+    await sleep(600);
+    expect([...api.disk.keys()]).toEqual(["road/sign.json"]);
+    expect(api.disk.get("road/sign.json")!.text).not.toBe(text);
+    expect(label(host)).toBe("Saved");
+  } finally {
+    stop();
+  }
+});
+
+test("a sprite added from a folder's heading is saved in that folder", async () => {
+  api.write("city/bar.json", toJson(sign("AA", "bar")));
+  const { host, stop } = await openSign();
+  try {
+    await pick(host, "city", "Add a sprite");
+    const box = document.querySelector('[aria-label="New sprite"]') as HTMLElement;
+    expect(box.textContent).toContain("city/untitled.json");
+    await answer("lamp");
+    expect(editor.file).toBeNull();
+    expect(editor.sprite.name).toBe("lamp");
+    [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Unsaved")!.click();
+    await sleep(80);
+    expect(api.disk.has("city/lamp.json")).toBe(true);
+    expect(editor.file).toBe("city/lamp.json");
+  } finally {
+    stop();
+  }
+});
+
+test("many files changed at once are listed for together, not once each", async () => {
+  const { stop } = await openSign();
+  try {
+    api.calls.length = 0;
+    for (let i = 0; i < 50; i++) api.write(`road/s${i}.json`, toJson(sign("AA", `s${i}`)));
+    for (let i = 0; i < 50; i++) {
+      const file = `road/s${i}.json`;
+      const { version } = api.disk.get(file)!;
+      for (const f of FakeFeed.open) {
+        f.onmessage?.({ data: JSON.stringify({ file, version }) } as MessageEvent<string>);
+      }
+    }
+    await sleep(100);
+    expect(api.calls.filter((c) => !c.file).length).toBeLessThanOrEqual(2);
+    const nav = [...document.querySelectorAll(".folder")].map((b) => b.textContent);
+    expect(nav.join()).toContain("50");
+  } finally {
+    stop();
+  }
+});
+
+test("a listing from before a write that was answered first is not taken for news", async () => {
+  const folder = (await servedFolder())! as Folder & { kind: "served" };
+  await listSprites(folder);
+  // Listed as it was, and answered only once the write has been.
+  let answered = () => {};
+  const held = new Promise<void>((done) => (answered = done));
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const res = await api.fetch(url, init);
+    if (/files(\?|$)/.test(url)) await held;
+    return res;
+  });
+  const late = listSprites(folder);
+  await sleep(10);
+  await saveSprite(folder, sign("BB"), "sign.json");
+  answered();
+  const { entries } = await late;
+  expect(entries[0].sprite.frames[0]).toEqual(["BB"]);
+  expect(folder.versions.get("sign.json")).toBe("v2");
+});

@@ -15,10 +15,13 @@
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import {
     cloneSprite,
+    fileIn,
+    folderOf,
     opposite,
     type SpriteFile,
     toJson,
     uncuttable,
+    usedFile,
     validateSprite,
   } from "dab-core";
   import { onMount, untrack } from "svelte";
@@ -108,6 +111,7 @@
     ensureWritable,
     type Entry,
     type Folder,
+    folderTyped,
     isWritable,
     listSprites,
     pickFolder,
@@ -186,6 +190,8 @@
   let problems = $state<{ file: string; errors: string[] }[]>([]);
   let dropping = $state(false);
   let making = $state(false);
+  /** The folder a new sprite is asked for. */
+  let makingIn = $state("");
   let exporting = $state(false);
   /** A remembered folder whose permission the browser dropped: it needs one
    *  click to come back, because requestPermission demands a user gesture. */
@@ -299,11 +305,12 @@
     return inTurn(async () => {
       const { sprite: drawn, file: from, opened } = editor;
       const sprite = asFiled();
-      const named = `${sprite.name}.json`;
+      const into = here();
+      const named = fileIn(into, sprite.name);
       if (named !== from && !over && entries.some((e) => e.file === named)) {
         throw new Conflict(named, to.kind === "served" ? (to.versions.get(named) ?? null) : null);
       }
-      const saved = await saveSprite(to, sprite, from);
+      const saved = await saveSprite(to, sprite, from, into);
       // Unless another document has been opened meanwhile.
       if (editor.opened === opened) {
         editor.file = saved.file;
@@ -355,17 +362,73 @@
     }
   }
 
+  let listing: Promise<void> | null = null;
+  let listedNext: Promise<void> | null = null;
+  /** The folder listed again. Asked for while it is being listed, it is listed once more after, for
+   *  all who asked: a folder of a hundred sprites moved says two hundred changes at once. */
+  function refresh(): Promise<void> {
+    const begin = () => {
+      const run = relist().finally(() => {
+        if (listing === run) listing = null;
+      });
+      return (listing = run);
+    };
+    if (!listing) return listedNext ?? begin();
+    return (listedNext ??= listing
+      .catch(() => {})
+      .then(() => {
+        listedNext = null;
+        return begin();
+      }));
+  }
+
   /** The folder listed again, and the open file followed if it is another version now. */
-  async function refresh() {
+  async function relist() {
     if (!folder) return;
     const res = await listSprites(folder);
     entries = res.entries;
     problems = res.problems;
-    // What a `use` part draws. Core has no folder, so the sheet is the editor's
-    // to keep — and it is already loaded, since the list parses every file.
-    sheet.byName = Object.fromEntries(res.entries.map((e) => [e.sprite.name, e.sprite]));
+    resheet(here());
+    const files = entries.map((e) => e.file);
+    for (const kept of [keptMarks, keptMirrors, keptSides]) kept.follow(folderKey, files);
     // Not the first listing, which is what the open file is then taken from.
-    if (editor.file && draftsBack) follow(editor.file, res.before?.get(editor.file));
+    if (!editor.file || !draftsBack) return;
+    const { file } = editor;
+    const based = res.before?.get(file);
+    const moved = files.includes(file)
+      ? []
+      : entries.filter((e) => e.version === based && nameOf(e.file) === nameOf(file));
+    if (based && moved.length === 1) {
+      filedAs(moved[0].file);
+      say(`${file} is ${moved[0].file} now`);
+    }
+    follow(editor.file, based);
+  }
+
+  const nameOf = (file: string) => file.replace(/^.*\//, "");
+  /** The folder what is open is in, or a draft is to go in. */
+  const here = () => (editor.file ? folderOf(editor.file) : (openDraft()?.into ?? ""));
+  const taken = (into: string, name: string) => entries.some((e) => e.file === fileIn(into, name));
+  /** The folders there are to put a sprite in. */
+  const folders = $derived(
+    [...new Set(entries.map((e) => folderOf(e.file)))].filter(Boolean).sort(),
+  );
+
+  /** What a `use` part draws, to a sprite in folder `at`, as `usedFile` has it. Core has no folder,
+   *  so the sheet is the editor's to keep — and it is already loaded, since the list parses every
+   *  file. */
+  function resheet(at: string) {
+    const beside = (e: Entry) => folderOf(e.file) === at;
+    const order = [...entries.filter((e) => !beside(e)).reverse(), ...entries.filter(beside)];
+    sheet.byName = Object.fromEntries(order.map((e) => [e.sprite.name, e.sprite]));
+  }
+
+  /** The open document is the same file, elsewhere. */
+  function filedAs(file: string) {
+    const base = recallSaved();
+    if (base && base.file === editor.file) rememberSaved(base.sprite, file);
+    editor.file = file;
+    rememberFile(file);
   }
 
   /**
@@ -460,6 +523,7 @@
     // (DataCloneError). Copying field by field reads straight through it.
     // Cloned at all so editing the open sprite doesn't mutate the list entry —
     // the list is what "discard changes" would otherwise have to restore from.
+    if (folderOf(entry.file) !== here()) resheet(folderOf(entry.file));
     loadSprite(cloneSprite(entry.sprite), entry.file);
     if (folder?.kind === "served" && entry.version) folder.versions.set(entry.file, entry.version);
     rememberFile(entry.file);
@@ -491,15 +555,17 @@
     danger: true,
   });
 
-  /** The dialog for a new sprite, with nothing left for it to warn about if it saves itself. */
-  function startNew() {
+  /** The dialog for a new sprite, beside what is open unless a folder is named, with nothing left
+   *  for it to warn about if it saves itself. */
+  function startNew(into = here()) {
+    makingIn = into;
     making = true;
     void autosave();
   }
 
   /** A new sprite, named and sized: a draft in the list until it is saved. The dialog has
    *  already asked about a file's unsaved changes; a draft open is kept. */
-  async function makeSprite(name: string, w: number, h: number) {
+  async function makeSprite(name: string, w: number, h: number, into: string) {
     await autosave();
     keepOpenDraft();
     newSprite(name, w, h);
@@ -508,7 +574,7 @@
     forgetSaved();
     clearDraft();
     rememberFile(null);
-    beginDraft();
+    beginDraft(false, into);
   }
 
   /** Open draft `id` where it was left. */
@@ -576,13 +642,14 @@
     if (sheet.byName[name]) return sayBad(`${name} already exists`);
     const flat = flattenedNode(name);
     if (!flat) return sayBad("no parts to flatten");
+    const into = here();
     if (!(await leaving())) return;
     loadSprite(flat.sprite, null);
     forgetSaved();
     clearDraft();
     editor.dirty = true;
     // Never saved, so a draft in the list until it is.
-    beginDraft(true);
+    beginDraft(true, into);
     say(
       `flattened ${was}${flat.added ? ` — ${flat.added} colour${flat.added > 1 ? "s" : ""} added` : ""}`,
     );
@@ -608,7 +675,7 @@
     });
     const name = to?.trim();
     if (!name || name === entry.sprite.name) return;
-    if (sheet.byName[name]) return sayBad(`${name} already exists`);
+    if (taken(folderOf(entry.file), name)) return sayBad(`${name} already exists`);
     if (!(await ensureWritable(folder))) return sayBad("permission refused");
     try {
       const moved = await saveSprite(folder, { ...cloneSprite(entry.sprite), name }, entry.file);
@@ -619,13 +686,54 @@
     }
   }
 
+  /** A file put in another of the folder's folders: a closed one, or the open one, which goes on
+   *  being drawn there. */
+  async function moveEntry(entry: Entry) {
+    if (!folder) return;
+    const from = folderOf(entry.file);
+    const to = await ask({
+      title: `Move ${entry.sprite.name}`,
+      label: "Folder",
+      value: from,
+      placeholder: folder.name,
+      folders: { there: folders, top: folder.name },
+      note: "Type a name for a new folder. Code that reads the file by its path has to follow.",
+      confirm: "Move",
+    });
+    if (to === null) return;
+    const into = folderTyped(to, folders);
+    if (into === null) return sayBad(`${to} cannot be a folder`);
+    if (into === from) return;
+    if (!(await ensureWritable(folder))) return sayBad("permission refused");
+    const open = entry.file === editor.file;
+    if (open) await autosave();
+    if (open && conflict !== null) return sayBad(`not moved — ${entry.file} changed on disk`);
+    // Saving may have renamed it.
+    const file = open && editor.file ? editor.file : entry.file;
+    const sprite = entries.find((e) => e.file === file)?.sprite ?? entry.sprite;
+    if (taken(into, sprite.name)) return sayBad(`${fileIn(into, sprite.name)} already exists`);
+    try {
+      const moved = await inTurn(async () => {
+        const saved = await saveSprite(folder as Folder, cloneSprite(sprite), file, into);
+        if (editor.file === file) filedAs(saved.file);
+        return saved;
+      });
+      await refresh();
+      if (moved.removed) say(`moved ${file} → ${moved.file}`);
+      else sayBad(`${moved.file} written, but ${file} is still there`);
+    } catch (e) {
+      await writeFailed(e);
+    }
+  }
+
   async function duplicateEntry(entry: Entry) {
     if (!folder || !(await ensureWritable(folder)))
       return sayBad("duplicate needs a writable folder");
+    const into = folderOf(entry.file);
     let name = `${entry.sprite.name} 2`;
-    for (let i = 3; sheet.byName[name]; i++) name = `${entry.sprite.name} ${i}`;
+    for (let i = 3; taken(into, name); i++) name = `${entry.sprite.name} ${i}`;
     try {
-      const file = await saveToFolder(folder, { ...cloneSprite(entry.sprite), name });
+      const file = await saveToFolder(folder, { ...cloneSprite(entry.sprite), name }, into);
       await refresh();
       say(`duplicated to ${file}`);
     } catch (e) {
@@ -716,14 +824,14 @@
       confirm: "Detach",
     });
     if (!name) return;
-    if (sheet.byName[name.trim()]) return sayBad(`${name.trim()} already exists`);
+    if (taken(here(), name.trim())) return sayBad(`${name.trim()} already exists`);
     const sprite = spriteFromPart(path, name.trim());
     if (!sprite) return;
     if (!folder || !(await ensureWritable(folder))) {
       return sayBad("detach needs a folder to write the sprite into");
     }
     try {
-      const file = await saveToFolder(folder, sprite);
+      const file = await saveToFolder(folder, sprite, here());
       await refresh();
       usePartInstead(path, sprite.name);
       say(`${path.join("/")} now draws ${file}`);
@@ -1049,6 +1157,7 @@
         const want = recallFile();
         const entry = want ? entries.find((e) => e.file === want) : null;
         if (entry) {
+          resheet(folderOf(entry.file));
           loadSprite(cloneSprite(entry.sprite), entry.file);
           // Reloaded, Revert still goes back to before what this tab has saved by itself.
           const opened = saved.kind === "served" && savedHere(entry.file) ? recallSaved() : null;
@@ -1173,11 +1282,8 @@
 
   // The marks laid on a file, which halves of it are mirrored and the side it was looked at from,
   // kept beside it: opened again, or after a reload, they are there.
-  const besideKey = $derived(
-    editor.file
-      ? `${folder?.kind === "served" ? folder.id : (folder?.name ?? "")}/${editor.file}`
-      : null,
-  );
+  const folderKey = $derived(folder?.kind === "served" ? folder.id : (folder?.name ?? ""));
+  const besideKey = $derived(editor.file ? `${folderKey}/${editor.file}` : null);
   function keepBeside<T>(
     /** `null` for nothing to keep. */
     now: () => T | null,
@@ -1299,7 +1405,7 @@
     <div class="acts">
       <button onclick={undoEdit} disabled={history.undo === 0} title="Undo (⌘Z)">Undo</button>
       <button onclick={redoEdit} disabled={history.redo === 0} title="Redo (⇧⌘Z)">Redo</button>
-      <button onclick={startNew} title="New sprite">New…</button>
+      <button onclick={() => startNew()} title="New sprite">New…</button>
       {#if needsReconnect}
         <button class="save" onclick={reconnect} title="Grant access to the remembered folder">
           Reconnect {folder?.name}
@@ -1380,6 +1486,7 @@
       canWrite={folder?.kind === "served" || canWriteToDisk()}
       onopen={open}
       onrename={renameEntry}
+      onmove={moveEntry}
       onduplicate={duplicateEntry}
       ondelete={deleteEntry}
       onforget={folder?.kind === "served" ? undefined : forgetFolder}
@@ -1388,7 +1495,12 @@
       onopendraft={(id) => void openDraftById(id)}
       ondiscarddraft={(id) => void discardDraft(id)}
       onopensprite={(name) => {
-        const entry = entries.find((e) => e.sprite.name === name);
+        const file = usedFile(
+          name,
+          here(),
+          entries.map((e) => e.file),
+        );
+        const entry = entries.find((e) => e.file === file);
         if (entry) open(entry);
         else say(`${name} is not in this folder`);
       }}
@@ -1482,7 +1594,14 @@
 <LevelDialog open={levelDialog.open} onclose={closeLevelDialog} />
 <ResizeDialog />
 <MirrorDialog />
-<NewSpriteDialog open={making} onclose={() => (making = false)} oncreate={makeSprite} />
+<NewSpriteDialog
+  open={making}
+  folders={folder ? folders : null}
+  top={folder?.name ?? ""}
+  into={makingIn}
+  onclose={() => (making = false)}
+  oncreate={makeSprite}
+/>
 <SettingsDialog open={settingsOpen} onclose={() => (settingsOpen = false)} />
 <ExportDialog open={exporting} onclose={() => (exporting = false)} />
 <HelpDialog open={helpOpen} onclose={closeHelp} onexample={openExample} />

@@ -47,7 +47,7 @@ const entries: Entry[] = NAMES.map((n) => ({
   sprite: { ...SPRITES.car(), name: n } as SpriteFile,
 }));
 
-function openNav() {
+function openNav(list = entries) {
   const host = document.createElement("div");
   // The column the region gets in the app, bounded the same way: the body
   // scrolls, the heading stays.
@@ -57,7 +57,7 @@ function openNav() {
   const app = mount(Navigator, {
     target: host,
     props: {
-      entries,
+      entries: list,
       problems: [],
       folder: { kind: "disk", handle: {} as never, name: "sprites" },
       canWrite: true,
@@ -122,4 +122,21 @@ test("the tree: drafts, made here and never saved, above the folder", async () =
   expect(editor.sprite.name).toBe("pylon");
   expect(nav.host.querySelectorAll('[aria-label="Drafts"] li.file').length).toBe(2);
   await page.screenshot({ path: "out/19-nav-drafts.png" });
+});
+
+test("the tree: files in folders, the open one's unfolded", async () => {
+  sheet.byName = { ...EXAMPLE_SHEET };
+  loadSprite(exampleCar(), "cars/car.json");
+  const inFolders = entries.map((e) => ({
+    ...e,
+    file: e.file
+      .replace(/^sign/, "city/signs/sign")
+      .replace(/^(crown|vesitorni|station|gantry|pylon)/, "city/$1")
+      .replace(/^(car|spoke|trunk|door|seat)/, "cars/$1"),
+  }));
+  const nav = openNav(inFolders);
+  onTestFinished(nav.stop);
+  await sleep(200);
+  expect(nav.host.querySelectorAll(".folder").length).toBe(3);
+  await page.screenshot({ path: "out/18-nav-folders.png" });
 });

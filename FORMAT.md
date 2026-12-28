@@ -101,6 +101,8 @@ A part has **either** its own body (`w`, `h`, `palette`, `frames`, and
 optionally `variants`, `animations` and `parts` — a part is a sprite) **or** a
 `use`, never both. Give a part its own body when it belongs to this subject alone,
 such as a trunk lid, and `use` when several sprites share it, such as a wheel.
+Where sprites are kept in folders, `use` draws the one in the same folder, or
+else one by that name in any other.
 Parts nest at most four deep. Which frame a part shows, and
 whether it is drawn, is the consumer's state, not the file's.
 

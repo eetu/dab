@@ -51,6 +51,8 @@ type Loupe = { on: boolean; zoom: number; corner: Corner };
 type Chrome = {
   folded: Record<string, boolean>;
   hidden: Record<string, boolean>;
+  /** The folders of sprites standing open in the list, each by its whole path. */
+  folders: Record<string, boolean>;
   underlay: Underlay;
   loupe: Loupe;
   /** Where the 3D panel looks from: the desk's, as the rest of the chrome. */
@@ -70,6 +72,7 @@ const load = (): Chrome => {
       // The 3D panel starts folded: most sprites are not models.
       folded: { voxels: true, ...raw.folded },
       hidden: raw.hidden ?? {},
+      folders: raw.folders ?? {},
       underlay: raw.underlay ?? "full",
       loupe: { ...LOUPE, ...raw.loupe },
       voxels: { ...VOXELS, ...raw.voxels },
@@ -79,6 +82,7 @@ const load = (): Chrome => {
     return {
       folded: { voxels: true },
       hidden: {},
+      folders: {},
       underlay: "full",
       loupe: { ...LOUPE },
       voxels: { ...VOXELS },
@@ -96,6 +100,7 @@ const save = () => {
       JSON.stringify({
         folded: panels.folded,
         hidden: panels.hidden,
+        folders: panels.folders,
         underlay: panels.underlay,
         loupe: panels.loupe,
         voxels: panels.voxels,
@@ -109,6 +114,17 @@ const save = () => {
 
 export function toggleFold(id: string): void {
   panels.folded = { ...panels.folded, [id]: !panels.folded[id] };
+  save();
+}
+
+/** Folders of sprites opened in the list, or folded away. */
+export function setFolders(paths: string[], open: boolean): void {
+  const folders = { ...panels.folders };
+  for (const path of paths) {
+    if (open) folders[path] = true;
+    else delete folders[path];
+  }
+  panels.folders = folders;
   save();
 }
 

@@ -15,6 +15,8 @@ export type AskSpec = {
   label?: string;
   value?: string;
   placeholder?: string;
+  /** Given, the field is for a folder: one of these, a new one, or nothing for the `top` one. */
+  folders?: { there: string[]; top: string };
   /** Shown under the field, for the consequence a title has no room for. */
   note?: string;
   confirm?: string;
