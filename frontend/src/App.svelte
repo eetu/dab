@@ -395,17 +395,25 @@
     if (!editor.file || !draftsBack) return;
     const { file } = editor;
     const based = res.before?.get(file);
-    const moved = files.includes(file)
-      ? []
-      : entries.filter((e) => e.version === based && nameOf(e.file) === nameOf(file));
-    if (based && moved.length === 1) {
-      filedAs(moved[0].file);
-      say(`${file} is ${moved[0].file} now`);
+    // Moved as it was, or changed as well: then it is new to the folder.
+    const moved =
+      based && !files.includes(file)
+        ? (movedTo(file, (e) => e.version === based) ??
+          movedTo(file, (e) => !res.before?.has(e.file)))
+        : null;
+    if (moved) {
+      filedAs(moved.file);
+      say(`${file} is ${moved.file} now`);
     }
     follow(editor.file, based);
   }
 
   const nameOf = (file: string) => file.replace(/^.*\//, "");
+  /** Where a `file` no longer in the folder is now: the only sprite by its name that `is` it. */
+  function movedTo(file: string, is: (e: Entry) => boolean): Entry | null {
+    const found = entries.filter((e) => nameOf(e.file) === nameOf(file) && is(e));
+    return found.length === 1 ? found[0] : null;
+  }
   /** The folder what is open is in, or a draft is to go in. */
   const here = () => (editor.file ? folderOf(editor.file) : (openDraft()?.into ?? ""));
   const taken = (into: string, name: string) => entries.some((e) => e.file === fileIn(into, name));
@@ -1155,8 +1163,11 @@
         folder = saved;
         await refresh();
         const want = recallFile();
-        const entry = want ? entries.find((e) => e.file === want) : null;
+        const entry = want
+          ? (entries.find((e) => e.file === want) ?? movedTo(want, () => true))
+          : null;
         if (entry) {
+          rememberFile(entry.file);
           resheet(folderOf(entry.file));
           loadSprite(cloneSprite(entry.sprite), entry.file);
           // Reloaded, Revert still goes back to before what this tab has saved by itself.
@@ -1189,14 +1200,25 @@
       loadSprite(draft.sprite, draft.file);
       editor.dirty = true;
       if (left && draft.file === null) markOpen(left.id);
-      const now = draft.file && served?.versions.get(draft.file);
-      if (served && draft.file && draft.base !== now) {
-        if (draft.base) served.versions.set(draft.file, draft.base);
+      const { file: from, base, sprite: drawn } = draft;
+      // The file may be in another folder by now, and drawn on there: one of its size is taken for it.
+      const moved =
+        served && from && !entries.some((e) => e.file === from)
+          ? (movedTo(from, (e) => !!base && e.version === base) ??
+            movedTo(from, ({ sprite }) => sprite.w === drawn.w && sprite.h === drawn.h))
+          : null;
+      if (moved) filedAs(moved.file);
+      const file = moved?.file ?? from;
+      const now = file && served?.versions.get(file);
+      const is = moved ? `${from} is ${file} now` : file;
+      if (served && file && base !== now) {
+        if (base) served.versions.set(file, base);
         blockedBy(now);
-        sayBad(
-          `restored unsaved work — ${draft.file} has changed on disk since, and Save asks first`,
-        );
-      } else say("restored unsaved work");
+        const why = !now
+          ? "was deleted on disk"
+          : `${moved ? "and " : ""}has changed on disk since`;
+        sayBad(`restored unsaved work — ${is} ${why}, and Save asks first`);
+      } else say(moved ? `restored unsaved work — ${is}` : "restored unsaved work");
     } else if (left) {
       loadSprite(cloneSprite(left.sprite), null);
       editor.dirty = left.changed;

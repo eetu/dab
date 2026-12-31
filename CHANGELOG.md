@@ -42,6 +42,8 @@ Notable changes to `@anarkisti/dab`. The format follows
 ### Fixed
 
 - A pencil stroke that starts on a cell of its own colour can be undone.
+- After a reload, unsaved work on a sprite that has moved to another folder opens as that sprite, not as a
+  second one outside the folders.
 
 ## [0.2.8] - 2026-12-25
 
