@@ -20,7 +20,7 @@ import {
   servedFolder,
   takeVersion,
 } from "../lib/files";
-import { clearDraft, rememberDraft } from "../lib/persist";
+import { clearDraft, rememberDraft, rememberFile } from "../lib/persist";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -662,6 +662,126 @@ test("a file moved on disk is followed to where it is", async () => {
     await sleep(600);
     expect([...api.disk.keys()]).toEqual(["road/sign.json"]);
     expect(api.disk.get("road/sign.json")!.text).not.toBe(text);
+    expect(label(host)).toBe("Saved");
+  } finally {
+    stop();
+  }
+});
+
+/** `file` moved on disk to `to`, with `rows` drawn on it there if given, and no word of it yet. */
+function theyMoved(file: string, to: string, rows?: string) {
+  if (rows) api.write(to, toJson(sign(rows)));
+  else api.disk.set(to, api.disk.get(file)!);
+  api.disk.delete(file);
+}
+const hear = (file: string) => {
+  const version = api.disk.get(file)?.version ?? null;
+  for (const f of FakeFeed.open) {
+    f.onmessage?.({ data: JSON.stringify({ file, version }) } as MessageEvent<string>);
+  }
+};
+
+test("a file moved and changed at once is followed, and work on it is kept", async () => {
+  api.write("city/sign.json", toJson(sign("..")));
+  const { host, stop } = await openSign();
+  try {
+    theyMoved("sign.json", "road/sign.json", "AA");
+    hear("sign.json");
+    await sleep(80);
+    expect(editor.file).toBe("road/sign.json");
+    expect(editor.sprite.frames[0]).toEqual(["AA"]);
+    expect(label(host)).toBe("Saved");
+
+    draw("BB");
+    theyMoved("road/sign.json", "road/signs/sign.json", "BA");
+    hear("road/sign.json");
+    await sleep(700);
+    expect(editor.file).toBe("road/signs/sign.json");
+    expect(editor.sprite.frames[0]).toEqual(["BB"]);
+    expect(label(host)).toBe("Unsaved");
+    expect(disk("road/signs/sign.json")).toEqual(["BA"]);
+  } finally {
+    stop();
+  }
+});
+
+test("a deleted file is not taken for one of its name that was there all along", async () => {
+  api.write("city/sign.json", toJson(sign("AA")));
+  const { stop } = await openSign();
+  try {
+    api.disk.delete("sign.json");
+    hear("sign.json");
+    await sleep(80);
+    expect(editor.file).toBe("sign.json");
+    expect(editor.sprite.frames[0]).toEqual(["AB"]);
+    expect(editor.status).toContain("sign.json was deleted on disk");
+  } finally {
+    stop();
+  }
+});
+
+test("a draft of a file that has moved comes back as that file, and saves itself there", async () => {
+  rememberDraft(sign("BB"), "sign.json", ROOT, "v1");
+  theyMoved("sign.json", "road/sign.json");
+  const { host, stop } = await mountApp();
+  try {
+    expect(editor.file).toBe("road/sign.json");
+    expect(editor.status).toContain("sign.json is road/sign.json now");
+    await sleep(700);
+    expect(label(host)).toBe("Saved");
+    expect([...api.disk.keys()]).toEqual(["road/sign.json"]);
+    expect(disk("road/sign.json")).toEqual(["BB"]);
+  } finally {
+    stop();
+  }
+});
+
+test("a draft of a file that has moved and changed is kept, and Revert takes the file", async () => {
+  rememberDraft(sign("BB"), "sign.json", ROOT, "v1");
+  theyMoved("sign.json", "road/sign.json", "AA");
+  const { host, stop } = await mountApp();
+  try {
+    expect(editor.file).toBe("road/sign.json");
+    expect(editor.sprite.frames[0]).toEqual(["BB"]);
+    expect(editor.status).toContain("sign.json is road/sign.json now and has changed on disk");
+    await sleep(700);
+    expect(label(host)).toBe("Unsaved");
+    expect(disk("road/sign.json")).toEqual(["AA"]);
+
+    [...host.querySelectorAll<HTMLElement>("header button")]
+      .find((b) => b.textContent?.trim() === "Revert")!
+      .click();
+    await sleep(20);
+    expect(editor.sprite.frames[0]).toEqual(["AA"]);
+    expect(label(host)).toBe("Saved");
+  } finally {
+    stop();
+  }
+});
+
+test("a draft is not filed under another sprite that only has its name", async () => {
+  rememberDraft(sign("BB"), "sign.json", ROOT, "v1");
+  api.disk.delete("sign.json");
+  api.write("city/sign.json", toJson({ ...sign("AAA"), w: 3 }));
+  const { host, stop } = await mountApp();
+  try {
+    expect(editor.file).toBe("sign.json");
+    expect(editor.status).toContain("sign.json was deleted on disk");
+    await sleep(700);
+    expect(label(host)).toBe("Unsaved");
+    expect([...api.disk.keys()]).toEqual(["city/sign.json"]);
+  } finally {
+    stop();
+  }
+});
+
+test("the file open before a reload opens again from where it has moved to", async () => {
+  rememberFile("sign.json");
+  theyMoved("sign.json", "road/sign.json", "AA");
+  const { host, stop } = await mountApp();
+  try {
+    expect(editor.file).toBe("road/sign.json");
+    expect(editor.sprite.frames[0]).toEqual(["AA"]);
     expect(label(host)).toBe("Saved");
   } finally {
     stop();
