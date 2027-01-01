@@ -309,11 +309,8 @@ test("Caps Lock makes no other key of a letter", () => {
   press("N");
 });
 
-test("the switch is above the canvas, for Move too, greyed on a part and gone on a flat sprite", async () => {
-  const button = () =>
-    [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Depth"] button')].find(
-      (b) => b.textContent!.trim() === "Select through",
-    ) ?? null;
+test("the switch is above the canvas, for Move too, and not for a part or a flat sprite", async () => {
+  const button = () => host.querySelector<HTMLButtonElement>('[aria-label="Select through"]');
   // As the rail has it: with the pencil in hand, what Select is to do next.
   for (const tool of ["move", "pencil", "select"] as const) {
     setTool(tool);
@@ -332,7 +329,7 @@ test("the switch is above the canvas, for Move too, greyed on a part and gone on
   loadSprite({ ...deep(), parts: [part] }, "deep.json");
   selectNode(["lid"]);
   await sleep(20);
-  expect([button()!.disabled, button()!.title]).toEqual([true, "a part has no slices"]);
+  expect(button(), "a part's own settings are there").toBe(null);
   press("M", { shiftKey: true });
   expect([editor.through, editor.status, editor.statusBad]).toEqual([
     false,

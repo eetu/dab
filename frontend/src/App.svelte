@@ -31,6 +31,7 @@
   import ContextMenu from "./lib/ContextMenu.svelte";
   import DepthBar from "./lib/DepthBar.svelte";
   import { ask, confirmed, dialog } from "./lib/dialog.svelte";
+  import DockEdge from "./lib/DockEdge.svelte";
   import {
     beginDraft,
     draftChanged,
@@ -1123,8 +1124,8 @@
       setTool(tool.id);
       return;
     }
-    // The arrows move the thing in hand: a marked block of pixels, or the
-    // selected part under the Move tool. With neither, they step frames.
+    // The arrows move the thing in hand, whatever the tool: a marked block of pixels, or else
+    // the picked parts.
     if (e.key.startsWith("Arrow")) {
       const step = e.shiftKey ? 10 : 1;
       // With ⌥, the parts in hand in depth, away and back.
@@ -1141,15 +1142,15 @@
         nudgeSelection(dx, dy);
         return;
       }
-      if (editor.tool === "move" && pickedPaths().length) {
+      if (pickedPaths().length) {
         e.preventDefault();
         nudgePart(dx, dy);
         return;
       }
-      // Frame stepping on the arrows too, for the thumb that is already there.
-      if (e.key === "ArrowLeft") editor.frame = Math.max(0, editor.frame - 1);
-      if (e.key === "ArrowRight")
-        editor.frame = Math.min(activeNode().frames.length - 1, editor.frame + 1);
+      say(
+        "nothing selected to move" +
+          (activeNode().frames.length > 1 ? ", and frames step with , and ." : ""),
+      );
       return;
     }
     // View keys, as in nib: 0 fits, +/− step the zoom.
@@ -1572,7 +1573,11 @@
   <!-- Across, under the canvas: a timeline is horizontal and a rail is not. The
        animations are lanes inside it, under the frames they name. -->
   {#if showing("dock")}
-    <div class="dock"><Frames {onopensprite} ondetach={detach} /></div>
+    {@const open = !panels.folded.frames}
+    <div class="dock" style:height={open ? `min(${panels.dock}px, 70dvh)` : null}>
+      {#if open}<DockEdge />{/if}
+      <Frames {onopensprite} ondetach={detach} />
+    </div>
   {/if}
 
   <!-- Subject: what you are working on — the sprite or part in hand and its
@@ -1787,18 +1792,24 @@
   }
   .dock {
     grid-area: dock;
+    position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
-    align-content: start;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    box-sizing: border-box;
     padding: 0.6rem 0.75rem;
     border-top: 1px solid var(--halo-border);
     background: var(--halo-bg-light);
-    /* Bounded, and its own scroller: a sprite with thirty frames must not push
-       the canvas off the top of the window. */
-    max-height: 40dvh;
-    overflow-y: auto;
     min-width: 0;
+  }
+  /* As high as the dock whatever is in it: the timeline scrolls, and its heading stays. */
+  .dock > :global(section) {
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+    min-height: 0;
+  }
+  .dock > :global(section > .body) {
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
   }
   .status {
     grid-area: status;

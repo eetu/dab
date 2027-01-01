@@ -21,6 +21,7 @@
     type Part,
     type Side,
     sliceBody,
+    sliceOf,
     slicePath,
     type SpriteBody,
   } from "dab-core";
@@ -57,6 +58,7 @@
   import { type MenuItem, openMenu } from "./menu.svelte";
   import { openMirror } from "./mirror.svelte";
   import { openLevelDialog } from "./newlevel.svelte";
+  import { panels, toggleFold } from "./panels.svelte";
   import { openPartDialog } from "./partdialog.svelte";
   import { partItems } from "./partmenu.svelte";
   import { openResize } from "./resize.svelte";
@@ -291,6 +293,22 @@
   const slices = $derived(
     (editor.sprite.slices ?? []).map((_, i) => sliceBody(editor.sprite, i + 1) as SpriteBody),
   );
+
+  /** The slices have a row of their own to fold under: there can be dozens, and `<` and `>` go through
+   *  them without the list. Folded, that row stands for the one in hand. */
+  const SLICES = "slices";
+  const shut = $derived(!!panels.folded[SLICES]);
+  const inHand = $derived(sliceOf(editor.path) || null);
+  const headingOf = (n: number) => {
+    const called = editor.sprite.slices?.[n - 1]?.name;
+    return called ? `#${n} ${called}` : `#${n}`;
+  };
+  const slicesMenu = (e: MouseEvent) =>
+    inHand && shut
+      ? openMenu(e, headingOf(inHand), sliceItems(inHand))
+      : openMenu(e, "Slices", [
+          { label: `Add a slice ${DEEPER[editor.side]}`, run: () => addSlice() },
+        ]);
 
   /** Whether the sprite's levels and parts are folded away under its row. Each
    *  sprite opens unfolded; clicking its row again folds them, the way a second
@@ -554,17 +572,42 @@
         {/each}
       {/if}
     {/each}
-    {#if !folded}
-      <!-- The subject in depth, after its parts, as there can be many: each slice a voxel
-           further back than the one above it, named the way a path names it. -->
+    {#if !folded && slices.length}
+      <!-- The subject in depth, after its parts, as there can be many. -->
+      <li class:on={shut && !!inHand} style:--depth={1} oncontextmenu={slicesMenu}>
+        <button
+          class="pick"
+          aria-expanded={!shut}
+          title={shut ? "Unfold the slices" : "Fold the slices"}
+          onclick={() => toggleFold(SLICES)}
+        >
+          <span class="twist" aria-hidden="true">
+            {#if shut}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
+          </span>
+          <span class="name">Slices</span>
+          <span class="size">{shut && inHand ? `${headingOf(inHand)} / ` : ""}{slices.length}</span>
+        </button>
+        <div class="acts end">
+          <IconButton
+            size="sm"
+            label={shut && inHand ? `Actions for slice ${inHand}` : "Actions for the slices"}
+            onclick={slicesMenu}
+          >
+            <Ellipsis size={13} />
+          </IconButton>
+        </div>
+      </li>
+    {/if}
+    {#if !folded && !shut}
+      <!-- Each slice a voxel further back than the one above it, named the way a path names it. -->
       {#each slices as slice, i (i)}
         {@const n = i + 1}
         {@const path = slicePath(n)}
         {@const called = editor.sprite.slices?.[i]?.name}
-        {@const heading = called ? `#${n} ${called}` : `#${n}`}
+        {@const heading = headingOf(n)}
         <li
           class:on={pathKey(path) === active}
-          style:--depth={1}
+          style:--depth={2}
           oncontextmenu={(e) => openMenu(e, heading, sliceItems(n))}
         >
           <button class="pick" onclick={() => selectNode(path)} title={`Draw ${heading}`}>

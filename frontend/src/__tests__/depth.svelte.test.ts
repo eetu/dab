@@ -259,6 +259,47 @@ test("in 3D the cut moves with a part in hand, and the part without the cut", as
   space.cut = false;
 });
 
+test("the canvas stays as it is, whatever is in hand above and below it", async () => {
+  const many = Array.from({ length: 6 }, () => SEAT.frames[0]);
+  sheet.byName = { seat: { ...SEAT, frames: many, animations: { a: [0], b: [1], c: [2] } } };
+  selectNode(["#1"]);
+  addPart({ use: "seat" });
+  await sleep(60);
+  const row = host.querySelector('[aria-label="Slices, marks and mirror"]')!;
+  const laid = () => {
+    const { top, height } = host.querySelector(".stage")!.getBoundingClientRect();
+    return [top, height, row.getBoundingClientRect().height, viewport.zoom];
+  };
+  selectNode([]);
+  await sleep(40);
+  const before = laid();
+  for (const path of [["seat"], ["#2"], []]) {
+    selectNode(path);
+    await sleep(40);
+    expect(laid(), path.join() || "the sprite").toEqual(before);
+  }
+});
+
+test("the slices are one row in the list, folded until they are asked for", async () => {
+  const wasFolded = panels.folded.slices;
+  if (!wasFolded) toggleFold("slices");
+  onTestFinished(() => {
+    if (panels.folded.slices !== wasFolded) toggleFold("slices");
+  });
+  await sleep(40);
+  const rows = () =>
+    [...host.querySelectorAll(".tree li .name")]
+      .map((n) => n.textContent!.replace(/\s+/g, " ").trim())
+      .filter((n) => /^(Slices|#\d)/.test(n));
+  expect(rows()).toEqual(["Slices"]);
+  lookAtSlice(2);
+  await sleep(40);
+  expect(rows()).toEqual(["Slices"]);
+  toggleFold("slices");
+  await sleep(40);
+  expect(rows()).toEqual(["Slices", "#1", "#2", "#3", "#4"]);
+});
+
 test("the cut is moved in the 3D panel with a part in hand", async () => {
   const folded = panels.folded.voxels;
   if (folded) toggleFold("voxels");
@@ -270,9 +311,7 @@ test("the cut is moved in the 3D panel with a part in hand", async () => {
   selectNode(["seat"]);
   setVoxelOrbit({ yaw: 0.6, pitch: 0.45 });
   await sleep(60);
-  host
-    .querySelector<HTMLButtonElement>('[aria-label="Cross-section"] [aria-label="Front"]')!
-    .click();
+  host.querySelector<HTMLButtonElement>('[aria-label="Cross-section"]')!.click();
   await sleep(40);
   expect([counted(), editor.path], "cut where the part begins").toEqual(["#1 / 4", ["seat"]]);
   await dragCut("voxels", 2);

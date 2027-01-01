@@ -59,6 +59,8 @@ type Chrome = {
   voxels: Orbit;
   /** How clear what covers the part in hand is in 3D: 0, solid, to 1, not there. */
   clear: number;
+  /** How high the frames are, px: as they were dragged to, whatever is in them. */
+  dock: number;
 };
 
 const LOUPE: Loupe = { on: false, zoom: 1, corner: "br" };
@@ -66,29 +68,35 @@ const LOUPE: Loupe = { on: false, zoom: 1, corner: "br" };
 const VOXELS: Orbit = { yaw: 0.6, pitch: 0.45 };
 /** Enough for the part's own colours, with a tint left to say that something covers it. */
 const CLEAR = 0.8;
+/** Room for the frames, the heading of their parts and a lane or two; and the least, the frames. */
+const DOCK = 176;
+const LEAST = 120;
+/** What is folded before anyone has said: most sprites are not models, and slices come by the dozen. */
+const FOLDED = { voxels: true, slices: true };
 
 const load = (): Chrome => {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Chrome>;
     return {
-      // The 3D panel starts folded: most sprites are not models.
-      folded: { voxels: true, ...raw.folded },
+      folded: { ...FOLDED, ...raw.folded },
       hidden: raw.hidden ?? {},
       folders: raw.folders ?? {},
       underlay: raw.underlay ?? "full",
       loupe: { ...LOUPE, ...raw.loupe },
       voxels: { ...VOXELS, ...raw.voxels },
       clear: raw.clear ?? CLEAR,
+      dock: raw.dock ?? DOCK,
     };
   } catch {
     return {
-      folded: { voxels: true },
+      folded: { ...FOLDED },
       hidden: {},
       folders: {},
       underlay: "full",
       loupe: { ...LOUPE },
       voxels: { ...VOXELS },
       clear: CLEAR,
+      dock: DOCK,
     };
   }
 };
@@ -107,6 +115,7 @@ const save = () => {
         loupe: panels.loupe,
         voxels: panels.voxels,
         clear: panels.clear,
+        dock: panels.dock,
       }),
     );
   } catch {
@@ -160,6 +169,12 @@ export function setVoxelOrbit({ yaw, pitch }: Orbit): void {
 
 export function setClear(clear: number): void {
   panels.clear = clear;
+  save();
+}
+
+/** The frames that high, or as high as they begin with. */
+export function setDock(high = DOCK): void {
+  panels.dock = Math.max(LEAST, Math.round(high));
   save();
 }
 

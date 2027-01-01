@@ -1367,7 +1367,7 @@
     {#if isTurned()}
       <p class="more" data-testid="more">
         3D: {partAt(editor.path)
-          ? "< and > move the cut · ⌥↑ and ⌥↓ move the part · drag to turn the sprite"
+          ? "< and > move the cut · arrows move the part, ⌥↑ and ⌥↓ in depth · drag to turn the sprite"
           : lay
             ? "draw on the cut · drag beside it to turn the sprite"
             : space.cut

@@ -93,6 +93,8 @@
 
 <style>
   button {
+    /* So that a caller can pin a letter to its corner. */
+    position: relative;
     display: grid;
     place-items: center;
     background: var(--halo-bg-main);
@@ -151,10 +153,8 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
-  /* The rail's shape: round, a fixed 2rem, quiet until hovered. Position is
-     relative so a caller can pin a shortcut badge inside the circle. */
+  /* The rail's shape: round, a fixed 2rem, quiet until hovered. */
   button.pill {
-    position: relative;
     border-radius: var(--halo-radius-pill);
     width: 2rem;
     height: 2rem;

@@ -12,7 +12,7 @@
     ["⌘Z / ⇧⌘Z", "Undo · redo"],
     ["⌘A / ⌘C / ⌘X / ⌘V", "Select all · copy · cut · paste. With no selection, the whole frame"],
     ["Esc", "Cancel the drag, the paste or the selection, or leave playback or 3D"],
-    ["Arrows (⇧ ×10)", "Move the selection, or the part with Move (V); otherwise step frames"],
+    ["Arrows (⇧ ×10)", "Move the selection, or the part"],
     ["⌫", "Delete the selection, or the part with Move (V)"],
     [", / .", "Previous · next frame"],
     ["< / >", "Previous · next slice. In 3D they move the cut"],
@@ -64,8 +64,9 @@
       <h3>Slices</h3>
       <p>
         Slices stack behind the sprite and give it depth, for games that draw voxels. Add a slice
-        from the sprite's ⋯ menu, and step through the slices with &lt; and &gt;. Press ⇧N to see
-        the slice before in blue and the slice after in green.
+        from the sprite's ⋯ menu, and step through the slices with &lt; and &gt;. The list shows
+        them as one row, <em>Slices</em>, which unfolds. Press ⇧N to see the slice before in blue
+        and the slice after in green.
       </p>
       <p>
         <em>Select through</em> (⇧M, or the button above the canvas) has Select and Move take every slice
@@ -87,8 +88,8 @@
       <p>
         Step to another slice in 3D and the sprite is cut open there. Every tool works on the cut,
         at any angle. Drag beside the cut to turn the sprite, and drag the outline to move the cut.
-        <em>Cross-section</em> above the canvas sets the side the sprite is cut from, or turns the cut
-        off, on the canvas and in the 3D panel.
+        <em>Cross-section</em> above the canvas turns the cut on and off, there and in the 3D panel. The
+        sprite is cut from the side you draw on: to cut it from the top, turn it to the top.
       </p>
       <h3>Parts in depth</h3>
       <p>
@@ -109,8 +110,8 @@
       <h3>Mirror</h3>
       <p>
         Press X to draw a mirrored copy on the other half. The row above the canvas sets which
-        halves are mirrored and counts the cells that differ; click the count to select them. To
-        copy one half over the other, choose <em>Mirror…</em>
+        halves are mirrored and counts the cells that differ; click the count to select them, or
+        <em>Copy a half…</em> to make the halves alike.
       </p>
       <h3>Colours</h3>
       <p>

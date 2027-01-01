@@ -45,9 +45,14 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ### Changed
 
-- **One cross-section for the canvas and the 3D panel.** _Cross-section_ above the canvas is Off,
-  Front, Top or Side, and both show it. The 3D panel's own buttons, slider and eye are gone: its
+- **One cross-section for the canvas and the 3D panel.** _Cross-section_ above the canvas turns it
+  on in both, cut from the side you draw on. The 3D panel's own buttons, slider and eye are gone: its
   outline is the slice you draw on, and dragging it moves the cut in both.
+- **The canvas keeps its size and zoom** whatever you select. The frames below are as high as you drag
+  their upper edge, and the row above the canvas is always one line.
+- **The arrow keys move the selection, or else the part, with any tool.** Frames step with `,` and `.`
+  alone.
+- **Slices are one row in the list**, _Slices_, folded until you open it.
 - **While a variant is shown, the palette shows and edits the variant's colours**, so the swatch
   you picked is the colour you paint. A strip at a swatch's right edge is the palette's own colour,
   and unticking _Own colour in_ under the swatches goes back to it. The second list of colours under

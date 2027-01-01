@@ -160,14 +160,20 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   depth (⌥↑ ⌥↓, its `z`) has the slice stay (`holdSlice`). A part is drawn on only at the slice its own
   grid is on (`offSlice`).
 - **There is one cut** (`space.cut`, `sectionNow`), at the slice the canvas is at and from the side it is
-  drawn from. The canvas in 3D and the 3D panel both show it, so what sets it (`cutFrom`) is above the
-  canvas, and the panel has only its picture and the same outline. Its choices are states, Off among
-  them, as in the header: a button that says what it would do reads as an action.
-- **What a sprite in depth adds to set is in words, in a row above the canvas** (`DepthBar.svelte`):
-  the slice looked at (`<` `>`), the cross-section while 3D is in sight, the slices either side, select through, the slices the part in hand
-  takes (⌥↑ ⌥↓), the mirror, the marks. Not in the header, which is full, nor in the 3D panel, which
+  drawn from. The canvas in 3D and the 3D panel both show it, so what sets it (`setCut`) is above the
+  canvas, and the panel has only its picture and the same outline. It is on or off: which side it is from
+  is the axes' to say, and a second choice of sides would turn the canvas too. It is named as a state,
+  since a button that says what it would do reads as an action.
+- **What is set for the canvas is in words, in a row above it** (`DepthBar.svelte`): the marks and the
+  mirror for any sprite; for one in depth the slice looked at (`<` `>`) and the cross-section, then what the
+  thing in hand has: a part its slices (⌥↑ ⌥↓) and transparency, anything else the slices either side and
+  select through. Not in the header, which is full, nor in the 3D panel, which
   starts folded; and a row, not a bar over the canvas as a mode has, because it is there all the time
   and would hide the cells under it.
+- **Nothing that is picked moves the canvas.** The row above it is always there, one line of one height:
+  what has no use now is greyed, and in a narrow window words give way to icons (`data-tight`). The frames
+  below are as high as their edge was dragged to (`panels.dock`, `DockEdge.svelte`) and scroll within that,
+  as what is in them goes by what is in hand.
 - **A tool's other keys are listed with it** (`TOOLS`, `more`), and said in three places: its
   tooltip, the help, and one line under the canvas while it is in hand (`toolMore`).
 - **The rail goes by groups** (`TOOL_GROUPS`): Move and Select first, as in `../nib`, then what
@@ -269,6 +275,8 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   from many files; a sprite is one file and its parts are inside it. Only the
   open file unfolds — peeking into a closed one would show rows that look
   drawable and are not, which is the split again inside one list.
+- **Slices are one row in the tree**, _Slices_, folded at first: a car has dozens, and `<` `>` go
+  through them without it. Folded with a slice in hand, the row is lit and says which.
 - **Folders in the sprite folder group the list.** A file's identity is its path
   (`cars/saab.json`, `core/src/folders.ts`), and its name is what it is called.
   The top folder's files come first, then each folder under a heading, folded
@@ -447,7 +455,7 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   of it. And a stamp is matte: transparent cells are gaps, never paint, or the
   empty corners of a box selection would rub holes in whatever it was dropped on.
 - **Several parts are picked; one is selected.** `editor.picked` is the set the
-  Move tool's arrows, drag and ⌫ act on, and `editor.path` — always in it — is
+  arrows (with any tool) and Move's drag and ⌫ act on, and `editor.path` — always in it — is
   the one the tools draw on, since drawing on five grids at once means nothing.
   Shift adds and removes, a plain click goes back to one, Escape lets go of the
   set before it lets go of pixels. Removing the set does not confirm: undo puts
@@ -457,6 +465,8 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   and carries it; a double-click goes deeper (part, shape in it, colour), a press on
   nothing lets go, and a box from there picks what it touches. Select never changes
   the node in hand. The hover tint shows what Move would take before it does.
+- **The arrows move what is in hand, and only that:** the selection, else the parts picked. They never
+  step frames, which `,` and `.` do; a key that did either by what was selected was pressed wrong both ways.
 - **A selection belongs to Select and Move together.** What one boxes the other
   carries. Anything that selects arms Select unless one of them is (`setSelection`),
   and arming another tool lets go of the selection (`setTool`), baking a paste. A marquee left behind under the pencil was state nobody was

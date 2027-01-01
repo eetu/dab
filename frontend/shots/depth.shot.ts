@@ -146,14 +146,14 @@ test("cut across, the slice it is cut at in hand", async () => {
     rig.stop();
   });
   await rig.shot("64-depth-whole");
-  await rig.click('[aria-label="Cross-section"] [aria-label="Front"]');
+  await rig.click('[aria-label="Cross-section"]');
   await rig.shot("64-depth-cut");
-  await rig.click('[aria-label="Cross-section"] [aria-label="Side"]');
+  await rig.click('[aria-label="Sides"] [aria-label=Right]');
   hurry();
   await rig.shot("64-depth-cut-side");
+  await rig.click('[aria-label="Sides"] [aria-label=Top]');
   lookAtWhole();
   hurry();
-  await rig.click('[aria-label="Cross-section"] [aria-label="Top"]');
   await rig.shot("64-depth-cut-both");
 });
 
@@ -200,7 +200,7 @@ test("a box round its tail, through every slice", async () => {
   setThrough(false);
   await rig.shot("66-depth-here-turned");
   setThrough(true);
-  await rig.click('[aria-label="Cross-section"] [aria-label="Front"]');
+  await rig.click('[aria-label="Cross-section"]');
   await rig.shot("66-depth-through-cut");
 });
 

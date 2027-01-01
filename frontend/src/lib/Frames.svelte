@@ -475,6 +475,8 @@
     <!-- The gutter's ground, down every row: what scrolls under it is hidden,
          including the rows with no name of their own. -->
     <div class="ground" style:grid-row={`1 / ${afterLanes + 1}`} aria-hidden="true"></div>
+    <!-- And the frames' ground, along their row: what scrolls up under them is hidden. -->
+    <div class="top" aria-hidden="true"></div>
     <!-- The frame verbs, in the gutter beside the strip they act on. Not in the
          panel header: the dock is the width of the window, and `margin-left:auto`
          parked them a screen away from the thumbnails. -->
@@ -758,14 +760,25 @@
     align-items: stretch;
     gap: 0.2rem 0.35rem;
     padding-bottom: 0.2rem;
-    overflow-x: auto;
+    align-content: start;
+    overflow: auto;
     min-width: 0;
     scrollbar-width: thin;
     scrollbar-color: var(--halo-border) transparent;
   }
-  .frame {
-    position: relative;
+  /* The frames stay in sight over their parts and lanes, which are read against them. */
+  .frame,
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     grid-row: 1;
+  }
+  .top {
+    grid-column: 2 / -1;
+    background: var(--halo-bg-light);
+  }
+  .frame {
     display: grid;
     padding: 0.2rem;
     border: 1px solid var(--halo-border);
@@ -845,7 +858,7 @@
     grid-column: 1;
     position: sticky;
     left: 0;
-    z-index: 2;
+    z-index: 3;
     background: var(--halo-bg-light);
   }
   /* What hides the strip as it scrolls under the gutter, as one opaque column
@@ -857,13 +870,15 @@
     grid-column: 1;
     position: sticky;
     left: 0;
-    z-index: 1;
+    z-index: 2;
     width: calc(100% + 0.35rem);
     background: var(--halo-bg-light);
   }
   /* Two rows of three in the gutter's 9rem, beside the thumbnails they act on. */
   .tools {
     grid-row: 1;
+    top: 0;
+    z-index: 4;
     display: flex;
     flex-wrap: wrap;
     align-content: center;
