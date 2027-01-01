@@ -316,6 +316,17 @@ const pixelFrom = (at: number) => Math.ceil(at - 1e-6);
 /** Every value of a colour channel, times `k`. */
 const times = (k: number) => Uint8ClampedArray.from({ length: 256 }, (_, c) => c * k);
 
+/** `whole` with the part in hand seen through what is before it, which is so `clear`, 0 to 1: `part` is
+ *  the same picture of the part alone. Where nothing is before it the two are alike, and it stays as it is. */
+export function throughTo(whole: ImageData, part: ImageData, clear: number): ImageData {
+  const [to, from] = [whole.data, part.data];
+  for (let i = 0; i < to.length; i += 4) {
+    if (!from[i + 3]) continue;
+    for (let c = i; c < i + 3; c++) to[c] = Math.round(to[c] + (from[c] - to[c]) * clear);
+  }
+  return whole;
+}
+
 /** `v` from `orbit`, `side` pixels square at `scale` pixels a voxel, `at` in its middle; what no
  *  voxel covers is clear. Cut by `section`, the cut itself is in the art's own colours and what is
  *  seen past it darker, so what is solid there reads apart from what lies behind. `light` is how

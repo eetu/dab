@@ -59,11 +59,15 @@ type Chrome = {
   voxels: Orbit;
   /** Whether what is drawn on and the 3D panel's cut go together: the side and the slice. */
   cutInHand: boolean;
+  /** How clear what covers the part in hand is in 3D: 0, solid, to 1, not there. */
+  clear: number;
 };
 
 const LOUPE: Loupe = { on: false, zoom: 1, corner: "br" };
 /** A three-quarter look with the front, top and right side in sight: the three it is drawn from. */
 const VOXELS: Orbit = { yaw: 0.6, pitch: 0.45 };
+/** Enough for the part's own colours, with a tint left to say that something covers it. */
+const CLEAR = 0.8;
 
 const load = (): Chrome => {
   try {
@@ -77,6 +81,7 @@ const load = (): Chrome => {
       loupe: { ...LOUPE, ...raw.loupe },
       voxels: { ...VOXELS, ...raw.voxels },
       cutInHand: raw.cutInHand ?? true,
+      clear: raw.clear ?? CLEAR,
     };
   } catch {
     return {
@@ -87,6 +92,7 @@ const load = (): Chrome => {
       loupe: { ...LOUPE },
       voxels: { ...VOXELS },
       cutInHand: true,
+      clear: CLEAR,
     };
   }
 };
@@ -105,6 +111,7 @@ const save = () => {
         loupe: panels.loupe,
         voxels: panels.voxels,
         cutInHand: panels.cutInHand,
+        clear: panels.clear,
       }),
     );
   } catch {
@@ -158,6 +165,11 @@ export function setVoxelOrbit({ yaw, pitch }: Orbit): void {
 
 export function setCutInHand(on: boolean): void {
   panels.cutInHand = on;
+  save();
+}
+
+export function setClear(clear: number): void {
+  panels.clear = clear;
   save();
 }
 

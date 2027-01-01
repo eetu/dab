@@ -1,7 +1,7 @@
 <script lang="ts">
   // What there is to set on a sprite in depth: the slice in hand, or those the part in hand takes,
   // counted from the side it is drawn from, what shows beside it, and whether a selection takes every
-  // slice; and on any sprite its marks, and which halves are mirrored. In words, and in a row of its own
+  // slice, and how clear what covers the part in hand is in 3D; and on any sprite its marks, and which halves are mirrored. In words, and in a row of its own
   // above the canvas rather than over it: it is there all the time, and would hide the cells under it.
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -33,6 +33,7 @@
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import { openMirror } from "./mirror.svelte";
+  import { panels, setClear, showing } from "./panels.svelte";
   import { isTurned, space } from "./space.svelte";
   import ThroughIcon from "./ThroughIcon.svelte";
 
@@ -46,6 +47,10 @@
     if (!part) return n === null ? "–" : numbered(n);
     return numbered(part.z) + (part.deep > 1 ? `–${part.z + part.deep - 1}` : "");
   });
+
+  /** Whether a picture in 3D is in sight, turned on the canvas or in its panel. */
+  const in3D = $derived(isTurned() || (!panels.folded.voxels && showing("right")));
+  const clear = $derived(Math.round(panels.clear * 100));
 
   const HALVES: Record<Halves, string> = {
     "left-right": "Left and right",
@@ -125,6 +130,23 @@
         >
           <ThroughIcon size={13} /> Select through
         </button>
+        {#if part && in3D}
+          <label class="clear" title="How clear what covers the selected part is in 3D">
+            Transparency
+            <!-- Let go of, it gives the keys back: the arrows are the part's. -->
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              value={clear}
+              aria-label="Transparency"
+              oninput={(e) => setClear(Number(e.currentTarget.value) / 100)}
+              onpointerup={(e) => e.currentTarget.blur()}
+            />
+            <span class="percent">{clear}%</span>
+          </label>
+        {/if}
       {/if}
     {/if}
     {#if marks.list.length}
@@ -210,6 +232,21 @@
   }
   .beside {
     color: var(--halo-accent);
+  }
+  .clear {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--halo-text-muted);
+  }
+  .clear input {
+    width: 6rem;
+    accent-color: var(--halo-accent);
+  }
+  .percent {
+    min-width: 2.4rem;
+    color: var(--halo-text-main);
+    font-variant-numeric: tabular-nums;
   }
   .depth > button,
   .mirror > button {

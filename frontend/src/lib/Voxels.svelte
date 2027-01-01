@@ -3,8 +3,8 @@
   // voxel — turned to be looked at from any side; the question a column of slices
   // cannot answer is what they make. Only a sprite with slices has one, and it shows
   // the frame on the strip, since a frame is still a moment. A panel of the Subject column, because
-  // it is a view of the subject: the whole of it, as playing shows the whole, whatever
-  // part is in hand. It follows every stroke, variant and hidden part as it lands.
+  // it is a view of the subject: the whole of it, as playing shows the whole, with the
+  // part in hand seen through what is before it. It follows every stroke, variant and hidden part as it lands.
   // Drag in it to turn it, double-click to look square on; it zooms and pans as the
   // canvas does, and turns about what is in the middle, so a detail zoomed in on
   // stays in sight from every side. Cut across, it shows its inside, where a hole through its
@@ -25,7 +25,7 @@
   import { panels, setCutInHand, setVoxelOrbit } from "./panels.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
   import SelectionBox from "./SelectionBox.svelte";
-  import { layersBefore, voxelsNow, wayNow } from "./space.svelte";
+  import { layersBefore, partNow, voxelsNow, wayNow } from "./space.svelte";
   import { viewport } from "./viewport.svelte";
   import {
     fitOf,
@@ -38,6 +38,7 @@
     type Section,
     stepOf,
     surfaceAt,
+    throughTo,
     WHOLE,
     zoomed,
   } from "./voxels";
@@ -133,7 +134,9 @@
     const el = canvas;
     if (!el) return;
     if (el.width !== side) el.width = el.height = side;
-    const picture = renderVoxels(voxels, orbit, side, scale, look.at, section);
+    const seen = (v: typeof voxels) => renderVoxels(v, orbit, side, scale, look.at, section);
+    const part = partNow();
+    const picture = part ? throughTo(seen(voxels), seen(part), panels.clear) : seen(voxels);
     el.getContext("2d")?.putImageData(picture, 0, 0);
   });
 

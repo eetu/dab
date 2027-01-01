@@ -167,6 +167,10 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
 - **What is selected shows from any side** (`SelectionBox.svelte`, `edgesOf`): its extent as a dashed box, as
   thick as the slices it takes. On a cut the flat stage has the outline, so the box is drawn there only
   when it goes through.
+- **The part in hand is seen through what is before it** in both 3D pictures (`partNow`, `throughTo`): the
+  same picture of the part alone, mixed over the whole's by `panels.clear`, the slider in
+  `DepthBar.svelte`. Where nothing covers it the two are
+  alike, so its colours stay, and a tint says that something does.
 - **Mirroring is of the thing, not of a tool.** One switch (X, `editor/halves.ts`), by node, over the
   thing's own halves (`Halves`, `core/src/mirror.ts`) however it is cut, kept beside the file as marks
   are. Only the cells an edit touches go over, so what differs stays, and the file has both halves as

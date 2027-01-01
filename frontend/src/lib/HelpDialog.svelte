@@ -71,7 +71,9 @@
       </p>
       <p>
         A part you add begins on the slice in hand. Select the part and press &lt; or &gt; to move
-        it nearer or deeper, or turn the sprite and drag the part from another side.
+        it nearer or deeper, or turn the sprite and drag the part from another side. In 3D the
+        selected part shows through whatever covers it, and
+        <em>Transparency</em> above the canvas sets how clearly.
       </p>
       <p>
         Turning changes only what you see. To store the slices from another side, choose

@@ -2,7 +2,7 @@
 // they are as the sprite is turned to be drawn on from another side.
 import { type SpriteFile, toJson } from "dab-core";
 import { mount, unmount } from "svelte";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
 
 import App from "../App.svelte";
 import {
@@ -22,6 +22,7 @@ import {
   turnTo,
   undoEdit,
 } from "../lib/editor.svelte";
+import { setClear } from "../lib/panels.svelte";
 import { endLook, hurry, lookAtWhole } from "../lib/space.svelte";
 import { viewport } from "../lib/viewport.svelte";
 
@@ -210,4 +211,52 @@ test("turned in 3D, the part in hand has a box of its own", async () => {
   hurry();
   await sleep(80);
   expect(host.querySelector('[data-testid="selection-box"].part')).not.toBeNull();
+});
+
+test("in 3D the part in hand is seen through what is before it, and nothing else is", async () => {
+  const wall = ["GGGGGG", "GGGGGG", "GGGGGG", "GGGGGG"];
+  loadSprite({ ...car(), frames: [wall] }, "car.json");
+  await sleep(60);
+  selectNode(["#1"]);
+  addPart({ use: "seat" });
+  selectNode([]);
+  lookAtWhole();
+  hurry();
+  await sleep(80);
+  const picture = () => {
+    const canvas = host.querySelector('[data-testid="turned"] canvas') as HTMLCanvasElement;
+    return canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
+  };
+  const shut = picture();
+  selectNode(["seat"]);
+  await sleep(40);
+  const through = picture();
+  expect(through.length).toBe(shut.length);
+  let tinted = 0;
+  for (let i = 0; i < shut.length; i += 4) {
+    if ([0, 1, 2].every((c) => shut[i + c] === through[i + c])) continue;
+    tinted++;
+    // Of the seat alone, but for a tint of the wall.
+    expect(Math.max(through[i], through[i + 2])).toBeGreaterThan(90);
+    expect(through[i + 1]).toBeCloseTo(shut[i + 1] * 0.2, -1);
+  }
+  expect(tinted).toBeGreaterThan(20);
+  const slider = () => host.querySelector<HTMLInputElement>('[aria-label="Transparency"]');
+  const slide = async (to: number) => {
+    slider()!.value = String(to);
+    slider()!.dispatchEvent(new Event("input", { bubbles: true }));
+    await sleep(40);
+  };
+  const alike = (a: Uint8ClampedArray) => picture().every((c, i) => c === a[i]);
+  expect(slider()!.value).toBe("80");
+  onTestFinished(() => setClear(0.8));
+  await slide(0);
+  expect(alike(shut)).toBe(true);
+  await slide(100);
+  expect(alike(shut) || alike(through)).toBe(false);
+  expect(JSON.parse(localStorage.getItem("dab.chrome")!).clear).toBe(1);
+  selectNode([]);
+  await sleep(40);
+  expect(alike(shut)).toBe(true);
+  expect(slider()).toBeNull();
 });

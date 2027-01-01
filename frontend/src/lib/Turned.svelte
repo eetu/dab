@@ -18,6 +18,7 @@
     stepSlice,
     turning,
   } from "./editor.svelte";
+  import { panels } from "./panels.svelte";
   import SelectionBox from "./SelectionBox.svelte";
   import {
     endLook,
@@ -25,13 +26,14 @@
     isTurned,
     layNow,
     ownBox,
+    partNow,
     sectionNow,
     space,
     voxelsNow,
     wayNow,
   } from "./space.svelte";
   import { viewport } from "./viewport.svelte";
-  import { planeOf, renderVoxels, sheetOf, stepOf, WHOLE } from "./voxels";
+  import { planeOf, renderVoxels, sheetOf, stepOf, throughTo, WHOLE } from "./voxels";
 
   let canvas: HTMLCanvasElement | null = $state(null);
 
@@ -73,7 +75,10 @@
     if (!canvas || !view || !voxels) return;
     if (canvas.width !== side) canvas.width = canvas.height = side;
     const cut = space.cut ? section : null;
-    const picture = renderVoxels(voxels, view, side, view.scale, WHOLE.at, cut, space.light);
+    const seen = (v: typeof voxels) =>
+      renderVoxels(v, view, side, view.scale, WHOLE.at, cut, space.light);
+    const part = partNow();
+    const picture = part ? throughTo(seen(voxels), seen(part), panels.clear) : seen(voxels);
     canvas.getContext("2d")?.putImageData(picture, 0, 0);
   });
 

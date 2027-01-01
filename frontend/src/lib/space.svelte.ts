@@ -14,6 +14,7 @@ import {
 import {
   editor,
   isHidden,
+  partAt,
   resolvePart,
   shownFrame,
   shownVariant,
@@ -21,6 +22,7 @@ import {
   turnTo,
   upright,
 } from "./editor.svelte";
+import { panels } from "./panels.svelte";
 import {
   cell,
   fitStage,
@@ -107,6 +109,20 @@ const solid = $derived(
   }),
 );
 export const voxelsNow = () => solid;
+
+/** The part in hand alone, where it is among `voxelsNow()`; null with none in hand, as it plays, or with
+ *  what covers it left solid. */
+const alone = $derived.by(() => {
+  const { path } = editor;
+  if (editor.playing || !panels.clear || !partAt(path)) return null;
+  return voxelsOf(upright(), {
+    resolve: resolvePart,
+    variant: shownVariant(),
+    hidden: (p) => isHidden(p) || path.some((name, i) => p[i] !== name),
+    frame: shownFrame(),
+  });
+});
+export const partNow = () => alone;
 
 /** The box of the sprite's own grid and slices among `voxelsNow()`, which its parts may reach out of. */
 export const ownBox = () => {
