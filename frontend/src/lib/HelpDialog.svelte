@@ -88,8 +88,8 @@
       <p>
         Step to another slice in 3D and the sprite is cut open there. Every tool works on the cut,
         at any angle. Drag beside the cut to turn the sprite, and drag the outline to move the cut.
-        <em>Cross-section</em> above the canvas turns the cut on and off, there and in the 3D panel. The
-        sprite is cut from the side you draw on: to cut it from the top, turn it to the top.
+        <em>Cross-section</em> above the canvas sets the side the sprite is cut from, or turns the cut
+        off, on the canvas and in the 3D panel.
       </p>
       <h3>Parts in depth</h3>
       <p>

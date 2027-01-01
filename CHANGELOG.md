@@ -45,8 +45,8 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ### Changed
 
-- **One cross-section for the canvas and the 3D panel.** _Cross-section_ above the canvas turns it
-  on in both, cut from the side you draw on. The 3D panel's own buttons, slider and eye are gone: its
+- **One cross-section for the canvas and the 3D panel.** _Cross-section_ above the canvas is Off,
+  Front, Top or Side, and both show it. The 3D panel's own buttons, slider and eye are gone: its
   outline is the slice you draw on, and dragging it moves the cut in both.
 - **The canvas keeps its size and zoom** whatever you select. The frames below are as high as you drag
   their upper edge, and the row above the canvas is always one line.

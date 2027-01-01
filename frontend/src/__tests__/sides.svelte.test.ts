@@ -357,14 +357,20 @@ test("cut open in 3D, the cell pressed is the one drawn, from any angle", async 
 });
 
 test("stepping to another slice in 3D cuts the sprite there; a press beside the cut turns it", async () => {
-  const button = () => host.querySelector<HTMLButtonElement>('[aria-label="Cross-section"]')!;
-  const cut = () => button().ariaPressed;
-  expect(button().disabled, "nothing to cut square on").toBe(true);
+  const ways = '[aria-label="Cross-section"]';
+  const off = () => host.querySelector<HTMLButtonElement>(`${ways} [aria-label="Off"]`)!;
+  const cut = () => host.querySelector(`${ways} [aria-pressed="true"]`)?.ariaLabel;
+  expect(off().disabled, "nothing to cut square on").toBe(true);
   await lookFrom(0.6, 0.45);
-  expect([button().disabled, cut()]).toEqual([false, "false"]);
+  expect([off().disabled, cut()]).toEqual([false, "Off"]);
+  const either = host.querySelector<HTMLButtonElement>('[aria-label="Slices either side"]')!;
+  expect([either.disabled, either.ariaPressed], "they show square on alone").toEqual([
+    true,
+    "false",
+  ]);
   key(">");
   await sleep(30);
-  expect([cut(), editor.path]).toEqual(["true", ["#1"]]);
+  expect([cut(), editor.path]).toEqual(["Front", ["#1"]]);
 
   const { yaw } = space.view!;
   const beside = middleOf(5, 5);
@@ -379,7 +385,7 @@ test("stepping to another slice in 3D cuts the sprite there; a press beside the 
   expect(history.undo, "edge on there is nothing to press").toBe(0);
 
   await lookFrom(0.6, 0.45);
-  button().click();
+  off().click();
   await sleep(30);
   press(middleOf(1, 1));
   expect(history.undo, "whole, it is only turned").toBe(0);

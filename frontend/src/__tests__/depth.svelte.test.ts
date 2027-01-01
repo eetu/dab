@@ -311,7 +311,9 @@ test("the cut is moved in the 3D panel with a part in hand", async () => {
   selectNode(["seat"]);
   setVoxelOrbit({ yaw: 0.6, pitch: 0.45 });
   await sleep(60);
-  host.querySelector<HTMLButtonElement>('[aria-label="Cross-section"]')!.click();
+  host
+    .querySelector<HTMLButtonElement>('[aria-label="Cross-section"] [aria-label="Front"]')!
+    .click();
   await sleep(40);
   expect([counted(), editor.path], "cut where the part begins").toEqual(["#1 / 4", ["seat"]]);
   await dragCut("voxels", 2);

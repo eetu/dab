@@ -1,7 +1,7 @@
 <script lang="ts">
   // What there is to set on what the canvas shows: in depth, the slice looked at, counted from the side
-  // it is drawn from, and whether the sprite is cut open there in 3D, on the canvas and in the 3D panel
-  // alike; then, with a part in hand, the slices it takes, which are stepped apart from that, and how
+  // it is drawn from, and whether the sprite is cut open there in 3D and from which side, on the canvas
+  // and in the 3D panel alike; then, with a part in hand, the slices it takes, which are stepped apart from that, and how
   // clear what covers it is in 3D, and else what shows beside the slice and whether a selection takes
   // every one; and on any sprite its marks, and which halves are mirrored. In a row of its own above the
   // canvas rather than over it: it is there all the time, and would hide the cells under it. The row is
@@ -15,7 +15,7 @@
   import FrontBack from "@lucide/svelte/icons/layers-2";
   import LeftRight from "@lucide/svelte/icons/square-split-horizontal";
   import TopBottom from "@lucide/svelte/icons/square-split-vertical";
-  import { depthOf, type Halves, halvesOf, levelOf } from "dab-core";
+  import { depthOf, type Halves, halvesOf, levelOf, type Way } from "dab-core";
 
   import CutIcon from "./CutIcon.svelte";
   import {
@@ -24,7 +24,6 @@
     inDepth,
     marks,
     mirrorNode,
-    noNeighbours,
     noThrough,
     nudgePart,
     onSlices,
@@ -40,11 +39,13 @@
     toggleThrough,
     turning,
     unlikeNow,
+    unturnable,
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import { openMirror } from "./mirror.svelte";
   import { panels, setClear, showing } from "./panels.svelte";
-  import { isTurned, setCut, space } from "./space.svelte";
+  import SegmentedControl from "./SegmentedControl.svelte";
+  import { cutFrom, isTurned, noBeside, space, wayNow } from "./space.svelte";
   import ThroughIcon from "./ThroughIcon.svelte";
 
   const deep = $derived(inDepth() && depthOf(editor.sprite) > 1);
@@ -79,6 +80,22 @@
   const noCut = $derived(n === null ? "a level has no slices" : flat);
   const clear = $derived(Math.round(panels.clear * 100));
 
+  const CUTS: { id: Way | "off"; label: string; short?: string; hint: string }[] = [
+    { id: "off", label: "Off", hint: "The whole sprite in 3D" },
+    {
+      id: "back",
+      label: "Front",
+      short: "F",
+      hint: "Cut open from the front at this slice, in 3D",
+    },
+    { id: "down", label: "Top", short: "T", hint: "Cut open from the top at this slice, in 3D" },
+    { id: "left", label: "Side", short: "S", hint: "Cut open from the side at this slice, in 3D" },
+  ];
+  /** Cut another way, the canvas turns with it, which not every sprite can. */
+  const cuts = $derived(
+    CUTS.map((c) => ({ ...c, why: c.id === "off" || c.id === wayNow() ? null : unturnable() })),
+  );
+
   const HALVES: Record<Halves, { label: string; icon: typeof Layers }> = {
     "left-right": { label: "Left and right", icon: LeftRight },
     "top-bottom": { label: "Top and bottom", icon: TopBottom },
@@ -91,7 +108,7 @@
   let row: HTMLElement | null = $state(null);
   let room = $state(0);
   /** How far the words give way, at most: to fit, in the order of the styles below. */
-  const TIGHTEST = 2;
+  const TIGHTEST = 3;
   let tight = $state(0);
   $effect(() => {
     // All that the row's length goes by.
@@ -149,16 +166,16 @@
         <ChevronRight size={14} />
       </IconButton>
     </div>
-    <button
-      class:on={space.cut && !noCut}
-      aria-label="Cross-section"
-      aria-pressed={space.cut && !noCut}
-      disabled={!!noCut}
-      title={noCut ?? `Cut the sprite open in 3D at this slice, from the ${editor.side}`}
-      onclick={() => setCut(!space.cut)}
-    >
+    <div class="cut" class:off={!!noCut}>
       <CutIcon size={13} /> <span class="word">Cross-section</span>
-    </button>
+      <SegmentedControl
+        label="Cross-section"
+        options={cuts}
+        value={space.cut && !noCut ? wayNow() : "off"}
+        disabled={noCut}
+        onchange={(id) => cutFrom(id === "off" ? null : (id as Way))}
+      />
+    </div>
     {#if held}
       <div class="step" role="group" aria-label="Part">
         <IconButton
@@ -206,11 +223,11 @@
       </label>
     {:else}
       <button
-        class:on={editor.neighbours && !noNeighbours()}
+        class:on={editor.neighbours && !noBeside()}
         aria-label="Slices either side"
-        aria-pressed={editor.neighbours && !noNeighbours()}
-        disabled={!!noNeighbours()}
-        title={noNeighbours() ?? "Show the slice before in blue, the slice after in green (⇧N)"}
+        aria-pressed={editor.neighbours && !noBeside()}
+        disabled={!!noBeside()}
+        title={noBeside() ?? "Show the slice before in blue, the slice after in green (⇧N)"}
         onclick={() => (editor.neighbours = !editor.neighbours)}
       >
         <Layers size={13} /> <span class="word">Slices either side</span>
@@ -292,11 +309,16 @@
   }
   /* Short of room, the words go that an icon or the picture says too. */
   .depth:not([data-tight="0"]) .first,
-  .depth[data-tight="2"] .word {
+  .depth:is([data-tight="2"], [data-tight="3"]) .word,
+  .depth:is([data-tight="2"], [data-tight="3"]) :global(.full),
+  .depth[data-tight="3"] :is(.name, .title) {
     display: none;
   }
-  .depth[data-tight="2"],
-  .depth[data-tight="2"] .guides {
+  .depth:is([data-tight="2"], [data-tight="3"]) :global(.short) {
+    display: inline;
+  }
+  .depth:is([data-tight="2"], [data-tight="3"]),
+  .depth:is([data-tight="2"], [data-tight="3"]) .guides {
     gap: 0.35rem;
   }
   .depth[inert] {
@@ -340,18 +362,23 @@
   .beside {
     color: var(--halo-accent);
   }
+  .cut,
   .clear {
     display: flex;
     align-items: center;
     gap: 0.4rem;
     color: var(--halo-text-muted);
   }
-  .clear.off {
+  .clear.off,
+  .cut.off > :not(:global(.seg)) {
     opacity: 0.45;
   }
   .clear input {
     width: 6rem;
     accent-color: var(--halo-accent);
+  }
+  .depth[data-tight="3"] .clear input {
+    width: 4rem;
   }
   .percent {
     min-width: 2.4rem;

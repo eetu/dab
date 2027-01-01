@@ -160,10 +160,11 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   depth (⌥↑ ⌥↓, its `z`) has the slice stay (`holdSlice`). A part is drawn on only at the slice its own
   grid is on (`offSlice`).
 - **There is one cut** (`space.cut`, `sectionNow`), at the slice the canvas is at and from the side it is
-  drawn from. The canvas in 3D and the 3D panel both show it, so what sets it (`setCut`) is above the
-  canvas, and the panel has only its picture and the same outline. It is on or off: which side it is from
-  is the axes' to say, and a second choice of sides would turn the canvas too. It is named as a state,
-  since a button that says what it would do reads as an action.
+  drawn from. The canvas in 3D and the 3D panel both show it, so what sets it (`cutFrom`) is above the
+  canvas, and the panel has only its picture and the same outline. Its choices are states, Off among
+  them, as in the header: a button that says what it would do reads as an action. Front, Top and Side are
+  not the axes' over again: in 3D an end of the axes turns the view square on to a side, and these
+  leave the view where it is.
 - **What is set for the canvas is in words, in a row above it** (`DepthBar.svelte`): the marks and the
   mirror for any sprite; for one in depth the slice looked at (`<` `>`) and the cross-section, then what the
   thing in hand has: a part its slices (⌥↑ ⌥↓) and transparency, anything else the slices either side and

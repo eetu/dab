@@ -7,8 +7,9 @@
   // looking at — you want the alternatives visible while you compare.
   import type { Snippet } from "svelte";
 
-  /** `why` it cannot be chosen now, greyed with that as the tooltip. */
-  type Option<T> = { id: T; label: string; hint?: string; why?: string | null };
+  /** `why` it cannot be chosen now, greyed with that as the tooltip. `short` is said instead where the
+   *  row it is in has no room (`.short` shown there, `.full` not). */
+  type Option<T> = { id: T; label: string; short?: string; hint?: string; why?: string | null };
 
   type Props<T> = {
     options: readonly Option<T>[];
@@ -45,7 +46,8 @@
       onclick={() => onchange(o.id)}
     >
       {@render icon?.(o.id)}
-      <span>{o.label}</span>
+      <span class:full={o.short}>{o.label}</span>
+      {#if o.short}<span class="short">{o.short}</span>{/if}
     </button>
   {/each}
 </div>
@@ -80,6 +82,9 @@
     font-size: 0.7rem;
     cursor: pointer;
     white-space: nowrap;
+  }
+  .short {
+    display: none;
   }
   button:hover:not(.on, :disabled) {
     color: var(--halo-text-main);

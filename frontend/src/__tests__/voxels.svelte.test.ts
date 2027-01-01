@@ -3,7 +3,7 @@
 // shows the slices in their order and follows a stroke on any of them, that a slice is
 // drawn on like any node, that a colour taken out while one is in hand is taken out of
 // them all, that a drag turns it and is remembered, and that a cut shows its inside.
-import { type Side, slicePath, voxelAt, voxelsOf } from "dab-core";
+import { slicePath, voxelAt, voxelsOf } from "dab-core";
 import { mount, unmount } from "svelte";
 import { beforeEach, expect, test } from "vitest";
 
@@ -20,7 +20,7 @@ import {
   turnTo,
 } from "../lib/editor.svelte";
 import { panels, setVoxelOrbit, toggleFold } from "../lib/panels.svelte";
-import { endLook, hurry, isTurned, lookAtWhole } from "../lib/space.svelte";
+import { endLook, hurry, isTurned, lookAtWhole, turnBy, viewNow } from "../lib/space.svelte";
 import { axesOf, renderVoxels, type Section, surfaceAt } from "../lib/voxels";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -327,15 +327,15 @@ test("the sides are offered whatever is folded, not for a flat sprite, and greye
   expect(sides()).toEqual([]);
 });
 
-const cutButton = () => host.querySelector<HTMLButtonElement>('[aria-label="Cross-section"]')!;
-/** Cut open from `side`, turned to first, or whole again. */
-const cut = async (on: boolean, side?: Side) => {
-  if (side) turnTo(side);
-  await sleep(40);
-  if (isCut() !== on) cutButton().click();
+const cutFrom = async (label: string) => {
+  (
+    host.querySelector(`[aria-label="Cross-section"] [aria-label="${label}"]`) as HTMLButtonElement
+  ).click();
   await sleep(40);
 };
-const isCut = () => cutButton().ariaPressed === "true";
+/** What is chosen above the canvas; undefined where there is nothing to choose. */
+const cutSide = () =>
+  host.querySelector('[aria-label="Cross-section"] [aria-pressed="true"]')?.ariaLabel;
 const cutTo = async (at: number) => {
   lookAtSlice(at);
   await sleep(40);
@@ -346,9 +346,9 @@ const readout = () =>
 test("cut across, it shows what is inside, the cut in the art's own colours", async () => {
   unfold(true);
   await sleep(60);
-  expect(isCut(), "a cut nobody asked for").toBe(false);
+  expect(cutSide(), "a cut nobody asked for").toBe("Off");
 
-  await cut(true);
+  await cutFrom("Front");
   expect(readout()).toBe("#1 / 2");
   // Through the ring the red shows, darker for being behind the cut.
   const [r, g, b] = middle();
@@ -372,22 +372,22 @@ test("cut across, it shows what is inside, the cut in the art's own colours", as
   expect(plane().width).toBeLessThan(2);
   expect(plane().height).toBeCloseTo(wide, 0);
 
+  await cutFrom("Side");
+  expect(readout()).toBe("#2 / 4");
   setVoxelOrbit({ yaw: 0, pitch: 0 });
-  await cut(false, "right");
-  expect([isCut(), seenAt(0, 0)]).toEqual([false, "B"]);
-  await cut(true);
-  expect(readout(), "off the side, which has nothing before it").toBe("#2 / 4");
+  await cutFrom("Off");
+  expect([cutSide(), seenAt(0, 0)]).toEqual(["Off", "B"]);
 });
 
 test("a cut along the slices opens at the one in hand; another sprite opens whole", async () => {
   unfold(true);
   selectNode(slicePath(2));
   await sleep(60);
-  await cut(true);
+  await cutFrom("Front");
   expect(readout()).toBe("#2 / 2");
   loadSprite(structuredClone(CUBE), "other.json");
   await sleep(60);
-  expect(isCut()).toBe(false);
+  expect(cutSide()).toBe("Off");
 });
 
 /** Drags the outline of the slice in the panel by `dx`, `dy`. */
@@ -409,7 +409,7 @@ test("the outline is dragged along the one way the cut goes, and stops at the en
   unfold(true);
   await sleep(60);
   const k = across() / 5;
-  await cut(true, "top");
+  await cutFrom("Top");
   expect(readout()).toBe("#2 / 4");
   await dragCut(3 * k, k);
   expect(readout(), "across is nothing to it").toBe("#3 / 4");
@@ -419,9 +419,7 @@ test("the outline is dragged along the one way the cut goes, and stops at the en
   expect(readout()).toBe("#4 / 4");
   // Seen from its right side, deeper is to the right.
   setVoxelOrbit({ yaw: Math.PI / 2, pitch: 0 });
-  await cut(true, "front");
-  lookAtSlice(1);
-  await sleep(40);
+  await cutFrom("Front");
   await dragCut(k, 0);
   expect(readout()).toBe("#2 / 2");
   // Straight on it has no way of its own on the picture: up is deeper.
@@ -430,9 +428,9 @@ test("the outline is dragged along the one way the cut goes, and stops at the en
   await dragCut(0, 16);
   expect(readout()).toBe("0 / 2");
   expect(panels.voxels, "and it does not turn").toEqual({ yaw: 0, pitch: 0 });
-  await cut(false);
+  await cutFrom("Off");
   await dragCut(0, -8);
-  expect([readout(), isCut()], "dragged, it is cut there").toEqual(["#1 / 2", true]);
+  expect([readout(), cutSide()], "dragged, it is cut there").toEqual(["#1 / 2", "Front"]);
 });
 
 test("however small the picture, the outline goes the way it is dragged", async () => {
@@ -479,12 +477,13 @@ test("there is one cut: set above the canvas, at the slice drawn on, in both pic
           .querySelector(`[data-testid="${id}"] [data-testid="slice-plane"]`)
           ?.classList.contains("cut") ?? null,
     );
+  const off = host.querySelector<HTMLButtonElement>('[aria-label="Cross-section"] button')!;
   const why = "Shows in 3D: drag the axes, or open the 3D panel";
-  expect([cutButton().disabled, cutButton().title], "with no 3D in sight").toEqual([true, why]);
+  expect([off.disabled, off.title], "with no 3D in sight").toEqual([true, why]);
   unfold(true);
   await sleep(60);
-  expect([cutButton().disabled, isCut(), lines()]).toEqual([false, false, [null, false]]);
-  await cut(true);
+  expect([cutSide(), lines()]).toEqual(["Off", [null, false]]);
+  await cutFrom("Front");
   expect([editor.path, lines()], "off the front, which has nothing before it").toEqual([
     slicePath(1),
     [null, true],
@@ -493,31 +492,49 @@ test("there is one cut: set above the canvas, at the slice drawn on, in both pic
   await sleep(40);
   expect(middle()).toEqual([255, 0, 0, 255]);
 
+  await cutFrom("Top");
+  expect([editor.sprite.stack, editor.path]).toEqual(["down", slicePath(2)]);
   turnTo("right");
   await sleep(40);
-  expect([isCut(), cutButton().title], "turned by the axes, it is cut from there").toEqual([
-    true,
-    "Cut the sprite open in 3D at this slice, from the right",
-  ]);
+  expect(cutSide(), "turned by the axes, it is cut from there").toBe("Side");
   turnTo("front");
+  hurry();
   lookAtWhole();
   hurry();
   await sleep(60);
-  expect([isCut(), lines()]).toEqual([true, [true, true]]);
-  await cut(false);
-  expect([isTurned(), lines()], "the canvas stays in 3D").toEqual([true, [false, false]]);
+  expect([cutSide(), lines()]).toEqual(["Front", [true, true]]);
+
+  await cutFrom("Top");
+  expect([isTurned(), editor.side], "the canvas stays in 3D").toEqual([true, "top"]);
+  await cutFrom("Off");
+  expect([isTurned(), lines()]).toEqual([true, [false, false]]);
+  // From below, the top is out of sight.
+  turnBy(0, 0, { ...viewNow(), pitch: -0.5 });
+  await cutFrom("Front");
+  await cutFrom("Top");
+  expect(editor.side).toBe("bottom");
   endLook();
 });
 
-test("slices with names have them again from their own side", async () => {
+test("slices with names have them again from their own side, and what cannot be turned says why", async () => {
   unfold(true);
   const named = CUBE.slices!.map((l) => ({ ...l, name: "back" }));
   loadSprite({ ...structuredClone(CUBE), slices: named }, "cube.json");
   await sleep(60);
-  turnTo("top");
-  expect(editor.sprite.slices!.map((l) => l.name)).toEqual(Array(4).fill(undefined));
+  await cutFrom("Top");
+  expect([editor.sprite.stack, editor.path]).toEqual(["down", slicePath(2)]);
   turnTo("front");
   expect(editor.sprite.slices!.map((l) => l.name)).toEqual(["back", "back"]);
+
+  loadSprite({ ...structuredClone(CUBE), parts: [GONE] }, "cube.json");
+  await sleep(60);
+  const ways = host.querySelectorAll<HTMLButtonElement>('[aria-label="Cross-section"] button');
+  expect([...ways].map((b) => [b.ariaLabel, b.disabled && b.title])).toEqual([
+    ["Off", false],
+    ["Front", false],
+    ["Top", WHY],
+    ["Side", WHY],
+  ]);
 });
 
 test("each pixel is of the voxel a ray through it meets first, whole or cut, from any angle", () => {

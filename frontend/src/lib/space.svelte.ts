@@ -3,10 +3,13 @@ import {
   depthOf,
   isAbout,
   levelOf,
+  opposite,
   type Side,
+  sideOfWay,
   SIDES,
   sliceFrom,
   voxelsOf,
+  type Way,
   wayFrom,
   wayOf,
 } from "dab-core";
@@ -15,6 +18,7 @@ import {
   editor,
   isHidden,
   lookAtSlice,
+  noNeighbours,
   partAt,
   resolvePart,
   shownFrame,
@@ -348,9 +352,24 @@ export function letGo() {
 /** The way its slices go from the side looked at. */
 export const wayNow = () => wayFrom(editor.side);
 
-/** Cut it open at the slice the canvas is at, from the side drawn on, or make it whole. */
-export function setCut(on: boolean) {
+/** Why the slices either side do not show now, or null. */
+export const noBeside = (): string | null =>
+  isTurned() ? "the slices either side show on a side: press an end of the axes" : noNeighbours();
+
+/** Cut it open along the slices that go `way`, or make it whole. What is cut is what is drawn on, so
+ *  another way turns the canvas with it: to the side that faces you, in 3D. */
+export function cutFrom(way: Way | null) {
+  if (way && way !== wayNow()) {
+    const { e } = axesOf(orbitNow());
+    const facing = (side: Side) => TOWARD[side].reduce((sum, a, i) => sum + a * e[i], 0);
+    const one = sideOfWay(way);
+    const side = isTurned() && facing(one) < 0 ? opposite(one) : one;
+    if (isTurned()) turnTo(side);
+    else face(side);
+    if (editor.side !== side) return;
+    if (!partAt(editor.path)) lookAtSlice(depthOf(editor.sprite) >> 1);
+  }
   // There is nothing before the front to cut away.
-  if (on && !stageSlice()) lookAtSlice(depthOf(editor.sprite) >> 1);
-  space.cut = on;
+  if (way && !stageSlice()) lookAtSlice(depthOf(editor.sprite) >> 1);
+  space.cut = way !== null;
 }

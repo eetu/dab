@@ -73,7 +73,6 @@
     marks,
     newSprite,
     nextSide,
-    noNeighbours,
     nudgePart,
     nudgeSelection,
     pasteClipboard,
@@ -173,7 +172,7 @@
   import ResizeDialog from "./lib/ResizeDialog.svelte";
   import SegmentedControl from "./lib/SegmentedControl.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
-  import { face, fitView, isTurned, layNow, zoomIn, zoomOut } from "./lib/space.svelte";
+  import { face, fitView, isTurned, layNow, noBeside, zoomIn, zoomOut } from "./lib/space.svelte";
   import { backdrop, BACKDROPS, setBackdrop, type Theme, watchTheme } from "./lib/theme.svelte";
   import ToolRail from "./lib/ToolRail.svelte";
   import Voxels from "./lib/Voxels.svelte";
@@ -1064,7 +1063,7 @@
       return;
     }
     if (key === "N" && inDepth()) {
-      const why = noNeighbours();
+      const why = noBeside();
       if (why) sayBad(why);
       else editor.neighbours = !editor.neighbours;
       return;
