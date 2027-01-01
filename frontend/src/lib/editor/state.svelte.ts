@@ -116,6 +116,9 @@ export const editor = $state({
    * edit to the sprite and the undo stack keeps holding whole sprites.
    */
   path: [] as string[],
+  /** The slice looked at with `part` in hand, `n` from `side`, once it is another than the part begins
+   *  on. Read by `stageSlice`, and only while both still hold. */
+  looked: null as { part: string; side: Side; n: number } | null,
   /**
    * Which frame every other node shows, and which are hidden while drawing.
    * Both are editor state and neither is written to the file: a part's frame is

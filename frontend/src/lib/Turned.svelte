@@ -1,10 +1,10 @@
 <script lang="ts">
   // The sprite in depth, turned: over the stage while it turns from one side to another, and for as
   // long as it is looked at from between them. It lies where the flat canvas does and as large, so
-  // square on the one goes over into the other. The slice in hand, the part in hand and the mirror are
-  // outlined; the slice's outline is dragged to take another in hand, and with another in hand it is cut
-  // there. The pane under it has every other press.
-  import { depthOf, isAbout } from "dab-core";
+  // square on the one goes over into the other. The slice looked at, the part in hand and the mirror are
+  // outlined; the slice's outline is dragged to go to another, and gone to another it is cut there. A
+  // part in hand stays in hand and in place. The pane under it has every other press.
+  import { depthOf, isAbout, levelOf } from "dab-core";
   import { untrack } from "svelte";
 
   import {
@@ -12,10 +12,12 @@
     goesThrough,
     halvesNow,
     inDepth,
+    lookAtSlice,
     mirrorPath,
+    partAt,
+    pathKey,
     perspective,
-    sliceNow,
-    stepSlice,
+    stageSlice,
     turning,
   } from "./editor.svelte";
   import { panels } from "./panels.svelte";
@@ -47,14 +49,18 @@
     if (space.view && (turning.on || perspective.on || !inDepth())) endLook();
   });
 
-  // Another slice taken in hand while it is looked at, however that is done.
-  let was: number | null = null;
+  // Another slice gone to while it is looked at, however that is done: not by taking a part in hand,
+  // nor by what puts that part elsewhere.
+  let was: { part: string; n: number } | null = null;
   $effect(() => {
-    const n = isTurned() ? sliceNow() : null;
+    const { path, looked } = editor;
+    const part = partAt(path) ? pathKey(path) : "";
+    const now = isTurned() && levelOf(path) === null ? { part, n: stageSlice() } : null;
     untrack(() => {
-      if (was !== null && n !== null && n !== was) space.cut = true;
+      const gone = was && now && was.part === part && was.n !== now.n;
+      if (gone && (!part || looked)) space.cut = true;
     });
-    was = n;
+    was = now;
   });
 
   const voxels = $derived(space.view ? voxelsNow() : null);
@@ -115,10 +121,9 @@
 
   let sliding = $state.raw<{ x: number; y: number; n: number; by: [number, number] } | null>(null);
   function slide(e: PointerEvent) {
-    const n = sliceNow();
-    if (e.button !== 0 || viewport.hand || n === null) return;
+    if (e.button !== 0 || viewport.hand) return;
     e.stopPropagation();
-    sliding = { x: e.clientX, y: e.clientY, n, by: step };
+    sliding = { x: e.clientX, y: e.clientY, n: stageSlice(), by: step };
     try {
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
     } catch {
@@ -126,12 +131,11 @@
     }
   }
   function slideOn(e: PointerEvent) {
-    const now = sliceNow();
-    if (!sliding || now === null) return;
+    if (!sliding) return;
     const { x, y, n, by } = sliding;
     const gone = (e.clientX - x) * by[0] + (e.clientY - y) * by[1];
     const to = Math.round(n + gone / (by[0] ** 2 + by[1] ** 2));
-    stepSlice(Math.max(0, Math.min(depthOf(editor.sprite) - 1, to)) - now);
+    lookAtSlice(Math.max(0, Math.min(depthOf(editor.sprite) - 1, to)));
   }
   function slideEnd() {
     sliding = null;
@@ -154,7 +158,7 @@
             points={slice}
             data-testid="slice-plane"
           />
-          {#if isTurned() && depthOf(editor.sprite) > 1 && sliceNow() !== null}
+          {#if isTurned() && depthOf(editor.sprite) > 1}
             <!-- Wide enough to take hold of; < and > do the same from the keyboard. -->
             <polygon
               class="hold"
@@ -174,8 +178,8 @@
         {#each mirrors as m, i (i)}
           <polygon class="mirror" points={m} data-testid="mirror-plane" />
         {/each}
-        <!-- On a cut the canvas itself shows what is selected of it. -->
-        {#if goesThrough() || !layNow()}
+        <!-- On a cut the canvas itself shows what is selected of it, but a part reaches past it. -->
+        {#if goesThrough() || !layNow() || partAt(editor.path)}
           <SelectionBox orbit={view} scale={view.scale} />
         {/if}
       </svg>

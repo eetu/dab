@@ -1,5 +1,5 @@
 // Parts on a sprite in depth: put on the slice in hand, taken deeper with the keys, and left where
-// they are as the sprite is turned to be drawn on from another side.
+// they are as another slice is looked at and as the sprite is turned to be drawn on from another side.
 import { type SpriteFile, toJson } from "dab-core";
 import { mount, unmount } from "svelte";
 import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
@@ -12,18 +12,19 @@ import {
   history,
   isHidden,
   loadSprite,
+  nudgePart,
   partBox,
   partFromSelection,
+  placePart,
   selectBox,
   selectNode,
   setTool,
   sheet,
-  stepSlice,
   turnTo,
   undoEdit,
 } from "../lib/editor.svelte";
-import { setClear } from "../lib/panels.svelte";
-import { endLook, hurry, lookAtWhole } from "../lib/space.svelte";
+import { panels, setClear, toggleFold } from "../lib/panels.svelte";
+import { endLook, hurry, lookAtWhole, space } from "../lib/space.svelte";
 import { viewport } from "../lib/viewport.svelte";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -77,10 +78,11 @@ const [RED, BLUE, NONE] = [
   [0, 0, 255, 255],
   [0, 0, 0, 0],
 ];
-const key = (k: string) =>
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
-const counted = () =>
-  host.querySelector('[aria-label="Slice"] output')!.textContent!.replace(/\s+/g, " ").trim();
+const key = (k: string, more: KeyboardEventInit = {}) =>
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...more }));
+const said = (group: string) =>
+  host.querySelector(`[aria-label="${group}"] output`)?.textContent!.replace(/\s+/g, " ").trim();
+const counted = () => said("Slice");
 const seat = () => editor.sprite.parts![0];
 
 test("a borrowed part begins on the slice in hand, and shows on those it takes", async () => {
@@ -107,27 +109,150 @@ test("in hand, a part shows all its slices, on the one it begins on", async () =
   selectNode(["seat"]);
   await sleep(40);
   expect([pixel(0, 0), pixel(1, 0)]).toEqual([RED, BLUE]);
-  expect(counted()).toBe("#1–2 / 4");
+  expect([counted(), said("Part")]).toEqual(["#1 / 4", "seat #1–2"]);
 });
 
-test("< and > take the part in hand nearer and deeper, in one step to undo", async () => {
+test("⌥↑ and ⌥↓ take the part in hand deeper and nearer, in one step to undo", async () => {
   addPart({ use: "seat" });
   selectNode(["seat"]);
   const before = history.undo;
-  key(">");
-  key(">");
-  key("<");
+  key("ArrowUp", { altKey: true });
+  key("ArrowUp", { altKey: true });
+  key("ArrowDown", { altKey: true });
   await sleep(40);
-  expect([seat().z, counted(), history.undo - before]).toEqual([1, "#1–2 / 4", 1]);
+  expect([seat().z, said("Part"), history.undo - before]).toEqual([1, "seat #1–2", 1]);
+  expect([counted(), seat().y], "the slice looked at stays").toEqual(["0 / 4", 0]);
   undoEdit();
   expect([seat().z ?? 0, editor.path]).toEqual([0, ["seat"]]);
+  selectNode(["seat"]);
+  placePart(["seat"], { z: 3 });
+  await sleep(40);
+  expect([counted(), said("Part")], "typed in, the same").toEqual(["0 / 4", "seat #3–4"]);
+  undoEdit();
 
   selectNode(["#2"]);
-  key(">");
-  expect([editor.path, seat().z ?? 0], "a slice in hand steps on, and no part moves").toEqual([
-    ["#3"],
-    0,
+  key("ArrowUp", { altKey: true });
+  expect([editor.path, seat().z ?? 0], "with a slice in hand no part moves").toEqual([["#2"], 0]);
+});
+
+test("< and > look at another slice, the part in hand and where it was", async () => {
+  selectNode(["#1"]);
+  addPart({ use: "seat" });
+  selectNode(["seat"]);
+  const before = [history.undo, seat().z];
+  const seen = [];
+  for (const k of [">", ">", ">", ">", "<", "<", "<", "<", "<"]) {
+    key(k);
+    await sleep(30);
+    seen.push(counted());
+  }
+  const all = [2, 3, 4, 4, 3, 2, 1, 0, 0].map((n) => `${n ? `#${n}` : 0} / 4`);
+  expect(seen).toEqual(all);
+  expect([history.undo, seat().z, editor.path, said("Part")]).toEqual([
+    ...before,
+    ["seat"],
+    "seat #1–2",
   ]);
+  expect(pixel(0, 0), "off the slice, it is tinted as the slices on its side are").not.toEqual(RED);
+  selectNode(["seat"]);
+  await sleep(30);
+  expect([counted(), pixel(0, 0)], "taken in hand anew, its own").toEqual(["#1 / 4", RED]);
+  key(">");
+  key(">");
+  selectNode([]);
+  expect(editor.path).toEqual([]);
+});
+
+test("a part of its own is drawn on where its grid is, and nowhere else", async () => {
+  selectNode(["#1"]);
+  expect(addPart({ w: 3, h: 2, name: "door" })).toBe("door");
+  selectNode(["door"]);
+  editor.ink = Object.keys(editor.sprite.palette)[0];
+  await sleep(40);
+  const press = async () => {
+    const canvas = host.querySelector('[data-testid="canvas"]') as HTMLCanvasElement;
+    const r = canvas.getBoundingClientRect();
+    const opts = {
+      ...{ bubbles: true, button: 0, buttons: 1, pointerId: 1, isPrimary: true },
+      ...{ clientX: r.left + viewport.zoom * 0.5, clientY: r.top + viewport.zoom * 0.5 },
+    };
+    canvas.dispatchEvent(new PointerEvent("pointerdown", opts));
+    canvas.dispatchEvent(new PointerEvent("pointerup", { ...opts, buttons: 0 }));
+    await sleep(40);
+  };
+  const before = history.undo;
+  key(">");
+  await sleep(40);
+  await press();
+  expect([history.undo, editor.status]).toEqual([before, "door is drawn on #1, and this is #2"]);
+  key("<");
+  await sleep(40);
+  await press();
+  expect(history.undo).toBe(before + 1);
+});
+
+test("in 3D the cut moves with a part in hand, and the part without the cut", async () => {
+  selectNode(["#1"]);
+  addPart({ use: "seat" });
+  selectNode(["seat"]);
+  lookAtWhole();
+  hurry();
+  await sleep(80);
+  const hold = () => host.querySelector('[data-testid="slice-hold"]')!;
+  const corner = () => hold().getBoundingClientRect();
+  key("ArrowUp", { altKey: true });
+  await sleep(40);
+  expect([space.cut, seat().z, counted()]).toEqual([false, 2, "#1 / 4"]);
+
+  const from = corner();
+  key(">");
+  await sleep(40);
+  const one = { x: corner().left - from.left, y: corner().top - from.top };
+  expect([space.cut, counted()]).toEqual([true, "#2 / 4"]);
+
+  const point = (type: string, x: number, y: number) =>
+    hold().dispatchEvent(
+      new PointerEvent(type, {
+        ...{ bubbles: true, button: 0, buttons: 1, pointerId: 1, isPrimary: true },
+        ...{ clientX: 300 + x, clientY: 300 + y },
+      }),
+    );
+  point("pointerdown", 0, 0);
+  point("pointermove", 2 * one.x, 2 * one.y);
+  point("pointerup", 2 * one.x, 2 * one.y);
+  await sleep(40);
+  expect([counted(), editor.path, seat().z]).toEqual(["#4 / 4", ["seat"], 2]);
+  const at = corner().left;
+  key("ArrowDown", { altKey: true });
+  await sleep(40);
+  expect([counted(), corner().left, seat().z]).toEqual(["#4 / 4", at, 1]);
+  space.cut = false;
+});
+
+test("the cut of the 3D panel moves with a part in hand", async () => {
+  const folded = panels.folded.voxels;
+  if (folded) toggleFold("voxels");
+  onTestFinished(() => {
+    if (folded) toggleFold("voxels");
+  });
+  selectNode(["#1"]);
+  addPart({ use: "seat" });
+  selectNode(["seat"]);
+  await sleep(60);
+  const button = [
+    ...host.querySelectorAll<HTMLElement>('[aria-label="Cross-section"] button'),
+  ].find((b) => b.textContent!.trim() === "Front")!;
+  button.click();
+  await sleep(40);
+  const range = host.querySelector<HTMLInputElement>('.cut input[type="range"]')!;
+  expect(range.value).toBe("1");
+  range.value = "3";
+  range.dispatchEvent(new Event("input", { bubbles: true }));
+  await sleep(40);
+  expect([counted(), editor.path, seat().z]).toEqual(["#3 / 4", ["seat"], 1]);
+  key("<");
+  await sleep(40);
+  expect(range.value).toBe("2");
 });
 
 test("the sprite turns to every side with its parts, and the file stays as it is", async () => {
@@ -154,7 +279,7 @@ test("from another side a part lands, and moves, where it is seen", () => {
   // the way it was drawn, its red half to the front.
   expect(asFiled().parts).toEqual([{ name: "seat", x: 4, y: 0, z: 2, use: "seat" }]);
   selectNode(["seat"]);
-  stepSlice(1);
+  nudgePart(0, 0, 1);
   expect(asFiled().parts![0].z).toBe(1);
 });
 
@@ -191,7 +316,10 @@ test("a click with the Move tool takes the part that is on the slice", async () 
   expect(editor.path, "picked through the sprite").not.toEqual(["seat"]);
   selectNode(["#2"]);
   await click();
-  expect(editor.path).toEqual(["seat"]);
+  expect([editor.path, counted()], "picked on the slice it was pressed on").toEqual([
+    ["seat"],
+    "#2 / 4",
+  ]);
 });
 
 test("hiding the sprite's own grid hides its slices, and leaves the parts", async () => {

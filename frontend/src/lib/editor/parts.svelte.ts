@@ -32,11 +32,14 @@ import {
   activeNode,
   activeRef,
   frameOf,
+  holdSlice,
   isHidden,
+  nodeOrigin,
   partAt,
   pathKey,
   resolvePart,
   rowsNow,
+  stageSlice,
   unturnable,
 } from "./tree.svelte";
 
@@ -60,8 +63,10 @@ function onLevel(): boolean {
 /** Where a new part goes: on the part in hand, or on the sprite at the slice in hand. Beside a part
  *  that is borrowed, which has none of its own. */
 export function partHost(): { path: string[]; z: number } {
-  const beside = activeRef();
-  if (beside) return { path: editor.path.slice(0, -1), z: beside.z ?? 0 };
+  if (activeRef()) {
+    const path = editor.path.slice(0, -1);
+    return { path, z: stageSlice() - nodeOrigin(path).z };
+  }
   const n = sliceNow();
   return n === null ? { path: [...editor.path], z: 0 } : { path: [], z: n };
 }
@@ -255,6 +260,8 @@ export function pickedPaths(): string[][] {
 export function moveParts(dx: number, dy: number, fresh = true, dz = 0) {
   const paths = pickedPaths();
   if (!paths.length || (!dx && !dy && !dz)) return;
+  // It goes past the slice looked at, which stays.
+  if (dz) holdSlice(stageSlice());
   const next = movePartsIn(editor.sprite, paths, dx, dy, dz);
   if (fresh) commit(next);
   else {
@@ -289,6 +296,7 @@ export function removePickedParts() {
  *  into one the way a stroke does. */
 export function placePart(path: readonly string[], next: Partial<Part>, fresh = true) {
   if (!path.length) return;
+  if (next.z !== undefined && pathKey(path) === pathKey(editor.path)) holdSlice(stageSlice());
   const name = path[path.length - 1];
   const parent = path.slice(0, -1);
   const apply = (s: SpriteFile) =>

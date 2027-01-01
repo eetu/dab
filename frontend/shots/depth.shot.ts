@@ -267,5 +267,7 @@ test("seats in a car, on a slice, in hand, from above and turned", async () => {
   space.cut = true;
   hurry();
   await rig.shot("69-seats-cut");
+  await rig.click('[aria-label="Previous slice"]');
+  await rig.shot("69-seats-cut-before");
   space.cut = false;
 });

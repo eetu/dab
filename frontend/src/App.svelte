@@ -1112,6 +1112,13 @@
     // selected part under the Move tool. With neither, they step frames.
     if (e.key.startsWith("Arrow")) {
       const step = e.shiftKey ? 10 : 1;
+      // With ⌥, the parts in hand in depth, away and back.
+      if (e.altKey && e.key !== "ArrowLeft" && e.key !== "ArrowRight") {
+        if (!inDepth() || !pickedPaths().length) return;
+        e.preventDefault();
+        nudgePart(0, 0, e.key === "ArrowUp" ? step : -step);
+        return;
+      }
       const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
       const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
       if (hasSelection()) {

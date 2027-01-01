@@ -9,8 +9,9 @@ Notable changes to `@anarkisti/dab`. The format follows
 ### Added
 
 - **Parts in depth.** A sprite with slices has parts too: seats and an engine in a car, its doors. A
-  part begins on the slice in hand when you add it, `<` and `>` take it nearer or deeper, and Move (V)
-  places it on any side you turn to. In 3D the part in hand shows through whatever covers it: a seat
+  part begins on the slice in hand when you add it, ⌥↑ and ⌥↓ take it deeper and nearer, and Move (V)
+  places it on any side you turn to. With a part in hand, `<`, `>` and the cut in 3D still go from slice
+  to slice, and the part stays where it is. In 3D the part in hand shows through whatever covers it: a seat
   through the car's door. _Transparency_ above the canvas says how clearly. A borrowed sprite fits whichever way its own slices are cut. In
   the file a part's `z` is the slice it begins on, and its `flip` can take `d`, front for back. Over
   MCP, `part` takes a slice as its node and `move_part` takes `z`, `dz` and `flip`. In core,

@@ -152,12 +152,18 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   (`layNow`, `gridOn`) puts the stage on the plane of the slice in hand, with all that is drawn over
   the art, and `spotAt` in `Canvas.svelte` goes back through it. A tool never asks how the sprite is
   turned: it gets a cell. The pane has every press, on the cut for the tool and beside it to turn;
-  `Turned.svelte` is only the picture, and the outline that moves the cut. Taking another slice in
-  hand cuts there (`space.cut`). `zoomView` and `panView` move whichever is in sight.
+  `Turned.svelte` is only the picture, and the outline that moves the cut. Going to another slice
+  cuts there (`space.cut`). `zoomView` and `panView` move whichever is in sight.
+- **The slice looked at and the part in hand are two things.** `stageSlice` is the one the canvas and
+  the cut are at, and `lookAtSlice` alone goes to another: `<` `>`, the outline and the 3D panel's cut
+  all end there, and a part in hand stays in hand and in place (`editor.looked`). What moves a part in
+  depth (⌥↑ ⌥↓, its `z`) has the slice stay (`holdSlice`). A part is drawn on only at the slice its own
+  grid is on (`offSlice`).
 - **What a sprite in depth adds to set is in words, in a row above the canvas** (`DepthBar.svelte`):
-  the slice in hand, or those the part in hand takes (`<` `>`), the slices either side, select through, the mirror, the marks. Not in
-  the header, which is full, nor in the 3D panel, which starts folded; and a row, not a bar over the
-  canvas as a mode has, because it is there all the time and would hide the cells under it.
+  the slice looked at (`<` `>`), the slices either side, select through, the slices the part in hand
+  takes (⌥↑ ⌥↓), the mirror, the marks. Not in the header, which is full, nor in the 3D panel, which
+  starts folded; and a row, not a bar over the canvas as a mode has, because it is there all the time
+  and would hide the cells under it.
 - **A tool's other keys are listed with it** (`TOOLS`, `more`), and said in three places: its
   tooltip, the help, and one line under the canvas while it is in hand (`toolMore`).
 - **The rail goes by groups** (`TOOL_GROUPS`): Move and Select first, as in `../nib`, then what

@@ -3,6 +3,7 @@ import {
   blankSprite,
   depthOf,
   isPartRef,
+  levelOf,
   nodeAt,
   slicePath,
   type SpriteFile,
@@ -12,13 +13,20 @@ import {
 import { closeMenu } from "../menu.svelte";
 import { commit, resetHistory, settle } from "./history.svelte";
 import { resetMarks } from "./marks.svelte";
-import { nudgePart, pickedPaths } from "./parts.svelte";
 import { endPerspective, perspective } from "./perspective.svelte";
 import { seenAsFiled } from "./seen";
 import { clearSelection, dropFloat, emptySelection, floating } from "./selection.svelte";
-import { commitFiled, inDepth, sliceNow } from "./slices.svelte";
+import { commitFiled } from "./slices.svelte";
 import { editor } from "./state.svelte";
-import { allNodes, goesThrough, partAt, pathKey, resolvePart } from "./tree.svelte";
+import {
+  allNodes,
+  goesThrough,
+  holdSlice,
+  partAt,
+  pathKey,
+  resolvePart,
+  stageSlice,
+} from "./tree.svelte";
 import { cancelTurn, endTurn, turning } from "./turn.svelte";
 
 // Opening a document, and pointing the tools at a node in it. Both end every
@@ -110,6 +118,7 @@ export function selectNode(path: readonly string[]) {
   if (!goesThrough() || !goesThrough(path) || pathKey(path) === pathKey(editor.path))
     clearSelection();
   editor.path = [...path];
+  editor.looked = null;
   editor.picked = path.length && partAt(path) ? [pathKey(path)] : [];
   if (!node) return;
   editor.frame = Math.min(editor.frame, node.frames.length - 1);
@@ -118,14 +127,19 @@ export function selectNode(path: readonly string[]) {
   }
 }
 
-/** Draw on the slice `by` further back, or take the parts in hand as much deeper. At either end, and
- *  on a level, it stays. */
-export function stepSlice(by: number) {
-  if (inDepth() && pickedPaths().length) return nudgePart(0, 0, by);
-  const n = sliceNow();
-  if (n === null || n + by < 0 || n + by >= depthOf(editor.sprite)) return;
-  selectNode(n + by ? slicePath(n + by) : []);
+/** Look at slice `n`, and have it in hand to draw on unless a part is, which stays in hand and where it
+ *  is. There is none past either end, and a level has none. */
+export function lookAtSlice(n: number) {
+  if (levelOf(editor.path) !== null || n < 0 || n >= depthOf(editor.sprite)) return;
+  if (!partAt(editor.path)) return selectNode(n ? slicePath(n) : []);
+  if (n === stageSlice()) return;
+  // What is selected is of the part, on its own slice.
+  clearSelection();
+  holdSlice(n);
 }
+
+/** Look at the slice `by` further back. */
+export const stepSlice = (by: number) => lookAtSlice(stageSlice() + by);
 
 /**
  * Add a part to the picked set, or take it out — shift-click, as in any list.

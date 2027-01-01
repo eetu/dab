@@ -60,6 +60,7 @@
     inDepth,
     isHidden,
     isSelected,
+    lookAtSlice,
     markAt,
     markLine,
     marks,
@@ -70,8 +71,10 @@
     nodeOrigin,
     noThrough,
     nudgeSelection,
+    offSlice,
     ONE_SLICE,
     paint,
+    partAside,
     partAt,
     partBox,
     pasteClipboard,
@@ -125,7 +128,7 @@
   import PerspectiveBar from "./PerspectiveBar.svelte";
   import PlaneHandles from "./PlaneHandles.svelte";
   import PlayBar from "./PlayBar.svelte";
-  import { paintRows, paintShown, type Shown, shownOn } from "./render";
+  import { type NodeStyle, paintRows, paintShown, type Shown, shownOn } from "./render";
   import RotateBar from "./RotateBar.svelte";
   import {
     fitView,
@@ -259,15 +262,22 @@
     }),
   );
   /** What of it the stage shows: what is on the slice, and a part in hand whole, so a seat is seen as
-   *  the seat it is and not as the first sliver of it. */
+   *  the seat it is and not as the first sliver of it. Laid on a cut in 3D, where the rest of the seat
+   *  is seen where it is, it has of that too only what is on the slice. */
   const shown = $derived(
     shownOn(
       stand,
       slice,
       shownVariant(),
-      (path) => path.length > 0 && pathKey(path) === pathKey(editor.path),
+      (path) => !lay && path.length > 0 && pathKey(path) === pathKey(editor.path),
     ),
   );
+  /** A part in hand that is on no part of the slice has the tint of the slices on its side. */
+  const held = $derived.by((): NodeStyle => {
+    const aside = lay ? null : partAside();
+    if (!aside) return "full";
+    return aside === "before" ? "ghost" : "ghostNext";
+  });
 
   /** The whole assembly's box, in the sprite's coordinates. The canvas covers
    *  this rather than the sprite's own grid, so a part hanging off an edge is
@@ -292,7 +302,7 @@
    *  onion skin, the ants, the selection tint. A borrowed part has none, and
    *  neither has a sprite that is playing: what is on screen then is what the
    *  game draws, which is the whole reason to watch it. */
-  const drawable = $derived(!nodeHidden && !borrowed && !editor.playing);
+  const drawable = $derived(!nodeHidden && !borrowed && !editor.playing && !offSlice());
   /** The node being edited, a borrowed one as it is sliced here, and where its top-left sits on
    *  that canvas. */
   const node = $derived(borrowed ? cutAs(activeNode(), wayOf(editor.sprite)) : activeNode());
@@ -459,6 +469,12 @@
       gesture.abort = abortGesture;
       return;
     }
+    const off = offSlice();
+    if (off) {
+      editor.status = off;
+      editor.statusBad = true;
+      return;
+    }
     // Select is about the active node's pixels, and only those: a press inside the
     // selection carries it, one anywhere else, on the grid or off it, starts a box.
     if (editor.tool === "select") {
@@ -514,9 +530,10 @@
       return;
     }
     if (isPart(found)) {
-      if (shift) return pickNode(found);
+      if (shift) return staying(() => pickNode(found));
       // One already picked with others carries them all; any other is picked alone.
-      if (!(editor.picked.length > 1 && editor.picked.includes(pathKey(found)))) selectNode(found);
+      if (!(editor.picked.length > 1 && editor.picked.includes(pathKey(found))))
+        staying(() => selectNode(found));
       placing = { at: { x: s.x + box.x, y: s.y + box.y }, fresh: true };
       return;
     }
@@ -524,6 +541,13 @@
     const p = nodeSpot(e);
     selectShapeAt(p.x, p.y, shift);
     if (!shift) carry(p);
+  }
+
+  /** Take parts in hand and stay on the slice they were pressed on. */
+  function staying(pick: () => void) {
+    const at = slice;
+    pick();
+    lookAtSlice(at);
   }
 
   const carry = (from: Cell) => (moving = { from, last: from, again: afloat() });
@@ -544,7 +568,7 @@
         else if (!parts.includes(key)) parts.push(key);
       }
     }
-    if (parts.length) return pickParts([...(add ? editor.picked : []), ...parts]);
+    if (parts.length) return staying(() => pickParts([...(add ? editor.picked : []), ...parts]));
     if (!cells.length) return;
     if (pathKey(base) !== pathKey(editor.path)) selectNode(base);
     selectShapes(cells, add);
@@ -1050,7 +1074,7 @@
     if (beside.after)
       paintRows(g, beside.after, node, origin.x, origin.y, variant, "ghostNext", 0.45);
     paintShown(g, shown, -box.x, -box.y, variant, (path) =>
-      pathKey(pathOf(path)) === pathKey(editor.path) ? "full" : panels.underlay,
+      pathKey(pathOf(path)) === pathKey(editor.path) ? held : panels.underlay,
     );
     // The brush as it would land, in the colours it would land in, clipped to
     // the node it can write to: the stamp a click is about to make.
@@ -1268,10 +1292,11 @@
         style:height={`${g.h * px}px`}
       ></div>
     {/each}
-    {#if editor.path.length && !nodeHidden && !editor.playing}
+    {#if editor.path.length && !nodeHidden && !editor.playing && !(lay && partAt(editor.path))}
       <!-- Where painting is possible — or, for a borrowed part, simply what is
            selected. Only for a part: when the sprite itself is what you are
-           drawing, its box IS the canvas and outlining it says nothing. -->
+           drawing, its box IS the canvas and outlining it says nothing. In 3D a part
+           has its box in depth. -->
       <div
         class="node"
         class:borrowed
@@ -1341,11 +1366,13 @@
     <!-- What else the tool in hand does, which only its tooltip would say otherwise. -->
     {#if isTurned()}
       <p class="more" data-testid="more">
-        3D: {lay
-          ? "draw on the cut · drag beside it to turn the sprite"
-          : space.cut
-            ? "drag to turn the cut toward you, to draw on it"
-            : "drag to turn the sprite · < and > cut it at a slice, to draw there"}
+        3D: {partAt(editor.path)
+          ? "< and > move the cut · ⌥↑ and ⌥↓ move the part · drag to turn the sprite"
+          : lay
+            ? "draw on the cut · drag beside it to turn the sprite"
+            : space.cut
+              ? "drag to turn the cut toward you, to draw on it"
+              : "drag to turn the sprite · < and > cut it at a slice, to draw there"}
       </p>
     {:else if more.length && !editor.playing && !turning.on && !perspective.on}
       <p class="more" data-testid="more">

@@ -35,6 +35,7 @@ import {
   goesThrough,
   gridAt,
   gridsNow,
+  offSlice,
   pathKey,
   rowsNow,
   withGrids,
@@ -199,6 +200,7 @@ export function pasteClipboard(at?: { x: number; y: number }) {
     return;
   }
   dropFloat();
+  if (offSlice()) editor.looked = null;
   takeUpSelect();
   const x = at?.x ?? (hasSelection() ? selection.x0 : clipboard.x);
   const y = at?.y ?? (hasSelection() ? selection.y0 : clipboard.y);

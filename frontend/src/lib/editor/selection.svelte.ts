@@ -15,6 +15,7 @@ import {
   frameNow,
   type Grid,
   gridsNow,
+  offSlice,
   onSlices,
   rowsInSight,
   rowsNow,
@@ -234,6 +235,7 @@ export function selectBox(from: Cell, to: Cell, opaqueOnly = false, add = false)
 
 export function selectAll() {
   dropFloat();
+  if (offSlice()) editor.looked = null;
   takeUpSelect();
   const { w, h } = activeNode();
   setSelection(rectPoints(0, 0, w - 1, h - 1, true));

@@ -7,6 +7,7 @@ import {
   isPartRef,
   levelOf,
   levelPath,
+  mirrors,
   nodeAt,
   type Part,
   type Placement,
@@ -65,11 +66,44 @@ export const stageNode = (): SpriteBody =>
     ? editor.sprite
     : (nodeAt(editor.sprite, editor.path) ?? editor.sprite);
 
-/** The slice the canvas is at: the one in hand, or where the part in hand begins. */
+/** The slice the canvas is at: the one in hand, or with a part in hand the one looked at, which is
+ *  where the part begins until `<`, `>` or the cut goes elsewhere. */
 export function stageSlice(): number {
   const n = sliceOf(editor.path);
   if (n !== null || !partAt(editor.path)) return n ?? 0;
-  return Math.max(0, Math.min(nodeOrigin(editor.path).z, depthOf(editor.sprite) - 1));
+  const { looked, side } = editor;
+  const held = looked?.part === pathKey(editor.path) && looked.side === side;
+  const at = held ? looked.n : nodeOrigin(editor.path).z;
+  return ownSlice(at);
+}
+
+/** Look at slice `n` and leave the part in hand where it is. */
+export function holdSlice(n: number) {
+  editor.looked = { part: pathKey(editor.path), side: editor.side, n };
+}
+
+/** The sprite's own slice nearest to `n`, where what reaches out of the sprite is seen. */
+const ownSlice = (n: number): number => Math.max(0, Math.min(n, depthOf(editor.sprite) - 1));
+
+/** Which side of the slice looked at the part in hand is, or null where it is on it. */
+export function partAside(): "before" | "after" | null {
+  const part = partBox(editor.path);
+  const at = stageSlice();
+  if (!part) return null;
+  if (at < ownSlice(part.z)) return "after";
+  return at > ownSlice(part.z + part.deep - 1) ? "before" : null;
+}
+
+/** Why the part in hand cannot be drawn on where the canvas is, or null: its grid is on one slice. */
+export function offSlice(): string | null {
+  const part = partBox(editor.path);
+  if (!part || part.borrowed) return null;
+  // Turned front for back, its own grid is the last of its slices.
+  const on = part.z + (mirrors(partAt(editor.path)?.flip).d ? part.deep - 1 : 0);
+  const at = stageSlice();
+  const name = (n: number) => (n ? `#${n}` : "the front");
+  if (at === ownSlice(on)) return null;
+  return `${editor.path.join("/")} is drawn on ${name(ownSlice(on))}, and this is ${name(at)}`;
 }
 
 /** The path of the grid that the canvas has under the parts: a level's, a slice's or the sprite's. */

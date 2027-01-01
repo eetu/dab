@@ -1,15 +1,18 @@
 <script lang="ts">
-  // What there is to set on a sprite in depth: the slice in hand, or those the part in hand takes,
-  // counted from the side it is drawn from, what shows beside it, and whether a selection takes every
-  // slice, and how clear what covers the part in hand is in 3D; and on any sprite its marks, and which halves are mirrored. In words, and in a row of its own
-  // above the canvas rather than over it: it is there all the time, and would hide the cells under it.
+  // What there is to set on a sprite in depth: the slice looked at, counted from the side it is drawn
+  // from, what shows beside it, and whether a selection takes every slice; with a part in hand the
+  // slices it takes, which are stepped apart from that, and how clear what covers it is in 3D; and on
+  // any sprite its marks, and which halves are mirrored. In words, and in a row of its own above the
+  // canvas rather than over it: it is there all the time, and would hide the cells under it.
+  import ArrowDownLeft from "@lucide/svelte/icons/arrow-down-left";
+  import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Crosshair from "@lucide/svelte/icons/crosshair";
   import Layers from "@lucide/svelte/icons/layers";
   import Scissors from "@lucide/svelte/icons/scissors-line-dashed";
   import Mirror from "@lucide/svelte/icons/triangles-centerline-dashed-horizontal";
-  import { depthOf, type Halves, halvesOf } from "dab-core";
+  import { depthOf, type Halves, halvesOf, levelOf } from "dab-core";
 
   import {
     editor,
@@ -20,11 +23,13 @@
     mirrorNode,
     noNeighbours,
     noThrough,
+    nudgePart,
     partBox,
     perspective,
+    pickedPaths,
     pickUnlike,
-    sliceNow,
     slicesBeside,
+    stageSlice,
     stepSlice,
     toggleHalves,
     toggleThrough,
@@ -37,15 +42,23 @@
   import { isTurned, space } from "./space.svelte";
   import ThroughIcon from "./ThroughIcon.svelte";
 
-  const n = $derived(sliceNow());
+  /** The slice looked at; null on a level, which has none. */
+  const n = $derived(levelOf(editor.path) === null ? stageSlice() : null);
   const last = $derived(depthOf(editor.sprite) - 1);
   const name = $derived(n ? editor.sprite.slices?.[n - 1]?.name : undefined);
   /** Numbered as the tree does it: the front is no slice of its own there. */
   const numbered = (i: number) => (i > 0 ? `#${i}` : String(i));
-  const part = $derived(partBox(editor.path));
-  const at = $derived.by(() => {
-    if (!part) return n === null ? "–" : numbered(n);
-    return numbered(part.z) + (part.deep > 1 ? `–${part.z + part.deep - 1}` : "");
+  const at = $derived(n === null ? "–" : numbered(n));
+  /** The parts in hand, and the slices they take between them. */
+  const held = $derived.by(() => {
+    const boxes = pickedPaths().flatMap((path) => partBox(path) ?? []);
+    if (!boxes.length) return null;
+    const from = Math.min(...boxes.map((b) => b.z));
+    const to = Math.max(...boxes.map((b) => b.z + b.deep - 1));
+    return {
+      name: boxes.length > 1 ? `${boxes.length} parts` : editor.path.at(-1),
+      takes: numbered(from) + (to > from ? `–${to}` : ""),
+    };
   });
 
   /** Whether a picture in 3D is in sight, turned on the canvas or in its panel. */
@@ -71,15 +84,15 @@
           <IconButton
             size="sm"
             ghost
-            label={part ? "Nearer" : "Previous slice"}
-            hint={part ? "Nearer (<)" : "Previous slice (<)"}
-            disabled={!n && !part}
+            label="Previous slice"
+            hint="Previous slice (<)"
+            disabled={!n}
             onclick={() => stepSlice(-1)}
           >
             <ChevronLeft size={14} />
           </IconButton>
           <output
-            title={`${part ? `Slices that ${editor.path.at(-1)} takes` : "Slice you draw on"}, counted from the ${editor.side}` +
+            title={`Slice you ${held ? "look at" : "draw on"}, counted from the ${editor.side}` +
               (beside.length ? `. Mirrored on ${beside.join(" and ")}` : "")}
           >
             {at}{#each beside as b (b)}<span class="beside">+ {b}</span>{/each} / {last}{#if name}<span
@@ -91,9 +104,9 @@
           <IconButton
             size="sm"
             ghost
-            label={part ? "Deeper" : "Next slice"}
-            hint={part ? "Deeper (>)" : "Next slice (>)"}
-            disabled={!part && (n === null || n === last)}
+            label="Next slice"
+            hint="Next slice (>)"
+            disabled={n === null || n === last}
             onclick={() => stepSlice(1)}
           >
             <ChevronRight size={14} />
@@ -103,7 +116,7 @@
           <button
             class:on={space.cut}
             aria-pressed={space.cut}
-            disabled={n === null && !part}
+            disabled={n === null}
             data-testid="depth-cut"
             title="Hide everything in front of this slice, and draw on the cut"
             onclick={() => (space.cut = !space.cut)}
@@ -130,7 +143,35 @@
         >
           <ThroughIcon size={13} /> Select through
         </button>
-        {#if part && in3D}
+        {#if held}
+          <div class="step" role="group" aria-label="Part">
+            <IconButton
+              size="sm"
+              ghost
+              label="Nearer"
+              hint="Move the part nearer (⌥↓)"
+              onclick={() => nudgePart(0, 0, -1)}
+            >
+              <ArrowDownLeft size={14} />
+            </IconButton>
+            <output
+              title={`Slices that ${held.name} ${pickedPaths().length > 1 ? "take" : "takes"}`}
+            >
+              <span class="name">{held.name}</span>
+              {held.takes}
+            </output>
+            <IconButton
+              size="sm"
+              ghost
+              label="Deeper"
+              hint="Move the part deeper (⌥↑)"
+              onclick={() => nudgePart(0, 0, 1)}
+            >
+              <ArrowUpRight size={14} />
+            </IconButton>
+          </div>
+        {/if}
+        {#if held && in3D}
           <label class="clear" title="How clear what covers the selected part is in 3D">
             Transparency
             <!-- Let go of, it gives the keys back: the arrows are the part's. -->

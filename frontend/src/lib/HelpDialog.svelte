@@ -15,7 +15,8 @@
     ["Arrows (⇧ ×10)", "Move the selection or the part; with neither, step frames"],
     ["⌫", "Delete the selection or the part"],
     [", / .", "Previous · next frame"],
-    ["< / >", "Previous · next slice"],
+    ["< / >", "Previous · next slice. In 3D they move the cut"],
+    ["⌥↑ / ⌥↓ (⇧ ×10)", "Move the part deeper · nearer"],
     ["P / N", "Play · onion skin"],
     ["T / ⇧T", "Turn to the next side · to the opposite side"],
     ["⇧N", "Show the slices either side"],
@@ -70,10 +71,10 @@
         at any angle. Drag beside the cut to turn the sprite, and drag the outline to move the cut.
       </p>
       <p>
-        A part you add begins on the slice in hand. Select the part and press &lt; or &gt; to move
-        it nearer or deeper, or turn the sprite and drag the part from another side. In 3D the
-        selected part shows through whatever covers it, and
-        <em>Transparency</em> above the canvas sets how clearly.
+        A part you add begins on the slice you are at. Select the part and press ⌥↑ or ⌥↓ to move it
+        deeper or nearer, or turn the sprite and drag the part from another side. The cut and the
+        slice you look at stay where they are. In 3D the selected part shows through whatever covers
+        it, and <em>Transparency</em> above the canvas sets how clearly.
       </p>
       <p>
         Turning changes only what you see. To store the slices from another side, choose

@@ -10,15 +10,15 @@
   // stays in sight from every side. Cut across, it shows its inside, where a hole through its
   // skin or a wall that stops short is seen as no one slice shows it. The cut is moved by its
   // dashed line or the slider, and unless the eye is shut it is what is drawn on: the canvas turns
-  // to the side it is cut from, and the slice it is at is the one in hand.
+  // to the side it is cut from, and goes to the slice it is at.
   import Eye from "@lucide/svelte/icons/eye";
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import Maximize from "@lucide/svelte/icons/maximize";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
-  import { depthOf, sideOfWay, sliceFrom, sliceOf, slicePath, type Way } from "dab-core";
+  import { depthOf, levelOf, sideOfWay, sliceFrom, type Way } from "dab-core";
   import { untrack } from "svelte";
 
-  import { editor, selectNode, turnTo, unturnable } from "./editor.svelte";
+  import { editor, lookAtSlice, stageSlice, turnTo, unturnable } from "./editor.svelte";
   import { twoFingers, zoomAndPan } from "./gestures";
   import IconButton from "./IconButton.svelte";
   import Panel from "./Panel.svelte";
@@ -62,20 +62,19 @@
     });
   });
 
-  /** Moved, it takes the slice it is at in hand; another slice in hand, it goes there. */
+  /** Moved, the canvas goes to the slice it is at; gone to another there, it follows. */
   function cutAt(at: number) {
     if (!cut) return;
     cut = { face: cut.face, at };
     if (!inHand) return;
-    const n = sliceFrom(editor.sprite, editor.side, at - layersBefore());
     // Past the sprite's own slices there is only what its parts reach out with.
-    if (n >= 0 && n < depthOf(editor.sprite)) selectNode(n ? slicePath(n) : []);
+    lookAtSlice(sliceFrom(editor.sprite, editor.side, at - layersBefore()));
   }
   const way = $derived(wayNow());
-  /** The slice in hand, as the cut counts them. */
+  /** The slice the canvas is at, as the cut counts them. */
   const drawn = $derived.by(() => {
-    const n = editor.path.length ? sliceOf(editor.path) : 0;
-    return n === null ? null : layersBefore() + sliceFrom(editor.sprite, editor.side, n);
+    if (levelOf(editor.path) !== null) return null;
+    return layersBefore() + sliceFrom(editor.sprite, editor.side, stageSlice());
   });
   $effect(() => {
     const at = drawn;
