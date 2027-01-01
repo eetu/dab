@@ -137,7 +137,7 @@ export const toolMore = ({ id, more = [] }: ToolEntry): More[] =>
     ? [
         goesThrough()
           ? [id === "select" ? "M" : "⇧M", "this slice only"]
-          : ["⇧M", "through every slice"],
+          : ["⇧M", "selects through"],
         ...more,
       ]
     : more;

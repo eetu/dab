@@ -36,6 +36,14 @@ export function playLength(node: SpriteBody = activeNode()): number {
  *  — unless its colours cycle, which is the point of cycling them. */
 export const canPlay = (node: SpriteBody = activeNode()): boolean => playLength(node) > 1;
 
+/** Why there is nothing to play, or null. */
+export const noPlay = (node: SpriteBody = activeNode()): string | null =>
+  canPlay(node)
+    ? null
+    : node.frames.length > 1
+      ? `${editor.animation} has only one frame`
+      : "only one frame";
+
 /** The frame on screen: the play head while playing, the frame being edited
  *  otherwise — so stopping puts you back where you were drawing. */
 export function shownFrame(node: SpriteBody = activeNode()): number {

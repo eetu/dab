@@ -113,20 +113,49 @@ test("the eraser takes a decal off, and what is under it is as it was", () => {
   expect(shared()).toEqual(HULL().frames[0]);
 });
 
-test("the drawing and the other variants never get a decal, nor lose one", () => {
+test("the drawing and the other variants never get a decal, nor lose one", async () => {
   paint([[0, 0]], true);
   expect(shared()[0]).toBe("BAAA");
   expect(rust()).toEqual(["r...", "....", "...."]);
   expect(editor.status).toContain("decal over this");
-  // Another variant shown has the drawing in hand, whatever the last one had.
+  // Another variant shown has the drawing in hand, and so has the first once it is back.
   drawDecals(true);
   editor.variant = "steel";
   expect(decalsNow()).toBeNull();
   paint([[1, 0]], true);
   expect(shared()[0]).toBe("BBAA");
   expect(editor.sprite.decals?.steel).toBeUndefined();
+  await sleep(20);
   editor.variant = "rusted";
-  expect(decalsNow()).toBe("rusted");
+  await sleep(20);
+  expect(decalsNow()).toBeNull();
+});
+
+test("the status bar says that only one variant is drawn on, and stops it", async () => {
+  const stop = () =>
+    [...host.querySelectorAll<HTMLButtonElement>(".status button")].find(
+      (b) => b.textContent?.trim() === "Stop",
+    );
+  expect(stop()).toBeUndefined();
+  drawDecals(true);
+  await sleep(20);
+  expect(stop()!.parentElement!.textContent).toContain("Drawing only in rusted");
+  stop()!.click();
+  await sleep(20);
+  expect([decalsNow(), stop()]).toEqual([null, undefined]);
+});
+
+test("a borrowed part has no decals of its own here, and says so", async () => {
+  const hull = { ...HULL(), parts: [{ name: "wheel", use: "wheel", x: 0, y: 0 }] };
+  loadSprite(structuredClone(hull), "hull.json");
+  editor.variant = "rusted";
+  selectNode(["wheel"]);
+  drawDecals(true);
+  expect(decalsNow()).toBeNull();
+  expect([editor.status, editor.statusBad]).toEqual([
+    "wheel draws wheel — open that sprite to change it",
+    true,
+  ]);
 });
 
 test("a fill takes the panel that is seen, up to the decals on it", () => {

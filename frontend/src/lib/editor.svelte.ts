@@ -8,6 +8,7 @@ export {
   appendToAnimation,
   canPlay,
   moveAnimation,
+  noPlay,
   playLength,
   removeAnimation,
   renameAnimation,
@@ -41,6 +42,7 @@ export {
   clearDecals,
   decalsIn,
   drawDecals,
+  letGoOfDecals,
   noDecals,
   ownColours,
   pickOwn,
@@ -116,6 +118,7 @@ export {
   renameChar,
   setColour,
   setMaterial,
+  unusedNow,
 } from "./editor/palette.svelte";
 export {
   addPart,

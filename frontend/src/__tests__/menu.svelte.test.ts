@@ -8,7 +8,14 @@ import { mount, unmount } from "svelte";
 import { beforeEach, expect, test } from "vitest";
 
 import App from "../App.svelte";
-import { copySelection, editor, loadSprite, selectBox, selectNode } from "../lib/editor.svelte";
+import {
+  clipboard,
+  copySelection,
+  editor,
+  loadSprite,
+  selectBox,
+  selectNode,
+} from "../lib/editor.svelte";
 import { closeMenu, menu, openMenu } from "../lib/menu.svelte";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -356,4 +363,62 @@ test("the root parts row answers for the sprite itself", async () => {
   expect(labels.some((l) => l.startsWith("Canvas size"))).toBe(true);
   expect(labels.some((l) => l.startsWith("Select all"))).toBe(true);
   expect(labels.some((l) => l.startsWith("Add part"))).toBe(true);
+});
+
+/** The menu that a right-click on `el` opens, by its labels. */
+const menuOf = async (el: Element | null | undefined) => {
+  const { x, y, width, height } = el!.getBoundingClientRect();
+  const at = { clientX: x + width / 2, clientY: y + height / 2 };
+  el!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, ...at }));
+  await sleep(20);
+  return new Map(menu.items.flatMap((i) => ("label" in i ? [[i.label, i] as const] : [])));
+};
+
+test("the sprite's row acts on the sprite with a part in hand", async () => {
+  selectNode(["door"]);
+  await sleep(20);
+  const items = await menuOf(app.host.querySelector("ul li"));
+  items.get("Canvas size…")!.run();
+  await sleep(40);
+  expect(editor.path).toEqual([]);
+  expect(items.get("Flip vertical")!.hint).toBe("not with parts");
+});
+
+test("a part's row under the frames has the part's menu", async () => {
+  const names = [...(await menuOf(app.host.querySelector(".tree li:nth-child(2)"))).keys()];
+  expect(menu.title).toBe("door");
+  closeMenu();
+  const track = app.host.querySelector('.timeline [title="door"]');
+  expect([...(await menuOf(track)).keys()]).toEqual(names);
+  expect(menu.title).toBe("door");
+  closeMenu();
+  const cel = app.host.querySelector(".timeline .cel");
+  expect([...(await menuOf(cel)).keys()]).toEqual(names);
+});
+
+test("a swatch's menu opens the picker, and a colour used on any slice is in use", async () => {
+  loadSprite(
+    {
+      ...{ name: "deep", w: 2, h: 1, frames: [["AA"]] },
+      palette: { A: "#ff0000", B: "#00ff00", C: "#0000ff" },
+      slices: [{ frames: [["BB"]] }],
+    },
+    "deep.json",
+  );
+  for (const path of [[], ["#1"]]) {
+    selectNode(path);
+    await sleep(30);
+    const unused = [...app.host.querySelectorAll<HTMLElement>(".cell.unused")];
+    expect(unused.map((el) => el.dataset.swatch)).toEqual(["C"]);
+  }
+  const items = await menuOf(app.host.querySelector('[data-swatch="B"]'));
+  items.get("Edit the colour…")!.run();
+  await sleep(40);
+  expect(document.querySelector(".pop .sv")).toBeTruthy();
+});
+
+test("with nothing copied, Paste is greyed and says why", async () => {
+  clipboard.stamp = null;
+  const items = await menuOf(app.host.querySelector("[data-testid=canvas]"));
+  expect(items.get("Paste here")).toMatchObject({ disabled: true, hint: "nothing copied" });
 });

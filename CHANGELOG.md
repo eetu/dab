@@ -34,7 +34,8 @@ Notable changes to `@anarkisti/dab`. The format follows
 - ⇧T turns to the opposite side.
 - **Draw on one variant alone.** With a variant shown, tick _Draw only in_ under the palette (D) and
   what you draw is that variant's own: rust, lettering, a stripe. The eraser brings back what is under
-  it, and the other variants never change. The variant can have colours of its own for it, which stay
+  it, and the other variants never change. The status bar says so for as long as it is on, and showing
+  another variant ends it. The variant can have colours of its own for it, which stay
   out of the palette. In the file these are `decals`; the MCP tools that draw, `read_frame` and
   `palette` take `variant` for the same, and core draws them wherever it takes a variant.
 - **Hold C to compare a variant with the palette.** The palette's own colours slide out over half of
@@ -60,11 +61,19 @@ Notable changes to `@anarkisti/dab`. The format follows
 - **Select through is a switch in the row above the canvas**, for Select and Move alike, rather than a
   button in the tool rail. ⇧M turns it on and M goes back to one slice; Select's icon and the
   letter on it show which.
+- Revert is always in the header, greyed while there is nothing to go back to, so Undo and Redo stay
+  where they are.
+- **More in the right-click menus:** a part's row under the frames has the same menu as in the list, a
+  colour's menu opens the colour picker, and Paste is greyed when nothing has been copied.
 - Shorter tooltips, and _How dab works_ rewritten.
 - _Mirror…_ on what is selected keeps either half, whichever of the two the selection is on.
 
 ### Fixed
 
+- A colour that only another slice is drawn in no longer counts as unused in the palette.
+- The menu on the sprite's own row changes the sprite, not the part that is in hand.
+- Part names are no longer cut short by the name of the sprite they borrow.
+- Play says that the animation has only one frame, not the sprite.
 - The list of parts under the frames stays when you step from the front to the slices behind it.
 - A pencil stroke that starts on a cell of its own colour can be undone.
 - After a reload, unsaved work on a sprite that has moved to another folder opens as that sprite, not as a

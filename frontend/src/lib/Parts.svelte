@@ -30,24 +30,19 @@
     addSlice,
     cutFileFrom,
     DEEPER,
-    duplicatePart,
     editor,
     flipNode,
     frameOf,
     inDepth,
-    inlinePart,
-    movePart,
+    onSlices,
     pathKey,
     pickAllParts,
     pickNode,
     placePart,
     removeLevel,
-    removePart,
-    removePickedParts,
     removeSlice,
     rename,
     renameLevel,
-    renamePart,
     renameSlice,
     resolvePart,
     selectAll,
@@ -57,13 +52,13 @@
     stackSlices,
     unstackable,
     unturnable,
-    usePartInstead,
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import { type MenuItem, openMenu } from "./menu.svelte";
   import { openMirror } from "./mirror.svelte";
   import { openLevelDialog } from "./newlevel.svelte";
   import { openPartDialog } from "./partdialog.svelte";
+  import { partItems } from "./partmenu.svelte";
   import { openResize } from "./resize.svelte";
   import Thumbnail from "./Thumbnail.svelte";
 
@@ -109,118 +104,12 @@
   const mirroredBy = (flip: Flip) =>
     `Mirrored ${[...flip].map((k) => SWAPPED[k as keyof typeof SWAPPED]).join(", ")}`;
 
-  function siblingIndex(path: string[]): { i: number; of: number } {
-    const key = pathKey(path.slice(0, -1));
-    const sibs = rows.filter((r) => r.path.length && pathKey(r.path.slice(0, -1)) === key);
-    return { i: sibs.findIndex((r) => pathKey(r.path) === pathKey(path)), of: sibs.length };
-  }
-
   /** What a row's picker says: a frame, follow, an animation it plays, or ""
    *  — auto, which plays the animation being played if the part has it. */
   const shownOf = (path: string[]) => editor.shown[pathKey(path)] ?? "";
 
   /** The frame a row's picture shows — the one it is drawn at on the canvas. */
   const shownFrame = (row: Row) => (row.node ? frameOf(row.path, row.node) : 0);
-
-  /** One part's verbs. Renaming lives here rather than as a field on the row:
-   *  it is rare, and a text input per part is a lot of row for it. */
-  function itemsFor(row: Row): MenuItem[] {
-    const at = siblingIndex(row.path);
-    const name = row.path.at(-1)!;
-    const use = row.part && isPartRef(row.part) ? row.part.use : null;
-    // Picked with others, the row's menu leads with what applies to all of
-    // them — the same set the arrows and a drag on the canvas move.
-    const many = editor.picked.length > 1 && editor.picked.includes(pathKey(row.path));
-    return [
-      ...(many
-        ? [
-            {
-              label: `Remove the ${editor.picked.length} picked`,
-              hint: editor.picked.map((k) => k.split("/").at(-1)).join(", "),
-              danger: true,
-              run: removePickedParts,
-            } satisfies MenuItem,
-            { kind: "separator" } satisfies MenuItem,
-          ]
-        : []),
-      // A borrowed part is a window onto another document. You cannot edit it
-      // through the window — the undo stack holds one sprite — so the offers
-      // are: go there, look through a different window, or take your own copy.
-      ...(use
-        ? [
-            ...(onopensprite
-              ? [
-                  {
-                    label: `Open ${use}`,
-                    run: () => onopensprite(use),
-                  } satisfies MenuItem,
-                ]
-              : []),
-            {
-              label: "Draw a different sprite…",
-              hint: `now ${use}`,
-              run: async () => {
-                const to = await ask({
-                  title: `What should ${name} draw?`,
-                  label: "Sprite",
-                  value: use,
-                  note: "The name of a sprite in this folder.",
-                  confirm: "Point it there",
-                });
-                const pick = to?.trim();
-                if (!pick) return;
-                if (!resolvePart(pick)) {
-                  editor.status = `${pick} is not in this folder`;
-                  editor.statusBad = true;
-                  return;
-                }
-                usePartInstead(row.path, pick);
-              },
-            } satisfies MenuItem,
-            {
-              label: "Stop borrowing, keep the pixels",
-              run: () => inlinePart(row.path),
-            } satisfies MenuItem,
-            { kind: "separator" as const },
-          ]
-        : []),
-      {
-        label: "Rename…",
-        run: async () => {
-          const to = await ask({
-            title: "Rename part",
-            label: "Name",
-            value: name,
-            note: "A game finds the part by this name.",
-            confirm: "Rename",
-          });
-          if (to) renamePart(row.path, to);
-        },
-      },
-      { kind: "separator" },
-      {
-        label: "Draw earlier",
-        disabled: at.i <= 0,
-        run: () => movePart(row.path, at.i - 1),
-      },
-      {
-        label: "Draw later",
-        disabled: at.i >= at.of - 1,
-        run: () => movePart(row.path, at.i + 1),
-      },
-      { kind: "separator" },
-      ...(ondetach && row.part && !isPartRef(row.part)
-        ? [
-            {
-              label: "Detach to sprite…",
-              run: () => ondetach(row.path),
-            } satisfies MenuItem,
-          ]
-        : []),
-      { label: "Duplicate", run: () => duplicatePart(row.path) },
-      { label: "Remove", danger: true, run: () => removePart(row.path) },
-    ];
-  }
 
   function setShown(path: string[], value: string) {
     const key = pathKey(path);
@@ -234,6 +123,12 @@
    *  excluded by two separate guards — which made the thing you are drawing the
    *  only thing you could not act on. */
   function rootItems(): MenuItem[] {
+    /** With a part or a level in hand, the sprite is taken up first: it is the one the row names. */
+    const onSprite = (run: () => unknown) => () => {
+      if (editor.path.length && !onSlices()) selectNode([]);
+      run();
+    };
+    const parted = !!editor.sprite.parts?.length;
     return [
       {
         label: "Rename…",
@@ -257,24 +152,29 @@
             } satisfies MenuItem,
           ]
         : []),
-      { label: "Canvas size…", hint: `${editor.sprite.w}×${editor.sprite.h}`, run: openResize },
+      {
+        label: "Canvas size…",
+        hint: `${editor.sprite.w}×${editor.sprite.h}`,
+        run: onSprite(openResize),
+      },
       { kind: "separator" },
       {
         label: "Flip horizontal",
-        hint: editor.sprite.parts?.length ? "not with parts" : undefined,
-        disabled: !!editor.sprite.parts?.length,
-        run: () => flipNode("h"),
+        hint: parted ? "not with parts" : undefined,
+        disabled: parted,
+        run: onSprite(() => flipNode("h")),
       },
       {
         label: "Flip vertical",
-        disabled: !!editor.sprite.parts?.length,
-        run: () => flipNode("v"),
+        hint: parted ? "not with parts" : undefined,
+        disabled: parted,
+        run: onSprite(() => flipNode("v")),
       },
-      { label: "Mirror…", hint: "one half over the other", run: openMirror },
+      { label: "Mirror…", run: onSprite(openMirror) },
       { kind: "separator" },
       {
         label: "Select all",
-        run: selectAll,
+        run: onSprite(selectAll),
       },
       {
         label: "Select all parts",
@@ -282,9 +182,9 @@
         disabled: rows.length < 2,
         run: pickAllParts,
       },
-      { label: "Add part…", run: openPartDialog },
-      { label: "New level…", hint: "another size", run: openLevelDialog },
-      { label: `Add a slice ${DEEPER[editor.side]}`, hint: "depth", run: () => addSlice() },
+      { label: "Add part…", run: onSprite(openPartDialog) },
+      { label: "New level…", run: onSprite(openLevelDialog) },
+      { label: `Add a slice ${DEEPER[editor.side]}`, run: () => addSlice() },
       ...(inDepth() ? depthItems() : []),
       ...(ondiscard
         ? [
@@ -424,6 +324,7 @@
       {@const key = pathKey(row.path)}
       {@const ref = row.part && isPartRef(row.part)}
       {@const missing = ref && !row.node}
+      {@const picksFrame = !!row.node && row.node.frames.length > 1 && key !== active}
       {#if !row.path.length || !folded}<li
           class:on={key === active}
           class:picked={key !== active && editor.picked.length > 1 && editor.picked.includes(key)}
@@ -433,7 +334,7 @@
             openMenu(
               e,
               row.part ? row.path.join("/") : editor.sprite.name,
-              row.part ? itemsFor(row) : rootItems(),
+              row.part ? partItems(row.path, { onopensprite, ondetach }) : rootItems(),
             )}
         >
           <button
@@ -476,7 +377,12 @@
             {#if !row.path.length && ondiscard}<span class="size" title="Never saved">
                 draft
               </span>{/if}
-            {#if ref}<span class="tag" title={`Borrowed from ${(row.part as { use: string }).use}`}>
+            <!-- A frame picker leaves no room for the tag: the dashes round the picture and the tooltip
+               say it then. -->
+            {#if ref && !picksFrame}<span
+                class="tag"
+                title={`Borrowed from ${(row.part as { use: string }).use}`}
+              >
                 {(row.part as { use: string }).use}
               </span>{/if}
             {#if missing}<span class="bad" title="No sprite in this folder has that name">
@@ -484,7 +390,7 @@
               </span>{/if}
           </button>
 
-          {#if row.node && row.node.frames.length > 1 && key !== active}
+          {#if picksFrame && row.node}
             <select
               class="frame"
               title="Frame or animation to show. Auto follows the sprite"
@@ -586,7 +492,8 @@
               <IconButton
                 size="sm"
                 label={`Actions for ${row.path.at(-1)}`}
-                onclick={(e) => openMenu(e, row.path.join("/"), itemsFor(row))}
+                onclick={(e) =>
+                  openMenu(e, row.path.join("/"), partItems(row.path, { onopensprite, ondetach }))}
               >
                 <Ellipsis size={13} />
               </IconButton>
@@ -796,12 +703,17 @@
     outline: 1px dashed var(--halo-text-light);
     outline-offset: 1px;
   }
-  .name {
+  /* The name has the room first, and the tag what that leaves. */
+  .name,
+  .tag {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .tag {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: max-content;
     font-size: 0.62rem;
     padding: 0 0.25rem;
     border: 1px solid var(--halo-border);

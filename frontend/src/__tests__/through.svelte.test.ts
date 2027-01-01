@@ -273,7 +273,10 @@ test("M selects on this slice, ⇧M through every one, and the button in the rai
   const button = () => host.querySelector<HTMLButtonElement>('.rail [aria-label="Select"]')!;
   const shown = () => [button().querySelector(".key")!.textContent, button().title.split("\n")[0]];
   const says = "Select: takes a box of pixels, to move, copy or delete";
-  expect(shown()).toEqual(["⇧m", `${says}, on every slice (⇧M)`]);
+  expect(shown()).toEqual([
+    "⇧m",
+    "Select through: takes a box of pixels, to move, copy or delete, on every slice (⇧M)",
+  ]);
   const icon = button().querySelector("svg")!.innerHTML;
   pillar();
   press("m");
@@ -311,18 +314,20 @@ test("the switch is above the canvas, for Move too, greyed on a part and gone on
     [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Depth"] button')].find(
       (b) => b.textContent!.trim() === "Select through",
     ) ?? null;
-  for (const [tool, on] of [
-    ["move", "true"],
-    ["pencil", "false"],
-    ["select", "true"],
-  ] as const) {
+  // As the rail has it: with the pencil in hand, what Select is to do next.
+  for (const tool of ["move", "pencil", "select"] as const) {
     setTool(tool);
     await sleep(20);
-    expect(button()!.ariaPressed).toBe(on);
+    expect(button()!.ariaPressed).toBe("true");
   }
+  setTool("pencil");
   button()!.click();
   await sleep(20);
-  expect([editor.through, button()!.ariaPressed]).toEqual([false, "false"]);
+  expect([editor.tool, editor.through, button()!.ariaPressed]).toEqual(["pencil", false, "false"]);
+  button()!.click();
+  await sleep(20);
+  expect([editor.tool, editor.through, button()!.ariaPressed]).toEqual(["select", true, "true"]);
+  setThrough(false);
   const part = { name: "lid", x: 0, y: 0, w: 1, h: 1, palette: { A: "#ff0000" }, frames: [["A"]] };
   loadSprite({ ...deep(), parts: [part] }, "deep.json");
   selectNode(["lid"]);

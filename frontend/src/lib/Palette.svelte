@@ -16,7 +16,6 @@
     PALETTE_CHARS,
     readPaletteFile,
     TRANSPARENT,
-    unusedChars,
     variantNames,
     writePaletteFile,
   } from "dab-core";
@@ -68,6 +67,7 @@
     setColour,
     setMaterial,
     setPlaying,
+    unusedNow,
   } from "./editor.svelte";
   import { downloadBytes } from "./files";
   import IconButton from "./IconButton.svelte";
@@ -80,7 +80,7 @@
   // parent the consumer may not have.
   const node = $derived(activeNode());
   const entries = $derived(Object.entries(node.palette));
-  const unused = $derived(new Set(unusedChars(node)));
+  const unused = $derived(new Set(unusedNow()));
   const variants = $derived(variantNames(node));
 
   // While a variant is on screen the panel IS that variant: what a swatch shows is what the
@@ -311,6 +311,13 @@
     at = el.getBoundingClientRect();
   }
 
+  /** The same from a menu: the picker opens at the colour's swatch. */
+  function pickAtSwatch(of: "swatch" | "own", ch: string, variant: string | null = look) {
+    const cells = list?.parentElement?.querySelectorAll<HTMLElement>(`[data-${of}]`) ?? [];
+    const cell = [...cells].find((el) => el.dataset[of] === ch);
+    if (cell) pick(ch, cell, variant);
+  }
+
   // Reordering, by dragging a swatch.
   //
   // The swatch is the handle because it is the row's identity, and because the
@@ -399,6 +406,10 @@
     const send = sendable.get(ch) ?? [];
     const clash = clashes.get(ch);
     return [
+      {
+        label: look ? `Edit the colour in ${look}…` : "Edit the colour…",
+        run: () => pickAtSwatch("swatch", ch),
+      },
       ...(look
         ? [
             {
@@ -410,15 +421,11 @@
             } satisfies MenuItem,
             {
               label: "Edit the palette's colour…",
-              run: () => {
-                const cells = [...(list?.querySelectorAll<HTMLElement>("[data-swatch]") ?? [])];
-                const cell = cells.find((el) => el.dataset.swatch === ch);
-                if (cell) pick(ch, cell, null);
-              },
+              run: () => pickAtSwatch("swatch", ch, null),
             } satisfies MenuItem,
-            { kind: "separator" as const },
           ]
         : []),
+      { kind: "separator" as const },
       { label: "Rename character…", hint: ch, run: () => (renaming = ch) },
       { label: "Material…", hint: node.materials?.[ch] ?? "none", run: () => editMaterial(ch) },
       {
@@ -462,6 +469,11 @@
   function ownItems(ch: string): MenuItem[] {
     const here = decalsIn(ch);
     return [
+      {
+        label: "Edit the colour…",
+        run: () => pickAtSwatch("own", ch),
+      },
+      { kind: "separator" },
       { label: "Rename character…", hint: ch, run: () => (pickOwn(ch), (renaming = ch)) },
       {
         label: "Material…",
@@ -682,6 +694,7 @@
             oncontextmenu={(e) => openMenu(e, `Colour ${ch}, only in ${look}`, ownItems(ch))}
             title={`${ch} — ${hex}, only in ${look}${node.materials?.[ch] ? ` · ${node.materials[ch]}` : ""}`}
             aria-label={`Colour ${ch}, ${hex}, only in ${look}`}
+            data-own={ch}
           >
             <span class="tag" class:dark={light(hex)}>{ch}</span>
           </button>

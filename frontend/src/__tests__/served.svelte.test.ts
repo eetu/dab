@@ -445,11 +445,11 @@ test("Revert goes back to the file as it was opened, and after a reload still do
     row(app.host).click();
     await sleep(60);
     expect(editor.file).toBe("sign.json");
-    expect(revert(app.host)).toBeUndefined();
+    expect(revert(app.host)).toHaveProperty("disabled", true);
     draw("BB");
     await sleep(600);
     expect(disk()).toEqual(["BB"]);
-    expect(revert(app.host)).toBeTruthy();
+    expect(revert(app.host)).toHaveProperty("disabled", false);
 
     app.stop();
     app = await mountApp();

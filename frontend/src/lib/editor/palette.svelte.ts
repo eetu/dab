@@ -24,6 +24,11 @@ import { commit, commitColours } from "./history.svelte";
 import { editor } from "./state.svelte";
 import { activeNode, allNodes, blocked, colourPath, pathKey } from "./tree.svelte";
 
+/** The colours that nothing of the node in hand is drawn in: on none of its slices, whichever one is
+ *  drawn on, and in no decal. */
+export const unusedNow = (): string[] =>
+  unusedChars(nodeAt(editor.sprite, colourPath()) ?? activeNode());
+
 /**
  * Drop every palette entry no frame uses — one edit, one undo.
  *
@@ -33,8 +38,7 @@ import { activeNode, allNodes, blocked, colourPath, pathKey } from "./tree.svelt
  * only has 69 characters to spend.
  */
 export function removeUnusedColours(): number {
-  const node = nodeAt(editor.sprite, colourPath()) ?? activeNode();
-  const dead = unusedChars(node);
+  const dead = unusedNow();
   if (!dead.length || blocked()) return 0;
   commitColours((n) =>
     refreshCycles(

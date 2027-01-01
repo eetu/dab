@@ -14,7 +14,6 @@ import {
   type SpriteFile,
   stampRows,
   TRANSPARENT,
-  unusedChars,
   withNode,
 } from "dab-core";
 import { SvelteMap } from "svelte/reactivity";
@@ -22,6 +21,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { closeMenu } from "../menu.svelte";
 import { commitOver } from "./history.svelte";
 import { lift, type Lifted, putDown, withImages } from "./lift";
+import { unusedNow } from "./palette.svelte";
 import {
   cellsNow,
   dropFloat,
@@ -534,7 +534,7 @@ export function applyTurn() {
   // The aftermath, said out loud. A second spin of the same pixels replaces the
   // last spin's blends and orphans them — the palette menu can sweep those, but
   // only if you know they are there.
-  const dead = unusedChars(activeNode()).length;
+  const dead = unusedNow().length;
   editor.status =
     `turned${spun > 1 ? ` ${spun} frames` : ""}${added ? ` — ${added} colour${added > 1 ? "s" : ""} added` : ""}` +
     (dead ? ` · ${dead} unused (the palette's ⋯ removes them)` : "");

@@ -78,7 +78,7 @@ test("Revert puts back what was saved, clears the draft with it, and is one step
   const { recallDraft } = await import("../lib/persist");
   expect(recallDraft()).toBe(null);
   // And with nothing unsaved, there is nothing to revert.
-  expect(revertButton(app.host)).toBeUndefined();
+  expect(revertButton(app.host)?.disabled).toBe(true);
 
   undoEdit();
   expect(editor.sprite.frames[0]).toEqual(["AABB", "BBBB"]);
@@ -90,7 +90,7 @@ test("a sprite that has never been saved has nothing to go back to, and says so"
   const button = revertButton(app.host);
   expect(button).toBeTruthy();
   expect(button?.disabled).toBe(true);
-  expect(button?.title).toContain("never been written");
+  expect(button?.title).toContain("Never saved");
 });
 
 test("with no unsaved change there is nothing to revert", async () => {
@@ -98,9 +98,10 @@ test("with no unsaved change there is nothing to revert", async () => {
   loadSprite(structuredClone(SAVED), "car.json");
   await sleep(60);
   expect(editor.dirty).toBe(false);
-  expect(revertButton(app.host)).toBeUndefined();
+  expect(revertButton(app.host)?.disabled).toBe(true);
+  expect(revertButton(app.host)?.title).toContain("No change");
 
-  // One stroke, and the way out appears. With the pencil: the tool is a desk
+  // One stroke, and there is a way back. With the pencil: the tool is a desk
   // pref, so a file before this one can leave the eraser armed, and erasing an
   // empty cell is no change at all.
   editor.tool = "pencil";

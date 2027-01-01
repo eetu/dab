@@ -29,12 +29,12 @@
     addFrame,
     appendToAnimation,
     beginTurn,
-    canPlay,
     duplicateFrame,
     editor,
     frameOf,
     moveAnimation,
     moveFrame,
+    noPlay,
     pathKey,
     perspective,
     readOnly,
@@ -55,7 +55,10 @@
   import { type MenuItem, openMenu } from "./menu.svelte";
   import Panel from "./Panel.svelte";
   import { panels, toggleFold } from "./panels.svelte";
+  import { type PartFiles, partItems } from "./partmenu.svelte";
   import Thumbnail from "./Thumbnail.svelte";
+
+  let files: PartFiles = $props();
 
   // The strip belongs to the node being edited: a part has its own frames, which
   // is the whole reason a door can be open while the body is dented.
@@ -484,9 +487,9 @@
       <IconButton
         size="sm"
         active={editor.playing}
-        disabled={!canPlay(node)}
+        disabled={!!noPlay(node)}
         label={editor.playing ? "Stop" : "Play"}
-        hint={canPlay(node) ? "Play on the canvas (P)" : "Only one frame"}
+        hint={noPlay(node) ? `Nothing to play: ${noPlay(node)}` : "Play on the canvas (P)"}
         onclick={() => setPlaying(!editor.playing)}
       >
         {#if editor.playing}<Pause size={13} />{:else}<Play size={13} />{/if}
@@ -588,6 +591,8 @@
             style:grid-row={row}
             style:padding-left={`${0.4 + t.depth * 0.6}rem`}
             title={t.path.join("/")}
+            oncontextmenu={(e) => openMenu(e, t.path.join("/"), partItems(t.path, files))}
+            role="presentation"
           >
             <span class="label">{name}</span>
           </div>
@@ -607,6 +612,7 @@
               onpointerenter={() => (linked = i)}
               onpointerleave={() => (linked === i ? (linked = null) : null)}
               onclick={() => drawCel(t, f)}
+              oncontextmenu={(e) => openMenu(e, t.path.join("/"), partItems(t.path, files))}
             >
               {#if t.node}
                 <Thumbnail

@@ -66,6 +66,7 @@
     history,
     holdingWork,
     inDepth,
+    letGoOfDecals,
     loadSprite,
     looksApart,
     marks,
@@ -817,6 +818,20 @@
     say(`reverted to ${base.file ?? "the last saved state"} — undo takes it back`);
   }
 
+  /** Open the sprite that a part borrows. */
+  function onopensprite(name: string) {
+    const file = usedFile(
+      name,
+      here(),
+      entries.map((e) => e.file),
+    );
+    const entry = entries.find((e) => e.file === file);
+    if (entry) open(entry);
+    else say(`${name} is not in this folder`);
+  }
+
+  $effect(letGoOfDecals);
+
   /**
    * Promote a part into a sprite of its own, and point the part at it.
    *
@@ -1474,19 +1489,20 @@
           {folder ? `Folder: ${folder.name}` : "Open folder…"}
         </button>
       {/if}
-      <!-- Only while there is something to throw away, and only when there is
-           somewhere to throw it back to. Undo is the answer within a session;
-           this is the answer after a reload, when the draft came back and the
-           undo stack did not. -->
-      {#if savedName || (editor.dirty && !saveState)}
-        <button
-          onclick={revert}
-          disabled={!savedName}
-          title={savedName ? `Back to ${savedName}` : "It has never been written"}
-        >
-          Revert
-        </button>
-      {/if}
+      <!-- Greyed while there is nothing to throw away, or nowhere to throw it back
+           to. Undo is the answer within a session; this is the answer after a
+           reload, when the draft came back and the undo stack did not. -->
+      <button
+        onclick={revert}
+        disabled={!savedName}
+        title={savedName
+          ? `Back to ${savedName}`
+          : editor.dirty && !saveState
+            ? "Never saved: nothing to go back to"
+            : "No change since it was opened"}
+      >
+        Revert
+      </button>
       <button onclick={() => (exporting = true)} title="A PNG of this frame, or a GIF of the run">
         Export…
       </button>
@@ -1544,16 +1560,7 @@
       onnew={startNew}
       onopendraft={(id) => void openDraftById(id)}
       ondiscarddraft={(id) => void discardDraft(id)}
-      onopensprite={(name) => {
-        const file = usedFile(
-          name,
-          here(),
-          entries.map((e) => e.file),
-        );
-        const entry = entries.find((e) => e.file === file);
-        if (entry) open(entry);
-        else say(`${name} is not in this folder`);
-      }}
+      {onopensprite}
     />
   {/if}
 
@@ -1565,7 +1572,7 @@
   <!-- Across, under the canvas: a timeline is horizontal and a rail is not. The
        animations are lanes inside it, under the frames they name. -->
   {#if showing("dock")}
-    <div class="dock"><Frames /></div>
+    <div class="dock"><Frames {onopensprite} ondetach={detach} /></div>
   {/if}
 
   <!-- Subject: what you are working on — the sprite or part in hand and its
@@ -1592,6 +1599,14 @@
       <span class="afloat" data-testid="afloat">
         Floating
         <button title="Leave the paste here" onclick={dropPaste}>Drop</button>
+      </span>
+    {/if}
+    {#if decalsNow()}
+      <span class="afloat">
+        Drawing only in {decalsNow()}
+        <button title="Draw in every variant again (D)" onclick={() => drawDecals(false)}>
+          Stop
+        </button>
       </span>
     {/if}
     <span class="msg" class:bad={editor.statusBad}>{editor.status}</span>

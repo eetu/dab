@@ -20,7 +20,7 @@
     ["P / N", "Play · onion skin"],
     ["T / ⇧T", "Turn to the next side · to the opposite side"],
     ["⇧N", "Show the slices before and after"],
-    ["M / ⇧M", "Select on this slice · through every slice"],
+    ["M / ⇧M", "Select on this slice · Select through: on every slice"],
     ["X", "Mirror"],
     ["C (hold)", "Compare the variant with the palette"],
     ["D", "Draw only in the variant shown"],

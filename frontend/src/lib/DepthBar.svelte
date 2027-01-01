@@ -16,7 +16,6 @@
 
   import {
     editor,
-    goesThrough,
     halvesNow,
     inDepth,
     marks,
@@ -24,10 +23,12 @@
     noNeighbours,
     noThrough,
     nudgePart,
+    onSlices,
     partBox,
     perspective,
     pickedPaths,
     pickUnlike,
+    setThrough,
     slicesBeside,
     stageSlice,
     stepSlice,
@@ -62,6 +63,9 @@
       takes: numbered(from) + (to > from ? `–${to}` : ""),
     };
   });
+
+  /** As the button in the rail has it: with the pencil in hand, what Select and Move are to do next. */
+  const through = $derived(editor.through && onSlices());
 
   /** Whether a picture in 3D is in sight, turned on the canvas or in its panel. */
   const in3D = $derived(isTurned() || (!panels.folded.voxels && showing("right")));
@@ -149,11 +153,11 @@
           </button>
         {/if}
         <button
-          class:on={goesThrough()}
-          aria-pressed={goesThrough()}
+          class:on={through}
+          aria-pressed={through}
           disabled={!!noThrough()}
           title={noThrough() ?? "Select and move pixels on every slice, not on this one alone (⇧M)"}
-          onclick={toggleThrough}
+          onclick={() => (through ? setThrough(false) : toggleThrough())}
         >
           <ThroughIcon size={13} /> Select through
         </button>

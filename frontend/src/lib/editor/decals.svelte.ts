@@ -14,7 +14,7 @@ import { cycleShowing, handVariant } from "./cycles.svelte";
 import { commitColours } from "./history.svelte";
 import { dropFloat } from "./selection.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, decalsNow, frameNow } from "./tree.svelte";
+import { activeNode, activeRef, decalsNow, frameNow, readOnly } from "./tree.svelte";
 
 // Decals in hand: with a variant shown, what the tools draw can go on that variant alone, over the
 // drawing every variant shares. The tools do not know it. What they read and write by, in
@@ -22,11 +22,19 @@ import { activeNode, decalsNow, frameNow } from "./tree.svelte";
 
 /** Why there are no decals to draw now, or null. */
 export const noDecals = (): string | null =>
-  handVariant()
-    ? null
-    : cycleShowing()
-      ? "a colour cycle has no decals"
-      : "decals belong to a variant: show one first";
+  activeRef()
+    ? readOnly()
+    : handVariant()
+      ? null
+      : cycleShowing()
+        ? "a colour cycle has no decals"
+        : "decals belong to a variant: show one first";
+
+/** Another variant shown, the drawing that all of them share is in hand again, and stays so when the
+ *  first is back. */
+export function letGoOfDecals() {
+  if (editor.decals !== null && editor.decals !== editor.variant) editor.decals = null;
+}
 
 /** Draw on the shown variant alone, or on what all of them share. A block on the move is put down
  *  first: it was lifted from the other. */
@@ -39,9 +47,8 @@ export function drawDecals(on: boolean) {
     return;
   }
   dropFloat();
-  editor.status = on
-    ? `drawing only in ${editor.variant}`
-    : `drawing in every variant, not only in ${editor.decals}`;
+  // That they are drawn is said for as long as it is so, by the status bar itself.
+  editor.status = on ? "" : `drawing in every variant, not only in ${editor.decals}`;
   editor.decals = on ? editor.variant : null;
 }
 

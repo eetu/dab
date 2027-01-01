@@ -37,7 +37,6 @@
     blocked,
     boxOn,
     brush,
-    canPlay,
     cellsNow,
     cellsOf,
     clearMarks,
@@ -69,6 +68,7 @@
     moveParts,
     neighbourSlices,
     nodeOrigin,
+    noPlay,
     noThrough,
     nudgeSelection,
     offSlice,
@@ -739,7 +739,7 @@
     const items: MenuItem[] = [
       {
         label: `Rotate ${name}…`,
-        hint: parted ? "parts do not turn — flatten first" : "grows to fit",
+        hint: parted ? "parts do not turn — flatten first" : undefined,
         disabled: !!why || parted,
         run: () => beginTurn(true),
       },
@@ -754,15 +754,14 @@
    *  with the reason on a single frame rather than missing. */
   const playItem = (): MenuItem => ({
     label: "Play",
-    hint: canPlay() ? "P" : "only one frame",
-    disabled: !canPlay(),
+    hint: noPlay() ?? "P",
+    disabled: !!noPlay(),
     run: () => setPlaying(true),
   });
 
   /** The window that says how the art reads at the size it will be drawn at. */
   const loupeItem = (): MenuItem => ({
     label: panels.loupe.on ? "Hide the loupe" : "Show the loupe",
-    hint: panels.loupe.on ? undefined : "the sprite at ×1, over the canvas",
     run: () => toggleLoupe(),
   });
 
@@ -819,7 +818,7 @@
     editor.sprite.slices?.length
       ? [
           {
-            label: goesThrough() ? "Select this slice only" : "Select through every slice",
+            label: goesThrough() ? "Select on this slice only" : "Select through",
             hint: noThrough() ?? "⇧M",
             disabled: !!noThrough(),
             run: toggleThrough,
@@ -897,16 +896,17 @@
       { label: `Cut${noun}`, hint: why ? undefined : size, disabled: !!why, run: cutSelection },
       { label: `Copy${noun}`, hint: size, run: copySelection },
     );
-    if (clipboard.stamp?.cells.length) {
-      items.push({
-        label: "Paste here",
-        hint: why
-          ? undefined
-          : sizeOf(clipboard.stamp.w, clipboard.stamp.h, !!clipboard.deep && goesThrough()),
-        disabled: !!why || !inside,
-        run: () => pasteClipboard(inside ? p : undefined),
-      });
-    }
+    const stamp = clipboard.stamp?.cells.length ? clipboard.stamp : null;
+    items.push({
+      label: "Paste here",
+      hint: why
+        ? undefined
+        : stamp
+          ? sizeOf(stamp.w, stamp.h, !!clipboard.deep && goesThrough())
+          : "nothing copied",
+      disabled: !!why || !inside || !stamp,
+      run: () => pasteClipboard(inside ? p : undefined),
+    });
     items.push(perspectiveItem(why));
     if (hasSelection()) {
       items.push({
