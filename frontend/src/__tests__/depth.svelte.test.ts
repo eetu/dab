@@ -12,6 +12,7 @@ import {
   history,
   isHidden,
   loadSprite,
+  lookAtSlice,
   nudgePart,
   partBox,
   partFromSelection,
@@ -20,10 +21,11 @@ import {
   selectNode,
   setTool,
   sheet,
+  stageSlice,
   turnTo,
   undoEdit,
 } from "../lib/editor.svelte";
-import { panels, setClear, toggleFold } from "../lib/panels.svelte";
+import { panels, setClear, setVoxelOrbit, toggleFold } from "../lib/panels.svelte";
 import { endLook, hurry, lookAtWhole, space } from "../lib/space.svelte";
 import { viewport } from "../lib/viewport.svelte";
 
@@ -84,6 +86,31 @@ const said = (group: string) =>
   host.querySelector(`[aria-label="${group}"] output`)?.textContent!.replace(/\s+/g, " ").trim();
 const counted = () => said("Slice");
 const seat = () => editor.sprite.parts![0];
+/** The outline of the slice looked at, in the canvas's 3D or in the panel's. */
+const cutIn = (where: "turned" | "voxels") =>
+  host.querySelector(`[data-testid="${where}"] [data-testid="slice-hold"]`)!;
+/** Dragged from there, `by` slices deeper. */
+async function dragCut(where: "turned" | "voxels", by: number) {
+  const n = stageSlice();
+  const from = cutIn(where).getBoundingClientRect();
+  lookAtSlice(n + 1);
+  await sleep(40);
+  const to = cutIn(where).getBoundingClientRect();
+  lookAtSlice(n);
+  await sleep(40);
+  const point = (type: string, k: number) =>
+    cutIn(where).dispatchEvent(
+      new PointerEvent(type, {
+        ...{ bubbles: true, button: 0, buttons: 1, pointerId: 1, isPrimary: true },
+        clientX: 300 + k * (to.left - from.left),
+        clientY: 300 + k * (to.top - from.top),
+      }),
+    );
+  point("pointerdown", 0);
+  point("pointermove", by);
+  point("pointerup", by);
+  await sleep(40);
+}
 
 test("a borrowed part begins on the slice in hand, and shows on those it takes", async () => {
   selectNode(["#1"]);
@@ -163,6 +190,23 @@ test("< and > look at another slice, the part in hand and where it was", async (
   expect(editor.path).toEqual([]);
 });
 
+test("stepping from the front to the slices behind it moves nothing round the canvas", async () => {
+  addPart({ use: "seat" });
+  const where = () =>
+    [".pane", ".timeline", ".depth"].map((q) => {
+      const { top, height } = host.querySelector(q)!.getBoundingClientRect();
+      return [q, top, height];
+    });
+  const tracks = () => [...host.querySelectorAll(".track .label")].map((el) => el.textContent);
+  selectNode([]);
+  await sleep(40);
+  const front = [where(), tracks()];
+  expect(tracks()).toEqual(["seat"]);
+  key(">");
+  await sleep(40);
+  expect([editor.path, where(), tracks()]).toEqual([["#1"], ...front]);
+});
+
 test("a part of its own is drawn on where its grid is, and nowhere else", async () => {
   selectNode(["#1"]);
   expect(addPart({ w: 3, h: 2, name: "door" })).toBe("door");
@@ -198,38 +242,24 @@ test("in 3D the cut moves with a part in hand, and the part without the cut", as
   lookAtWhole();
   hurry();
   await sleep(80);
-  const hold = () => host.querySelector('[data-testid="slice-hold"]')!;
-  const corner = () => hold().getBoundingClientRect();
+  const corner = () => cutIn("turned").getBoundingClientRect().left;
   key("ArrowUp", { altKey: true });
   await sleep(40);
   expect([space.cut, seat().z, counted()]).toEqual([false, 2, "#1 / 4"]);
 
-  const from = corner();
   key(">");
   await sleep(40);
-  const one = { x: corner().left - from.left, y: corner().top - from.top };
   expect([space.cut, counted()]).toEqual([true, "#2 / 4"]);
-
-  const point = (type: string, x: number, y: number) =>
-    hold().dispatchEvent(
-      new PointerEvent(type, {
-        ...{ bubbles: true, button: 0, buttons: 1, pointerId: 1, isPrimary: true },
-        ...{ clientX: 300 + x, clientY: 300 + y },
-      }),
-    );
-  point("pointerdown", 0, 0);
-  point("pointermove", 2 * one.x, 2 * one.y);
-  point("pointerup", 2 * one.x, 2 * one.y);
-  await sleep(40);
+  await dragCut("turned", 2);
   expect([counted(), editor.path, seat().z]).toEqual(["#4 / 4", ["seat"], 2]);
-  const at = corner().left;
+  const at = corner();
   key("ArrowDown", { altKey: true });
   await sleep(40);
-  expect([counted(), corner().left, seat().z]).toEqual(["#4 / 4", at, 1]);
+  expect([counted(), corner(), seat().z]).toEqual(["#4 / 4", at, 1]);
   space.cut = false;
 });
 
-test("the cut of the 3D panel moves with a part in hand", async () => {
+test("the cut is moved in the 3D panel with a part in hand", async () => {
   const folded = panels.folded.voxels;
   if (folded) toggleFold("voxels");
   onTestFinished(() => {
@@ -238,21 +268,15 @@ test("the cut of the 3D panel moves with a part in hand", async () => {
   selectNode(["#1"]);
   addPart({ use: "seat" });
   selectNode(["seat"]);
+  setVoxelOrbit({ yaw: 0.6, pitch: 0.45 });
   await sleep(60);
-  const button = [
-    ...host.querySelectorAll<HTMLElement>('[aria-label="Cross-section"] button'),
-  ].find((b) => b.textContent!.trim() === "Front")!;
-  button.click();
+  host
+    .querySelector<HTMLButtonElement>('[aria-label="Cross-section"] [aria-label="Front"]')!
+    .click();
   await sleep(40);
-  const range = host.querySelector<HTMLInputElement>('.cut input[type="range"]')!;
-  expect(range.value).toBe("1");
-  range.value = "3";
-  range.dispatchEvent(new Event("input", { bubbles: true }));
-  await sleep(40);
+  expect([counted(), editor.path], "cut where the part begins").toEqual(["#1 / 4", ["seat"]]);
+  await dragCut("voxels", 2);
   expect([counted(), editor.path, seat().z]).toEqual(["#3 / 4", ["seat"], 1]);
-  key("<");
-  await sleep(40);
-  expect(range.value).toBe("2");
 });
 
 test("the sprite turns to every side with its parts, and the file stays as it is", async () => {

@@ -1,6 +1,7 @@
 <script lang="ts">
   // What there is to set on a sprite in depth: the slice looked at, counted from the side it is drawn
-  // from, what shows beside it, and whether a selection takes every slice; with a part in hand the
+  // from, whether the sprite is cut open there in 3D and from which side, on the canvas and in the 3D
+  // panel alike, what shows beside it, and whether a selection takes every slice; with a part in hand the
   // slices it takes, which are stepped apart from that, and how clear what covers it is in 3D; and on
   // any sprite its marks, and which halves are mirrored. In words, and in a row of its own above the
   // canvas rather than over it: it is there all the time, and would hide the cells under it.
@@ -10,9 +11,8 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Crosshair from "@lucide/svelte/icons/crosshair";
   import Layers from "@lucide/svelte/icons/layers";
-  import Scissors from "@lucide/svelte/icons/scissors-line-dashed";
   import Mirror from "@lucide/svelte/icons/triangles-centerline-dashed-horizontal";
-  import { depthOf, type Halves, halvesOf, levelOf } from "dab-core";
+  import { depthOf, type Halves, halvesOf, levelOf, type Way } from "dab-core";
 
   import {
     editor,
@@ -35,11 +35,13 @@
     toggleThrough,
     turning,
     unlikeNow,
+    unturnable,
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import { openMirror } from "./mirror.svelte";
   import { panels, setClear, showing } from "./panels.svelte";
-  import { isTurned, space } from "./space.svelte";
+  import SegmentedControl from "./SegmentedControl.svelte";
+  import { cutFrom, isTurned, space, wayNow } from "./space.svelte";
   import ThroughIcon from "./ThroughIcon.svelte";
 
   /** The slice looked at; null on a level, which has none. */
@@ -64,6 +66,17 @@
   /** Whether a picture in 3D is in sight, turned on the canvas or in its panel. */
   const in3D = $derived(isTurned() || (!panels.folded.voxels && showing("right")));
   const clear = $derived(Math.round(panels.clear * 100));
+
+  const CUTS: { id: Way | "off"; label: string; hint: string }[] = [
+    { id: "off", label: "Off", hint: "The whole sprite in 3D" },
+    { id: "back", label: "Front", hint: "Cut open from the front at this slice, in 3D" },
+    { id: "down", label: "Top", hint: "Cut open from the top at this slice, in 3D" },
+    { id: "left", label: "Side", hint: "Cut open from the side at this slice, in 3D" },
+  ];
+  /** Cut another way, the canvas turns with it, which not every sprite can. */
+  const cuts = $derived(
+    CUTS.map((c) => ({ ...c, why: c.id === "off" || c.id === wayNow() ? null : unturnable() })),
+  );
 
   const HALVES: Record<Halves, string> = {
     "left-right": "Left and right",
@@ -112,18 +125,19 @@
             <ChevronRight size={14} />
           </IconButton>
         </div>
-        {#if isTurned()}
-          <button
-            class:on={space.cut}
-            aria-pressed={space.cut}
-            disabled={n === null}
-            data-testid="depth-cut"
-            title="Hide everything in front of this slice, and draw on the cut"
-            onclick={() => (space.cut = !space.cut)}
-          >
-            <Scissors size={13} /> Cut at this slice
-          </button>
-        {:else}
+        {#if in3D}
+          <div class="cut">
+            Cross-section
+            <SegmentedControl
+              label="Cross-section"
+              options={cuts}
+              value={space.cut && n !== null ? wayNow() : "off"}
+              disabled={n === null ? "a level has no slices" : null}
+              onchange={(id) => cutFrom(id === "off" ? null : (id as Way))}
+            />
+          </div>
+        {/if}
+        {#if !isTurned()}
           <button
             class:on={editor.neighbours && !noNeighbours()}
             aria-pressed={editor.neighbours && !noNeighbours()}
@@ -274,6 +288,7 @@
   .beside {
     color: var(--halo-accent);
   }
+  .cut,
   .clear {
     display: flex;
     align-items: center;

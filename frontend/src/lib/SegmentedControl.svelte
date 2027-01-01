@@ -7,7 +7,8 @@
   // looking at — you want the alternatives visible while you compare.
   import type { Snippet } from "svelte";
 
-  type Option<T> = { id: T; label: string; hint?: string };
+  /** `why` it cannot be chosen now, greyed with that as the tooltip. */
+  type Option<T> = { id: T; label: string; hint?: string; why?: string | null };
 
   type Props<T> = {
     options: readonly Option<T>[];
@@ -37,10 +38,10 @@
   {#each options as o (o.id)}
     <button
       class:on={o.id === value}
-      title={disabled ?? o.hint ?? o.label}
+      title={disabled ?? o.why ?? o.hint ?? o.label}
       aria-label={o.label}
       aria-pressed={o.id === value}
-      disabled={!!disabled}
+      disabled={!!disabled || !!o.why}
       onclick={() => onchange(o.id)}
     >
       {@render icon?.(o.id)}

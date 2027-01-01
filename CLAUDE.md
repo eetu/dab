@@ -155,12 +155,16 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   `Turned.svelte` is only the picture, and the outline that moves the cut. Going to another slice
   cuts there (`space.cut`). `zoomView` and `panView` move whichever is in sight.
 - **The slice looked at and the part in hand are two things.** `stageSlice` is the one the canvas and
-  the cut are at, and `lookAtSlice` alone goes to another: `<` `>`, the outline and the 3D panel's cut
-  all end there, and a part in hand stays in hand and in place (`editor.looked`). What moves a part in
+  the cut are at, and `lookAtSlice` alone goes to another: `<` `>` and the outline (`CutLine.svelte`)
+  end there, and a part in hand stays in hand and in place (`editor.looked`). What moves a part in
   depth (⌥↑ ⌥↓, its `z`) has the slice stay (`holdSlice`). A part is drawn on only at the slice its own
   grid is on (`offSlice`).
+- **There is one cut** (`space.cut`, `sectionNow`), at the slice the canvas is at and from the side it is
+  drawn from. The canvas in 3D and the 3D panel both show it, so what sets it (`cutFrom`) is above the
+  canvas, and the panel has only its picture and the same outline. Its choices are states, Off among
+  them, as in the header: a button that says what it would do reads as an action.
 - **What a sprite in depth adds to set is in words, in a row above the canvas** (`DepthBar.svelte`):
-  the slice looked at (`<` `>`), the slices either side, select through, the slices the part in hand
+  the slice looked at (`<` `>`), the cross-section while 3D is in sight, the slices either side, select through, the slices the part in hand
   takes (⌥↑ ⌥↓), the mirror, the marks. Not in the header, which is full, nor in the 3D panel, which
   starts folded; and a row, not a bar over the canvas as a mode has, because it is there all the time
   and would hide the cells under it.

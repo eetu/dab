@@ -20,7 +20,7 @@
   import Plus from "@lucide/svelte/icons/plus";
   import SkipBack from "@lucide/svelte/icons/skip-back";
   import Trash from "@lucide/svelte/icons/trash-2";
-  import { isPartRef, type SpriteBody } from "dab-core";
+  import { isPartRef, sliceOf, type SpriteBody } from "dab-core";
 
   import { ask } from "./dialog.svelte";
   import {
@@ -85,7 +85,9 @@
         if (!borrowed) walk(p, sub, depth + 1);
       }
     };
-    walk(node, editor.path, 0);
+    // The parts are the sprite's whichever of its slices is drawn on.
+    if (sliceOf(editor.path) === null) walk(node, editor.path, 0);
+    else walk(editor.sprite, [], 0);
     return out;
   });
   const FOLD = "frames-parts";

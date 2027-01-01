@@ -29,8 +29,8 @@ Notable changes to `@anarkisti/dab`. The format follows
   the axes to look at the whole sprite in 3D, with the slice in hand and the mirror outlined. Let go
   near a side and the sprite turns to it.
 - **Cut a sprite open in 3D and draw on the cut**, at any angle and with every tool. Stepping to
-  another slice cuts there, as does dragging the slice's outline; _Cut at this slice_ above the canvas
-  shows the whole sprite again. A drag beside the cut turns the sprite.
+  another slice cuts there, as does dragging the slice's outline. A drag beside the cut turns the
+  sprite.
 - ⇧T turns to the opposite side.
 - **Draw on one variant alone.** With a variant shown, tick _Draw only in_ under the palette (D) and
   what you draw is that variant's own: rust, lettering, a stripe. The eraser brings back what is under
@@ -44,6 +44,9 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ### Changed
 
+- **One cross-section for the canvas and the 3D panel.** _Cross-section_ above the canvas is Off,
+  Front, Top or Side, and both show it. The 3D panel's own buttons, slider and eye are gone: its
+  outline is the slice you draw on, and dragging it moves the cut in both.
 - **While a variant is shown, the palette shows and edits the variant's colours**, so the swatch
   you picked is the colour you paint. A strip at a swatch's right edge is the palette's own colour,
   and unticking _Own colour in_ under the swatches goes back to it. The second list of colours under
@@ -62,6 +65,7 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ### Fixed
 
+- The list of parts under the frames stays when you step from the front to the slices behind it.
 - A pencil stroke that starts on a cell of its own colour can be undone.
 - After a reload, unsaved work on a sprite that has moved to another folder opens as that sprite, not as a
   second one outside the folders.

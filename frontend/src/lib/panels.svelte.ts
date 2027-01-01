@@ -57,8 +57,6 @@ type Chrome = {
   loupe: Loupe;
   /** Where the 3D panel looks from: the desk's, as the rest of the chrome. */
   voxels: Orbit;
-  /** Whether what is drawn on and the 3D panel's cut go together: the side and the slice. */
-  cutInHand: boolean;
   /** How clear what covers the part in hand is in 3D: 0, solid, to 1, not there. */
   clear: number;
 };
@@ -80,7 +78,6 @@ const load = (): Chrome => {
       underlay: raw.underlay ?? "full",
       loupe: { ...LOUPE, ...raw.loupe },
       voxels: { ...VOXELS, ...raw.voxels },
-      cutInHand: raw.cutInHand ?? true,
       clear: raw.clear ?? CLEAR,
     };
   } catch {
@@ -91,7 +88,6 @@ const load = (): Chrome => {
       underlay: "full",
       loupe: { ...LOUPE },
       voxels: { ...VOXELS },
-      cutInHand: true,
       clear: CLEAR,
     };
   }
@@ -110,7 +106,6 @@ const save = () => {
         underlay: panels.underlay,
         loupe: panels.loupe,
         voxels: panels.voxels,
-        cutInHand: panels.cutInHand,
         clear: panels.clear,
       }),
     );
@@ -160,11 +155,6 @@ export function setLoupeCorner(corner: Corner): void {
 /** Where the 3D panel looks from: remembered once a turn is let go, not on every move. */
 export function setVoxelOrbit({ yaw, pitch }: Orbit): void {
   panels.voxels = { yaw, pitch };
-  save();
-}
-
-export function setCutInHand(on: boolean): void {
-  panels.cutInHand = on;
   save();
 }
 

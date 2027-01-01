@@ -140,11 +140,21 @@ test("dark and light behind it, with a selection, in either theme", async () => 
 test("cut across, the slice it is cut at in hand", async () => {
   if (panels.folded.voxels) toggleFold("voxels");
   const rig = await open(deep());
-  onTestFinished(rig.stop);
+  onTestFinished(() => {
+    endLook();
+    space.cut = false;
+    rig.stop();
+  });
+  await rig.shot("64-depth-whole");
   await rig.click('[aria-label="Cross-section"] [aria-label="Front"]');
   await rig.shot("64-depth-cut");
   await rig.click('[aria-label="Cross-section"] [aria-label="Side"]');
+  hurry();
   await rig.shot("64-depth-cut-side");
+  lookAtWhole();
+  hurry();
+  await rig.click('[aria-label="Cross-section"] [aria-label="Top"]');
+  await rig.shot("64-depth-cut-both");
 });
 
 test("marks laid on the front, seen four slices deeper", async () => {
@@ -190,7 +200,7 @@ test("a box round its tail, through every slice", async () => {
   setThrough(false);
   await rig.shot("66-depth-here-turned");
   setThrough(true);
-  await rig.click('[data-testid="depth-cut"]');
+  await rig.click('[aria-label="Cross-section"] [aria-label="Front"]');
   await rig.shot("66-depth-through-cut");
 });
 
