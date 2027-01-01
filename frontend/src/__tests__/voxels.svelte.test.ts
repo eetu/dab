@@ -435,6 +435,42 @@ test("the outline is dragged along the one way the cut goes, and stops at the en
   expect([readout(), isCut()], "dragged, it is cut there").toEqual(["#1 / 2", true]);
 });
 
+test("however small the picture, the outline goes the way it is dragged", async () => {
+  unfold(true);
+  const frames = [Array.from({ length: 20 }, () => "B".repeat(72))];
+  const slices = Array.from({ length: 28 }, () => ({ frames }));
+  loadSprite(
+    { name: "long", w: 72, h: 20, palette: { B: "#0000ff" }, frames, slices },
+    "long.json",
+  );
+  setVoxelOrbit({ yaw: 0.6, pitch: 0.45 });
+  const outline = () => {
+    const at = host.querySelector('[data-testid="voxels"] [data-testid="slice-hold"]')!;
+    const [x, y] = at.getAttribute("points")!.split(/[ ,]/).map(Number);
+    return [x, y];
+  };
+  for (const side of ["front", "back", "top", "bottom", "right", "left"] as const) {
+    turnTo(side);
+    lookAtSlice(9);
+    for (const [dx, dy] of [
+      [0, 12],
+      [0, -12],
+      [12, 0],
+      [-12, 0],
+    ]) {
+      await sleep(40);
+      const [x, y] = outline();
+      await dragCut(dx, dy);
+      const [toX, toY] = outline();
+      const along = (toX - x) * dx + (toY - y) * dy;
+      // Seen from the front quarter, the top and the bottom go up and down alone.
+      const still = dx !== 0 && (side === "top" || side === "bottom");
+      if (still) expect(along, `${side}, ${dx} across`).toBeCloseTo(0);
+      else expect(along, `${side}, by ${dx}, ${dy}`).toBeGreaterThan(0);
+    }
+  }
+});
+
 test("there is one cut: set above the canvas, at the slice drawn on, in both pictures", async () => {
   const lines = () =>
     ["turned", "voxels"].map(

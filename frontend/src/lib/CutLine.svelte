@@ -27,15 +27,20 @@
         .join(" "),
   );
 
-  /** The least a slice is on the picture for its outline to follow the pointer, px; nearer to
-   *  straight on, up and down move it, so many px a slice. */
+  /** The least the pointer goes for a slice, px: on a small picture the outline goes less, and lags. */
   const LEAST = 2;
+  /** Looked at straight on, the outline goes nowhere on the picture: this much of a voxel or less. Up
+   *  and down move it then, so many px a slice. */
+  const NOWHERE = 0.1;
   const STRAIGHT = 8;
-  /** The way the outline goes on the picture a slice further, px. */
+  /** The way the pointer goes for a slice further, px: the outline's own way on the picture. */
   const step = $derived.by((): [number, number] => {
-    const by = isAbout(editor.side) ? -scale : scale;
+    const by = isAbout(editor.side) ? -1 : 1;
     const [x, y] = stepOf(orbit, wayNow()).map((c) => c * by);
-    return Math.hypot(x, y) < LEAST ? [0, -STRAIGHT] : [x, y];
+    const far = Math.hypot(x, y);
+    if (far < NOWHERE) return [0, y > 0 ? STRAIGHT : -STRAIGHT];
+    const pace = Math.max(scale, LEAST / far);
+    return [x * pace, y * pace];
   });
   const CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
   const cursor = $derived(
