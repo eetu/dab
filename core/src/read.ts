@@ -1,25 +1,33 @@
 // Reading a sprite to draw it: what a consumer needs at runtime, and nothing that edits.
 //
-// `layers` is THE walk — the order and the places every renderer here draws an
+// `standing` is THE walk: the order and the places every renderer here draws an
 // assembly in (the editor's canvas, `flattenSprite`, the exports), so a game draws
 // what was drawn: a node's parts marked `behind`, then its own grid, then the rest;
 // a part with pixels of its own walks the same way, a `use` part or a flipped one
-// is a leaf. `pixels` turns one grid's frame into packed words a canvas or a
-// raster takes as they are, and `assembly` lays a whole subject into one.
+// is a leaf. `layers` is what of it is on one slice, the subject's own grid unless
+// told, and `voxelsOf` all of it in depth. `pixels` turns one grid's frame into packed words a
+// canvas or a raster takes as they are, and `assembly` lays a whole subject into one.
 //
 // The one thing here no file says is a mirror of the whole subject: a deer facing
 // the other way is the consumer's state, as the frame it shows is.
 
 import { channels } from "./colour.ts";
+import { NOTHING, type Resolve, spanOf, wayOf } from "./cuts.ts";
 import { rowsIn } from "./decals.ts";
 import {
+  composeFlips,
+  depthOf,
+  type FlatFlip,
   type Flip,
+  flipOf,
   flipRows,
   isPartRef,
   type Level,
+  mirrors,
   type SpriteBody,
   TRANSPARENT,
 } from "./format.ts";
+import { cutAs, gridAt } from "./slices.ts";
 import { groupBox } from "./tree.ts";
 
 /** One grid an assembly puts down: whose, at which frame, where in the subject's
@@ -27,16 +35,17 @@ import { groupBox } from "./tree.ts";
 export type Layer = {
   /** Part names from the subject down; the subject itself is `[]`. */
   path: string[];
+  /** Flat: of one in depth, its slice there. */
   body: SpriteBody;
   frame: number;
   x: number;
   y: number;
-  flip?: Flip;
+  flip?: FlatFlip;
 };
 
 export type LayerView = {
   /** What a `use` part draws: the sprite of that name, or null for none. */
-  resolve?: (name: string) => SpriteBody | null;
+  resolve?: Resolve;
   /** The frame a part shows while the subject shows `frame`. Default: parts play
    *  along, each clamped to its own strip. */
   frameOf?: (path: string[], node: SpriteBody, frame: number) => number;
@@ -46,51 +55,73 @@ export type LayerView = {
   flip?: Flip;
 };
 
-/** Two mirrorings in a row: an axis mirrored twice is not mirrored. */
-const compose = (a?: Flip, b?: Flip): Flip | undefined => {
-  const h = (a?.includes("h") ?? false) !== (b?.includes("h") ?? false);
-  const v = (a?.includes("v") ?? false) !== (b?.includes("v") ?? false);
-  return h && v ? "hv" : h ? "h" : v ? "v" : undefined;
+/** A body of an assembly where it stands, all its slices: `z` is the subject's slice its front is
+ *  on, and a borrowed body is cut the way the subject is. */
+export type Standing = {
+  path: string[];
+  body: SpriteBody;
+  frame: number;
+  x: number;
+  y: number;
+  z: number;
+  flip?: Flip;
 };
 
-/** What `node` puts down at `frame`, in drawing order. */
-export function layers(node: SpriteBody, frame = 0, view: LayerView = {}): Layer[] {
-  const resolve = view.resolve ?? (() => null);
+/** What `node` is put together of at `frame`, in drawing order. */
+export function standing(node: SpriteBody, frame = 0, view: LayerView = {}): Standing[] {
+  const resolve = view.resolve ?? NOTHING;
+  const way = wayOf(node);
   const shown = (path: string[], n: SpriteBody) =>
     Math.max(0, Math.min(view.frameOf ? view.frameOf(path, n, frame) : frame, n.frames.length - 1));
-  const out: Layer[] = [];
-  const mirror = view.flip;
+  const out: Standing[] = [];
+  const mirror = mirrors(view.flip);
   // Mirrored, each node's parts mirror within it, and so on down.
-  const walk = (n: SpriteBody, x: number, y: number, path: string[]) => {
+  const walk = (n: SpriteBody, x: number, y: number, z: number, path: string[]) => {
     const parts = n.parts ?? [];
     const place = (p: (typeof parts)[number]) => {
       const sub = [...path, p.name];
       // A shared part is a leaf: its own parts, if it has any, are not expanded.
       const inner = isPartRef(p) ? resolve(p.use) : p;
-      if (!inner) return;
-      const px = mirror?.includes("h") ? n.w - p.x - inner.w : p.x;
-      const py = mirror?.includes("v") ? n.h - p.y - inner.h : p.y;
-      if (isPartRef(p) || p.flip) {
-        if (view.hidden?.(sub)) return;
-        out.push({
-          path: sub,
-          body: inner,
-          frame: shown(sub, inner),
-          x: x + px,
-          y: y + py,
-          flip: compose(mirror, p.flip),
-        });
-        return;
-      }
-      walk(inner, x + px, y + py, sub);
+      const span = spanOf(p, way, resolve);
+      if (!inner || !span) return;
+      const at = {
+        x: x + (mirror.h ? n.w - p.x - span.w : p.x),
+        y: y + (mirror.v ? n.h - p.y - span.h : p.y),
+        z: z + (mirror.d ? depthOf(n) - (p.z ?? 0) - span.deep : (p.z ?? 0)),
+      };
+      if (!isPartRef(p) && !p.flip) return walk(inner, at.x, at.y, at.z, sub);
+      if (view.hidden?.(sub)) return;
+      const body = isPartRef(p) ? cutAs(inner, way) : inner;
+      const flip = composeFlips(view.flip, p.flip);
+      out.push({ path: sub, body, frame: shown(sub, inner), ...at, flip });
     };
     for (const p of parts) if (p.behind) place(p);
     if (!view.hidden?.(path))
-      out.push({ path, body: n, frame: shown(path, n), x, y, flip: mirror });
+      out.push({ path, body: n, frame: shown(path, n), x, y, z, flip: view.flip });
     for (const p of parts) if (!p.behind) place(p);
   };
-  walk(node, 0, 0, []);
+  walk(node, 0, 0, 0, []);
   return out;
+}
+
+/** What a standing body has on `slice` of the subject, as a flat body; null where it has nothing. */
+export const gridIn = ({ body, z, flip }: Standing, slice: number): SpriteBody | null =>
+  gridAt(body, mirrors(flip).d ? depthOf(body) - 1 - (slice - z) : slice - z);
+
+/** What `node` puts down at `frame`, in drawing order: on its own grid, or on another `slice` of it,
+ *  what each has there. */
+export function layers(
+  node: SpriteBody,
+  frame = 0,
+  { slice = 0, ...view }: LayerView & { slice?: number } = {},
+): Layer[] {
+  return standing(node, frame, view).flatMap((it) => {
+    const body = gridIn(it, slice);
+    const { h, v } = mirrors(it.flip);
+    const flip = flipOf({ h, v, d: false }) as FlatFlip | undefined;
+    const { path, frame, x, y } = it;
+    return body ? [{ path, body, frame, x, y, flip }] : [];
+  });
 }
 
 /** The frame an animation shows at `step` (a count of frames played, any integer
@@ -145,7 +176,7 @@ export function pixels(
 
 /** `src` over `dst`, source-over in sRGB, the way a canvas composites: opaque wins,
  *  glass over paint is the colour seen through it. */
-const overWord = (dst: number, src: number): number => {
+export const overWord = (dst: number, src: number): number => {
   const sa = src >>> 24;
   if (sa === 255 || !dst) return src;
   if (sa === 0) return dst;
@@ -159,13 +190,13 @@ const overWord = (dst: number, src: number): number => {
   return ((Math.round(oa) << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)) >>> 0;
 };
 
-/** A whole subject at `frame` laid into one grid: its box (which may reach
+/** A whole subject at `frame` laid into one grid, or a slice of it: its box (which may reach
  *  outside its own grid: `x`, `y` is where the grid's top-left is in it), each
  *  layer composited over what is under it. */
 export function assembly(
   node: SpriteBody,
   frame = 0,
-  view: LayerView & { variant?: string | null } = {},
+  view: LayerView & { variant?: string | null; slice?: number } = {},
 ): Pixels & { x: number; y: number } {
   const box = groupBox(node, view.resolve);
   const out = new Uint32Array(box.w * box.h);

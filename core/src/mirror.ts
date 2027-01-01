@@ -1,6 +1,13 @@
 import { type Spot, wayOf } from "./cuts.ts";
 import { mapAllGrids } from "./decals.ts";
-import { depthOf, type Flip, flipRows, type SpriteBody, TRANSPARENT, type Way } from "./format.ts";
+import {
+  depthOf,
+  type FlatFlip,
+  flipRows,
+  type SpriteBody,
+  TRANSPARENT,
+  type Way,
+} from "./format.ts";
 import { setPixels } from "./geometry.ts";
 import { patch } from "./patch.ts";
 import { recutSlices } from "./slices.ts";
@@ -10,7 +17,11 @@ import { recutSlices } from "./slices.ts";
 // same thing further back; parts do not, being placed over the grid and not drawn in it.
 
 /** `s` turned over, in `frames` (all of them unless given). */
-export const flipBody = <T extends SpriteBody>(s: T, flip: Flip, frames?: readonly number[]): T =>
+export const flipBody = <T extends SpriteBody>(
+  s: T,
+  flip: FlatFlip,
+  frames?: readonly number[],
+): T =>
   mapAllGrids(s, (all) =>
     all.map((rows, f) => (!frames || frames.includes(f) ? flipRows(rows, flip) : rows)),
   );

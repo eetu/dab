@@ -1,15 +1,17 @@
 // A sprite read as a thing in three dimensions, a pixel to a voxel: its own grid and its slices,
-// going back from it, down or left (`Way`). A standing tyre is its sidewall in front and three
+// going back from it, down or left (`Way`), and its parts where they stand in it. A standing tyre is its sidewall in front and three
 // slices behind; a duck, its head's top and the floors under it. Whichever way they go, the
 // voxels come out the right way up, so what reads them need not know how they were drawn. This
 // is what a game takes for a model and what the editor's 3D panel shows, at a frame: a frame is
 // still a moment, and every slice moves with it. Each voxel is made of what its character is
 // (`SpriteBody.materials`), for a game that burns or sinks a thing by it.
 
-import { cutOf, wayOf } from "./cuts.ts";
+import { cutOf, solidIn, wayOf } from "./cuts.ts";
 import { rowsIn } from "./decals.ts";
-import { type Flip, flipRows, sliceBody, type SpriteBody, TRANSPARENT } from "./format.ts";
-import { assembly, layers, type LayerView, pixels } from "./read.ts";
+import { depthOf, flipRows, mirrors, type SpriteBody, TRANSPARENT, type Way } from "./format.ts";
+import { type LayerView, overWord, type Standing, standing, wordOf } from "./read.ts";
+import { gridAt } from "./slices.ts";
+import { solidBox } from "./tree.ts";
 
 /** The voxels: `w` across, `h` high, `d` deep, each a packed word as `pixels` gives one (0 empty),
  *  across a row, rows down, then from the back (`z` 0) to the front (`d - 1`); and what each is
@@ -23,89 +25,100 @@ export type Voxels = {
   materials?: readonly string[];
 };
 
-/** `body`'s grid at `frame` in `variant`, mirrored by `flip`, a cell at a time: 0 where nothing
- *  is drawn, 1 where what is drawn is made of nothing named, and 2 on for a material, its index
- *  in `names` (which takes in each new one) plus two. */
-const madeOf = (
-  body: SpriteBody,
-  frame: number,
-  { flip, variant }: { flip?: Flip; variant?: string | null },
-  names: string[],
-) => {
-  const out = new Uint8Array(body.w * body.h);
-  const rows = flipRows(rowsIn(body, frame, variant), flip);
-  rows.forEach((row, y) => {
-    for (let x = 0; x < row.length && x < body.w; x++) {
-      const ch = row[x];
-      if (ch === TRANSPARENT) continue;
-      const name = body.materials?.[ch];
-      if (!name) {
-        out[y * body.w + x] = 1;
-        continue;
-      }
-      let k = names.indexOf(name);
-      if (k < 0) k = names.push(name) - 1;
-      out[y * body.w + x] = k + 2;
-    }
-  });
-  return out;
+/** How a thing in depth is looked at: in which colours, at which frame. */
+export type SolidView = Omit<LayerView, "flip"> & { variant?: string | null; frame?: number };
+
+/** One body of an assembly in depth, apart from the rest: the subject's own (`path` []) or a part's, the
+ *  right way up, mirrored as it is placed, at the frame it shows. */
+export type Solid = {
+  path: string[];
+  voxels: Voxels;
+  /** Its left, top, back voxel, from the subject's own left, its top and its back: what the subject's own
+   *  grid and slices fill begins at 0, 0, 0, and a part may lie outside that. */
+  x: number;
+  y: number;
+  z: number;
 };
 
-/** `node` at `frame` in depth: its front as its whole assembly (parts and all), the slices behind
- *  it on its own grid, in its colours. */
+/** A body cut `way`, as it stands, in `variant`. `names` has the materials met so far, and takes in the
+ *  new ones. */
+function solidOf(
+  { body, frame, flip }: Standing,
+  way: Way,
+  names: string[],
+  variant?: string | null,
+) {
+  const deep = depthOf(body);
+  const cut = cutOf(way, body.w, body.h, deep);
+  const { w, h, d } = cut;
+  const px = new Uint32Array(w * h * d);
+  const made = new Uint8Array(px.length);
+  const words = new Map<string, number>();
+  const over = (variant && body.variants?.[variant]) || {};
+  for (const [ch, hex] of Object.entries({ ...body.palette, ...over })) words.set(ch, wordOf(hex));
+  const kinds = new Map<string, number>();
+  const kindOf = (ch: string) => {
+    let k = kinds.get(ch);
+    if (k === undefined) {
+      const name = body.materials?.[ch];
+      k = name ? names.indexOf(name) + 1 || names.push(name) : 0;
+      kinds.set(ch, k);
+    }
+    return k;
+  };
+  for (let n = 0; n < deep; n++) {
+    const grid = gridAt(body, mirrors(flip).d ? deep - 1 - n : n) as SpriteBody;
+    flipRows(rowsIn(grid, frame, variant), flip).forEach((row, y) => {
+      const at = cut.base + n * cut.slice + y * cut.row;
+      for (let x = 0; x < row.length && x < body.w; x++) {
+        const ch = row[x];
+        if (ch === TRANSPARENT) continue;
+        px[at + x * cut.col] = words.get(ch) ?? 0;
+        made[at + x * cut.col] = kindOf(ch);
+      }
+    });
+  }
+  return { w, h, d, px, made, materials: names };
+}
+
+/** What `node` is put together of in depth, each body apart and in drawing order: for a game that moves,
+ *  hides or breaks its parts. */
+export function solidsOf(node: SpriteBody, view: SolidView = {}): Solid[] {
+  const way = wayOf(node);
+  const box = cutOf(way, node.w, node.h, depthOf(node));
+  const names: string[] = [];
+  return standing(node, view.frame ?? 0, view).map((it) => {
+    const span = { w: it.body.w, h: it.body.h, deep: depthOf(it.body) };
+    const { x, y, z } = solidIn(way, box, { slice: it.z, x: it.x, y: it.y }, span);
+    return { path: it.path, x, y, z, voxels: solidOf(it, way, names, view.variant) };
+  });
+}
+
+/** `node` at `frame` as one thing in depth, its parts in it. `x`, `y` and `z` are where the subject's own
+ *  first voxel is in that, as parts may reach past it. Where two have a voxel, the one drawn later does. */
 export function voxelsOf(
   node: SpriteBody,
-  view: Omit<LayerView, "flip"> & { variant?: string | null; frame?: number } = {},
-): Voxels {
-  const frame = view.frame ?? 0;
-  const front = assembly(node, frame, view);
-  const { w, h } = front;
-  // What the front is made of, laid out as its colours are: the last layer drawn at a cell says.
-  const materials: string[] = [];
-  const frontMade = new Uint8Array(w * h);
-  for (const l of layers(node, frame, view)) {
-    const cells = madeOf(l.body, l.frame, { flip: l.flip, variant: view.variant }, materials);
-    for (let y = 0; y < l.body.h; y++) {
-      const gy = front.y + l.y + y;
-      if (gy < 0 || gy >= h) continue;
-      for (let x = 0; x < l.body.w; x++) {
-        const c = cells[y * l.body.w + x];
-        const gx = front.x + l.x + x;
-        if (c && gx >= 0 && gx < w) frontMade[gy * w + gx] = c - 1;
-      }
-    }
-  }
-  const behind = (node.slices ?? []).map((_, i) => {
-    const body = sliceBody(node, i + 1) as SpriteBody;
-    return {
-      ...pixels(body, frame, { variant: view.variant }),
-      made: madeOf(body, frame, { variant: view.variant }, materials),
-    };
-  });
-  // Each slice on the grid's own place in the box the parts may widen.
-  const cut = cutOf(wayOf(node), w, h, 1 + behind.length);
-  const px = new Uint32Array(w * h * (1 + behind.length));
+  view: SolidView = {},
+): Voxels & { x: number; y: number; z: number } {
+  const solids = solidsOf(node, view);
+  const { x, y, z, w, h, d } = solidBox(node, view.resolve);
+  const px = new Uint32Array(w * h * d);
   const made = new Uint8Array(px.length);
-  for (let y = 0; y < h; y++) {
-    const at = cut.base + y * cut.row;
-    for (let x = 0; x < w; x++) {
-      px[at + x * cut.col] = front.px[y * w + x];
-      made[at + x * cut.col] = frontMade[y * w + x];
-    }
-  }
-  behind.forEach((p, i) => {
-    for (let y = 0; y < p.h; y++) {
-      const at = cut.base + (i + 1) * cut.slice + (front.y + y) * cut.row;
-      for (let x = 0; x < p.w; x++) {
-        const c = p.px[y * p.w + x];
-        if (!c) continue;
-        const k = at + (front.x + x) * cut.col;
-        px[k] = c;
-        made[k] = Math.max(0, p.made[y * p.w + x] - 1);
+  for (const { voxels: v, ...at } of solids) {
+    let i = 0;
+    for (let k = 0; k < v.d; k++) {
+      for (let j = 0; j < v.h; j++) {
+        let to = ((at.z - z + k) * h + at.y - y + j) * w + at.x - x;
+        for (let n = 0; n < v.w; n++, i++, to++) {
+          if (!v.px[i]) continue;
+          px[to] = overWord(px[to], v.px[i]);
+          made[to] = v.made?.[i] ?? 0;
+        }
       }
     }
-  });
-  return { w: cut.w, h: cut.h, d: cut.d, px, made, materials };
+  }
+  const materials = solids[0]?.voxels.materials ?? [];
+  return { w, h, d, px, made, materials, x: 0 - x, y: 0 - y, z: 0 - z };
 }
 
 /** What the voxel at (x, y, z) is made of, by name; null where nothing is named or none lies. */

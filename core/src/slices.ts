@@ -1,6 +1,27 @@
-import { cutOf, gridOf, uncuttable, wayOf } from "./cuts.ts";
+import {
+  blockIn,
+  cutOf,
+  flipIn,
+  gridOf,
+  NOTHING,
+  type Resolve,
+  spanOf,
+  type Spot,
+  uncuttable,
+  wayOf,
+} from "./cuts.ts";
 import { decalNames, withGrids } from "./decals.ts";
-import { depthOf, type Slice, type SpriteBody, TRANSPARENT, type Way } from "./format.ts";
+import {
+  depthOf,
+  type Flip,
+  isPartRef,
+  type Part,
+  type Slice,
+  sliceBody,
+  type SpriteBody,
+  TRANSPARENT,
+  type Way,
+} from "./format.ts";
 import { patch } from "./patch.ts";
 
 // Slices: a sprite in depth (see `Slice`). A new one is a copy of the one in front of it, as a
@@ -23,15 +44,23 @@ export function seenThrough(grids: readonly (readonly string[])[]): string[] {
 /** `way` as a file writes it: `back` goes without saying. */
 const stackOf = (way: Way) => (way === "back" ? undefined : way);
 
+/** Its parts from slice `from` on, so many slices further back. */
+const shoved = (s: SpriteBody, from: number, by: number) =>
+  s.parts && {
+    parts: s.parts.map((p) =>
+      (p.z ?? 0) < from ? p : placed(p, { ...p, slice: (p.z ?? 0) + by }, p.flip),
+    ),
+  };
+
 /** A slice put in right behind slice `after` (0 the sprite's own grid, the front), a copy of it
- *  without its decals, which are on what shows. */
+ *  without its decals, which are on what shows. Parts behind it go a slice further back. */
 export function addSlice<T extends SpriteBody>(s: T, after = s.slices?.length ?? 0): T {
   const slices = [...(s.slices ?? [])];
   const at = Math.max(0, Math.min(after, slices.length));
   const from = at === 0 ? s.frames : slices[at - 1].frames;
   const copy: Slice = { frames: from.map((f) => [...f]) };
   slices.splice(at, 0, copy);
-  return patch(s, { slices });
+  return patch(s, { slices, ...shoved(s, at + 1, 1) });
 }
 
 /** Slice `n` named `to`, a label only: its path is still `#n`. An empty name takes it off. */
@@ -49,12 +78,49 @@ export function stackSlices<T extends SpriteBody>(s: T, way: Way): T {
   return wayOf(s) === way ? s : patch(s, { stack: stackOf(way) });
 }
 
-/** The same voxels cut so the slices go `way`, to be drawn on from there; the thing stays as it
- *  is. The slices' names go, since they named other slices. As it is if it cannot be
- *  (`uncuttable`). */
-export function recutSlices<T extends SpriteBody>(s: T, way: Way): T {
-  if (uncuttable(s) || wayOf(s) === way) return s;
-  const from = cutOf(wayOf(s), s.w, s.h, depthOf(s));
+/** A part put at `p` of its parent, mirrored so. */
+export function placed<P extends Part>(part: P, p: Spot, flip: Flip | undefined): P {
+  const { z: _z, flip: _f, ...rest } = part;
+  const at = { x: p.x, y: p.y, ...(p.slice && { z: p.slice }), ...(flip && { flip }) };
+  return { ...rest, ...at } as P;
+}
+
+/** The same voxels cut so the slices go `way`, to be drawn on from there, its parts where they
+ *  were; the thing stays as it is. The slices' names go, since they named other slices. As it is if
+ *  it cannot be (`uncuttable`). */
+export function recutSlices<T extends SpriteBody>(s: T, way: Way, resolve: Resolve = NOTHING): T {
+  if (uncuttable(s, resolve) || wayOf(s) === way) return s;
+  return patch(cutOver(s, wayOf(s), way, resolve), { stack: stackOf(way) });
+}
+
+const GRIDS = new WeakMap<SpriteBody, Map<number, SpriteBody | null>>();
+/** Slice `n` of a body as a flat one, 0 its own grid; null past either end. The same one each time it
+ *  is asked for. */
+export function gridAt(s: SpriteBody, n: number): SpriteBody | null {
+  if (!n) return s;
+  const kept = GRIDS.get(s) ?? new Map<number, SpriteBody | null>();
+  GRIDS.set(s, kept);
+  const grid = kept.get(n);
+  if (grid !== undefined) return grid;
+  const made = sliceBody(s, n);
+  kept.set(n, made);
+  return made;
+}
+
+const KEPT = new WeakMap<SpriteBody, Partial<Record<Way, SpriteBody>>>();
+/** `s` alone, without its parts, as it is in a thing cut `way`. The same one each time it is asked
+ *  for. */
+export function cutAs(s: SpriteBody, way: Way): SpriteBody {
+  if (wayOf(s) === way) return s;
+  const kept = KEPT.get(s) ?? {};
+  KEPT.set(s, kept);
+  const alone = patch(s, { parts: undefined, levels: undefined });
+  return (kept[way] ??= patch(cutOver(alone, wayOf(s), way, NOTHING), { stack: stackOf(way) }));
+}
+
+/** A body cut `was`, and its parts, cut `way`. */
+function cutOver<T extends SpriteBody>(s: T, was: Way, way: Way, resolve: Resolve): T {
+  const from = cutOf(was, s.w, s.h, depthOf(s));
   const { w, h, deep } = gridOf(way, from);
   const to = cutOf(way, w, h, deep);
   const grids = [s, ...(s.slices ?? [])];
@@ -86,15 +152,23 @@ export function recutSlices<T extends SpriteBody>(s: T, way: Way): T {
   const [front, ...slices] = frames.map((own, n) =>
     withGrids(own, Object.fromEntries(decals.map(([name, all]) => [name, all[n]]))),
   );
+  const parts = s.parts?.map((p) => {
+    const span = spanOf(p, was, resolve);
+    const body = isPartRef(p) ? p : cutOver(p, was, way, resolve);
+    const at = { slice: p.z ?? 0, x: p.x, y: p.y };
+    return span ? placed(body, blockIn(was, way, from, at, span), flipIn(was, way, p.flip)) : p;
+  });
   return patch(s, {
     ...{ w, h, decals: undefined, ...front },
-    stack: stackOf(way),
     slices: slices.length ? slices : undefined,
+    ...(parts && { parts }),
   });
 }
 
-/** Slice `n` (1 right behind the front) taken out; the last one gone, the key goes too. */
+/** Slice `n` (1 right behind the front) taken out; the last one gone, the key goes too. Parts
+ *  behind it come a slice nearer. */
 export function removeSlice<T extends SpriteBody>(s: T, n: number): T {
   const slices = (s.slices ?? []).filter((_, i) => i !== n - 1);
-  return patch(s, { slices: slices.length ? slices : undefined });
+  if (slices.length === (s.slices?.length ?? 0)) return s;
+  return patch(s, { slices: slices.length ? slices : undefined, ...shoved(s, n + 1, -1) });
 }

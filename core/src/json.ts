@@ -104,9 +104,10 @@ function partBlock(p: Part, ind: string): string {
     ["x", String(p.x)],
     ["y", String(p.y)],
   ];
+  if (p.z) head.push(["z", String(p.z)]);
   if (p.behind) head.push(["behind", "true"]);
   if (p.flip) head.push(["flip", q(p.flip)]);
-  // A reference is four short values; on one line a moved wheel is one changed
+  // A reference is a few short values; on one line a moved wheel is one changed
   // line, which is the same thing the frame rows are after.
   if (isPartRef(p)) {
     return `{ ${[...head, ["use", q(p.use)]].map(([k, v]) => `${q(k)}: ${v}`).join(", ")} }`;

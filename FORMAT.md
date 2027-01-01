@@ -111,15 +111,16 @@ parent's own grid (or before it, with `behind`), in list order.
 
 | key      | what it is                                                             |
 | -------- | ---------------------------------------------------------------------- |
-| `name`   | unique among its siblings; may not start with `@`                      |
+| `name`   | unique among its siblings; may not start with `@` or `#`               |
 | `x`, `y` | whole pixels, in the parent's coordinates; may be negative             |
+| `z`      | the parent's slice that the part begins on, 0 (the front) unless given |
 | `behind` | `true` draws it before the parent's grid                               |
-| `flip`   | `"h"`, `"v"` or `"hv"` mirrors it; a flipped part carries no parts     |
+| `flip`   | mirrors it: `"h"`, `"v"`, `"d"` or any of them together, in that order |
 | `use`    | the name of another sprite to draw here — a leaf, never its own sprite |
 
 A part has **either** its own body (`w`, `h`, `palette`, `frames`, and
-optionally `variants`, `animations` and `parts` — a part is a sprite) **or** a
-`use`, never both. Give a part its own body when it belongs to this subject alone,
+optionally `variants`, `animations`, `slices` and `parts` — a part is a sprite)
+**or** a `use`, never both. Give a part its own body when it belongs to this subject alone,
 such as a trunk lid, and `use` when several sprites share it, such as a wheel.
 Where sprites are kept in folders, `use` draws the one in the same folder, or
 else one by that name in any other.
@@ -129,6 +130,23 @@ whether it is drawn, is the consumer's state, not the file's.
 To draw a node: its `behind` parts, then its own grid, then the rest — each at
 its parent's offset plus its own, each showing whichever frame the consumer
 says.
+
+### In depth
+
+```json
+"parts": [{ "name": "seat_l", "x": 41, "y": 9, "z": 6, "use": "seat" }]
+```
+
+A part with slices of its own stands in its parent's: its front on slice `z`, and
+the rest a slice further on each. `z` is a whole number and may be negative, as
+may `x` and `y`: a mirror sticks out of a door. Flat, a part is a voxel thick.
+
+- A part's own slices go the way the sprite's do, so a part has no `stack`.
+- A `use` part is the same thing in any sprite, whichever way either file is
+  sliced: a seat sliced from the front stands the right way up in a car sliced
+  from the side. `x`, `y`, `z` and `flip` are in the parent's terms.
+- `"d"` in `flip` mirrors along the slices, the first for the last. A flipped
+  part carries no parts.
 
 ## Levels
 
@@ -159,11 +177,11 @@ front to back, every one as seen from in front. The sprite's own grid is the
 front, so a reader that draws it flat draws the face it shows; a reader that
 takes it as a thing in three dimensions stacks the slices behind it, one pixel
 to a voxel. A tyre standing up is a grid and three slices: a sidewall, the tread
-twice, a sidewall. Only the sprite itself has slices. A slice is frames and
+twice, a sidewall. The sprite and its parts have slices, a level has none. A slice is frames and
 perhaps `decals` and a `name` — its size, palette, variants and animations are the sprite's,
 so one palette colours the whole thing — and it has **exactly as many frames as
 the sprite**: a frame is still a moment, and a model that moves moves every
-slice together. A path names one by its place, `["#1"]` the slice right behind
+slice together. What is said here of a sprite goes for a part with slices. A path names one by its place, `["#1"]` the slice right behind
 the front, whatever it is called, so a part's name cannot start with `#`. The
 name is a label for whoever draws it.
 

@@ -35,7 +35,17 @@
 export * from "./blocks.ts";
 export * from "./carry.ts";
 export * from "./colour.ts";
-export { cutOf, type Spot, spotIn, uncuttable, wayOf, WAYS } from "./cuts.ts";
+export {
+  cutOf,
+  type Resolve,
+  type Span,
+  spanOf,
+  type Spot,
+  spotIn,
+  uncuttable,
+  wayOf,
+  WAYS,
+} from "./cuts.ts";
 export * from "./cycles.ts";
 export {
   clearDecals,
@@ -70,7 +80,16 @@ export * from "./read.ts";
 export * from "./rotation.ts";
 export * from "./shapes.ts";
 export * from "./sides.ts";
-export * from "./slices.ts";
+export {
+  addSlice,
+  cutAs,
+  gridAt,
+  recutSlices,
+  removeSlice,
+  renameSlice,
+  seenThrough,
+  stackSlices,
+} from "./slices.ts";
 export * from "./tree.ts";
 export * from "./validate.ts";
 export * from "./voxels.ts";

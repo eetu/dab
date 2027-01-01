@@ -1,5 +1,12 @@
 import { mapGrids } from "./decals.ts";
-import { blankFrame, cloneSprite, type Part, type SpriteBody, TRANSPARENT } from "./format.ts";
+import {
+  blankFrame,
+  cloneSprite,
+  type Flip,
+  type Part,
+  type SpriteBody,
+  TRANSPARENT,
+} from "./format.ts";
 import { getPixel, setPixels } from "./geometry.ts";
 import { patch } from "./patch.ts";
 
@@ -20,6 +27,9 @@ export type NewPart = {
   name?: string;
   x?: number;
   y?: number;
+  /** The slice it begins on. */
+  z?: number;
+  flip?: Flip;
   /** A blank grid this size — or `use` another sprite instead. */
   w?: number;
   h?: number;
@@ -27,8 +37,8 @@ export type NewPart = {
 };
 
 /**
- * A new part on `node`: a blank grid at (x, y), or a reference to another
- * sprite. A blank one gets the parent's palette, copied in: a lamp on a car is
+ * A new part on `node`: a blank grid at (x, y) on a slice, or a reference to
+ * another sprite. A blank one gets the parent's palette, copied in: a lamp on a car is
  * painted in the car's colours far more often than not. Copied rather than
  * inherited, so a cell's colour stays `variant?.[ch] ?? palette[ch]` on one
  * node — the rule the format rests on.
@@ -36,7 +46,11 @@ export type NewPart = {
 export function addPart<T extends SpriteBody>(node: T, spec: NewPart): { node: T; name: string } {
   const parts = node.parts ?? [];
   const name = freePartName(parts, spec.name?.trim() || spec.use || "part");
-  const at = { name, x: spec.x ?? 0, y: spec.y ?? 0 };
+  const at = {
+    ...{ name, x: spec.x ?? 0, y: spec.y ?? 0 },
+    ...(spec.z && { z: spec.z }),
+    ...(spec.flip && { flip: spec.flip }),
+  };
   const w = Math.max(1, spec.w ?? Math.min(8, node.w));
   const h = Math.max(1, spec.h ?? Math.min(8, node.h));
   const part: Part = spec.use

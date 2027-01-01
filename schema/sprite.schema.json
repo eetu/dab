@@ -87,11 +87,22 @@
         "name": { "type": "string", "minLength": 1, "pattern": "^[^@#]" },
         "x": { "type": "integer" },
         "y": { "type": "integer" },
+        "z": {
+          "description": "The slice of its parent its front is on, 0 (the parent's grid) unless given; less is nearer.",
+          "type": "integer"
+        },
         "behind": { "type": "boolean" },
-        "flip": { "enum": ["h", "v", "hv"] },
+        "flip": {
+          "description": "Left for right (h), upside down (v), and its slices front for back (d), as its parent's grid and slices lie.",
+          "enum": ["h", "v", "d", "hv", "hd", "vd", "hvd"]
+        },
         "use": { "type": "string", "minLength": 1 },
+        "slices": {
+          "description": "The part in depth. They go the way its parent's do.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/slice" }
+        },
         "levels": false,
-        "slices": false,
         "stack": false
       },
       "required": ["name", "x", "y"],

@@ -1,7 +1,10 @@
 import { patch } from "./patch.ts";
 
-/** Mirror a part's own grid. Free in this format: reverse rows, reverse each. */
-export type Flip = "h" | "v" | "hv";
+/** Mirror one grid. Free in this format: reverse rows, reverse each. */
+export type FlatFlip = "h" | "v" | "hv";
+/** Mirror a part: its grid left for right (`h`) and upside down (`v`), and its slices front for
+ *  back (`d`), all as its parent's grid and slices lie. */
+export type Flip = FlatFlip | "d" | "hd" | "vd" | "hvd";
 
 /**
  * A grid and everything that colours it — the shape a sprite and a part share.
@@ -51,9 +54,10 @@ export type SpriteBody = {
    *  carries them; a part or a level does not. */
   levels?: Level[];
   /** What lies behind its own grid, a voxel deep each, front to back — see
-   *  `Slice`. The sprite itself carries them; a part or a level does not. */
+   *  `Slice`. The sprite itself carries them, and a part; a level does not. */
   slices?: Slice[];
-  /** Which way its slices go from its grid (`Way`), `back` unless given. The sprite itself says. */
+  /** Which way its slices go from its grid (`Way`), `back` unless given. The sprite itself says,
+   *  and a part with pixels of its own goes the way its parent does. */
   stack?: Way;
 };
 
@@ -127,12 +131,15 @@ export const sliceBody = (s: SpriteBody, n: number): SpriteBody | null => {
   return { w, h, palette, variants, materials, animations, ...own };
 };
 
-/** Where a part sits on its parent, in the parent's own pixel coordinates. */
+/** Where a part sits on its parent, in the parent's own pixel coordinates and slices. */
 export type Placement = {
   /** Unique among its siblings: the key a consumer holds this part's state under. */
   name: string;
   x: number;
   y: number;
+  /** The slice of its parent that its own front is on, 0 (the parent's grid) unless given; less is
+   *  nearer than that. What it has in a slice is drawn with the parent's there. */
+  z?: number;
   /** Draw before the parent's own grid rather than after — a seat behind a body,
    *  showing through the windows. Godot spells this `show_behind_parent`. */
   behind?: boolean;
@@ -220,14 +227,31 @@ export function withAlpha(hex: string, alpha: number): string {
 export const variantNames = (s: SpriteBody): string[] => Object.keys(s.variants ?? {});
 
 /**
- * A part's grid, mirrored. Shared with consumers rather than left to each,
- * because a flipped part has to look the same in the editor as in the game.
+ * A grid, mirrored; front for back is its slices' to be. Shared with consumers rather than left to
+ * each, because a flipped part has to look the same in the editor as in the game.
  */
 export function flipRows(rows: string[], flip?: Flip): string[] {
-  if (!flip) return rows;
-  const v = flip === "v" || flip === "hv" ? [...rows].reverse() : rows;
-  return flip === "h" || flip === "hv" ? v.map((r) => [...r].reverse().join("")) : v;
+  const { h, v } = mirrors(flip);
+  const over = v ? [...rows].reverse() : rows;
+  return h ? over.map((r) => [...r].reverse().join("")) : over;
 }
+
+/** What a `flip` turns over: left for right, upside down, and front for back. */
+export const mirrors = (flip?: Flip) => ({
+  h: flip?.includes("h") ?? false,
+  v: flip?.includes("v") ?? false,
+  d: flip?.includes("d") ?? false,
+});
+
+/** The `flip` that does those, or undefined for none. */
+export const flipOf = (by: { h?: boolean; v?: boolean; d?: boolean }): Flip | undefined =>
+  (`${by.h ? "h" : ""}${by.v ? "v" : ""}${by.d ? "d" : ""}` || undefined) as Flip | undefined;
+
+/** Two mirrorings in a row: an axis mirrored twice is not mirrored. */
+export const composeFlips = (a?: Flip, b?: Flip): Flip | undefined => {
+  const [one, two] = [mirrors(a), mirrors(b)];
+  return flipOf({ h: one.h !== two.h, v: one.v !== two.v, d: one.d !== two.d });
+};
 
 export const blankFrame = (w: number, h: number): string[] =>
   Array.from({ length: h }, () => TRANSPARENT.repeat(w));

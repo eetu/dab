@@ -139,12 +139,9 @@ function validateBody(
     if (where) say("only the sprite itself has levels");
     else validateLevels(sp.levels, sp, rootName, errors);
   }
-  if (sp.slices !== undefined) {
-    if (where) say("only the sprite itself has slices");
-    else validateSlices(sp.slices, sp, rootName, errors);
-  }
+  if (sp.slices !== undefined) validateSlices(sp.slices, sp, where, rootName, errors);
   if (sp.stack !== undefined) {
-    if (where) say("only the sprite itself says which way its slices stack");
+    if (where) say("only the sprite itself says which way slices stack");
     else if (!WAYS.includes(sp.stack)) say(`stack is one of ${WAYS.join(", ")}`);
   }
 }
@@ -194,23 +191,25 @@ function validateDecals(
 }
 
 /**
- * A slice's rules: frames, the decals on them and perhaps a name, as many frames as the sprite has, each
- * the sprite's size in the sprite's colours — its size, palette, variants and
- * animations are the sprite's.
+ * A slice's rules: frames, the decals on them and perhaps a name, as many frames as what it is a
+ * slice `of`, the sprite or a part, each that one's size in its colours: its size, palette,
+ * variants and animations are its.
  */
 function validateSlices(
   slices: unknown,
-  root: Partial<SpriteBody>,
+  of: Partial<SpriteBody>,
+  where: string,
   rootName: string,
   errors: string[],
 ): void {
+  const whose = where ? "part" : "sprite";
   if (!Array.isArray(slices)) {
-    errors.push("slices must be a list");
+    errors.push(where ? `${where}: slices must be a list` : "slices must be a list");
     return;
   }
-  const count = Array.isArray(root.frames) ? root.frames.length : 0;
+  const count = Array.isArray(of.frames) ? of.frames.length : 0;
   slices.forEach((raw, i) => {
-    const at = `slice ${i + 1}`;
+    const at = where ? `${where}, slice ${i + 1}` : `slice ${i + 1}`;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       errors.push(`${at} is not an object`);
       return;
@@ -219,17 +218,17 @@ function validateSlices(
     const extra = Object.keys(l).filter((k) => !["frames", "decals", "name"].includes(k));
     if (extra.length)
       errors.push(
-        `${at}: carries only a name, frames and decals — its ${extra.join(", ")} are the sprite's`,
+        `${at}: carries only a name, frames and decals — its ${extra.join(", ")} are the ${whose}'s`,
       );
     if (l.name !== undefined && (typeof l.name !== "string" || !l.name.trim()))
       errors.push(`${at}: a name is some text, or no name at all`);
     if (Array.isArray(l.frames) && l.frames.length !== count) {
-      errors.push(`${at}: has ${l.frames.length} frames, the sprite has ${count}`);
+      errors.push(`${at}: has ${l.frames.length} frames, the ${whose} has ${count}`);
     }
-    const body = { w: root.w, h: root.h, palette: root.palette, frames: l.frames };
+    const body = { w: of.w, h: of.h, palette: of.palette, frames: l.frames };
     validateBody(body as Partial<SpriteBody>, at, 1, rootName, errors);
     if (l.decals !== undefined) {
-      const on = { ...body, variants: root.variants } as Partial<SpriteBody>;
+      const on = { ...body, variants: of.variants } as Partial<SpriteBody>;
       validateDecals(l.decals, on, (msg) => errors.push(`${at}: ${msg}`));
     }
   });
@@ -268,6 +267,7 @@ function validateLevels(
     if (l.animations !== undefined)
       errors.push(`${at}: plays the sprite's animations, not its own`);
     if (l.parts !== undefined) errors.push(`${at}: cannot carry parts`);
+    if (l.slices !== undefined) errors.push(`${at}: cannot carry slices`);
     if (Array.isArray(l.frames) && l.frames.length !== count) {
       errors.push(`${at}: has ${l.frames.length} frames, the sprite has ${count}`);
     }
@@ -314,10 +314,11 @@ function validateParts(
     if (p.name.startsWith(SLICE))
       there(`a part's name cannot start with ${SLICE} — that names a slice`);
     if (!Number.isInteger(p.x) || !Number.isInteger(p.y)) there("x and y must be whole pixels");
+    if (p.z !== undefined && !Number.isInteger(p.z)) there("z must be a whole number of slices");
     if (p.behind !== undefined && typeof p.behind !== "boolean")
       there("behind must be true or false");
-    if (p.flip !== undefined && !["h", "v", "hv"].includes(p.flip)) {
-      there(`flip must be "h", "v" or "hv"`);
+    if (p.flip !== undefined && !/^(?=.)h?v?d?$/.test(p.flip)) {
+      there(`flip must be "h", "v", "d" or some of them, in that order`);
     }
     const ref = "use" in p;
     if (ref === "frames" in p) {
