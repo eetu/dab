@@ -30,11 +30,14 @@ beforeEach(async () => {
 });
 
 test("the theme switch writes the attribute the tokens read", async () => {
+  const scheme = () => getComputedStyle(document.documentElement).colorScheme;
   setTheme("light");
   expect(document.documentElement.dataset.theme).toBe("light");
+  expect(scheme().split(" ").sort()).toEqual(["light", "only"]);
   expect(theme.choice).toBe("light");
   setTheme("dark");
   expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(scheme().split(" ").sort()).toEqual(["dark", "only"]);
   // Auto resolves against the system rather than pinning either.
   setTheme("auto");
   expect(["light", "dark"]).toContain(document.documentElement.dataset.theme);

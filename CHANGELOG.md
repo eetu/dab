@@ -77,6 +77,7 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ### Fixed
 
+- Safari's Adaptive Dark Mode no longer darkens the light colours in the palette.
 - A colour that only another slice is drawn in no longer counts as unused in the palette.
 - The menu on the sprite's own row changes the sprite, not the part that is in hand.
 - Part names are no longer cut short by the name of the sprite they borrow.
