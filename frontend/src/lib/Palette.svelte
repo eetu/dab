@@ -913,10 +913,11 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: calc(100% - 4px);
+    left: calc(100% - 8px);
     right: 0;
-    border-left: 1px solid var(--halo-bg-light);
-    border-radius: 0 3px 3px 0;
+    /* The swatch's own corners, inside its border; and a hairline of the panel between the two. */
+    border-radius: 3px;
+    box-shadow: -1px 0 0 var(--halo-bg-light);
     background: var(--base);
     pointer-events: none;
     transition: left 100ms cubic-bezier(0.2, 0.8, 0.2, 1);
