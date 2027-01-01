@@ -17,6 +17,7 @@
     cellColour,
     isPartRef,
     levelOf,
+    rowsIn,
     shapePoints,
     sliceOf,
     type SpriteBody,
@@ -42,6 +43,7 @@
     clipboard,
     copySelection,
     cutSelection,
+    decalsNow,
     deleteSelection,
     editor,
     endPerspective,
@@ -1014,7 +1016,7 @@
     // the neighbour is the same art.
     const prev =
       editor.onion && editor.frame > 0 && drawable && !turning.on
-        ? node.frames[editor.frame - 1]
+        ? rowsIn(node, editor.frame - 1, shownVariant())
         : null;
     // Selecting through the slices, all that would come along is in sight.
     const rest = drawable && !turning.on ? seen : null;
@@ -1178,7 +1180,8 @@
     const path = nodeUnder(over);
     if (!path || editor.picked.includes(pathKey(path))) return null;
     if (!isPart(path)) {
-      const rows = seen ?? sprite.frames[frameOf(base, sprite)] ?? [];
+      const rows =
+        seen ?? (decalsNow() ? rowsInSight() : sprite.frames[frameOf(base, sprite)]) ?? [];
       return { shape: shapePoints(rows, over.x + box.x, over.y + box.y), part: null };
     }
     const part = partAt(path);

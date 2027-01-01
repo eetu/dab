@@ -37,6 +37,18 @@ export {
   shownVariant,
 } from "./editor/cycles.svelte";
 export {
+  addOwnColour,
+  clearDecals,
+  decalsIn,
+  drawDecals,
+  noDecals,
+  ownColours,
+  pickOwn,
+  removeOwnColour,
+  rowsShown,
+  takesDecals,
+} from "./editor/decals.svelte";
+export {
   adoptFromDisk,
   holdingWork,
   loadSprite,
@@ -188,6 +200,7 @@ export {
   activeRef,
   allNodes,
   blocked,
+  decalsNow,
   frameOf,
   goesThrough,
   gridsNow,
@@ -226,6 +239,7 @@ export {
   clearVariantColour,
   dropMatching,
   duplicateVariant,
+  looksApart,
   matchingChars,
   recolour,
   removeVariant,

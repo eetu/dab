@@ -9,6 +9,7 @@ import {
   TRANSPARENT,
 } from "dab-core";
 
+import { strange } from "./decals.svelte";
 import { commit, commitNode, undoEdit } from "./history.svelte";
 import { cornerOf, lift, putDown, stampOf, under, withImages } from "./lift";
 import {
@@ -191,6 +192,12 @@ export function cutSelection() {
 export function pasteClipboard(at?: { x: number; y: number }) {
   const stamp = clipboard.stamp;
   if (!stamp?.cells.length || blocked()) return;
+  const why = stamp.cells.map(({ ch }) => strange(ch)).find(Boolean);
+  if (why) {
+    editor.status = why;
+    editor.statusBad = true;
+    return;
+  }
   dropFloat();
   takeUpSelect();
   const x = at?.x ?? (hasSelection() ? selection.x0 : clipboard.x);

@@ -24,6 +24,11 @@ Notable changes to `@anarkisti/dab`. The format follows
   another slice cuts there, as does dragging the slice's outline; _Cut at this slice_ above the canvas
   shows the whole sprite again. A drag beside the cut turns the sprite.
 - ⇧T turns to the opposite side.
+- **Draw on one variant alone.** With a variant shown, tick _Draw only in_ under the palette (D) and
+  what you draw is that variant's own: rust, lettering, a stripe. The eraser brings back what is under
+  it, and the other variants never change. The variant can have colours of its own for it, which stay
+  out of the palette. In the file these are `decals`; the MCP tools that draw, `read_frame` and
+  `palette` take `variant` for the same, and core draws them wherever it takes a variant.
 - **Hold C to compare a variant with the palette.** The palette's own colours slide out over half of
   each swatch that differs, for as long as C, or the button above the swatches, is held.
 - **A dashed box shows the selection in 3D**, on the canvas and in the 3D panel: one slice thick, or

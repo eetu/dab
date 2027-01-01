@@ -14,7 +14,7 @@
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
   import X from "@lucide/svelte/icons/x";
-  import { groupBox, levelOf } from "dab-core";
+  import { groupBox, levelOf, rowsIn } from "dab-core";
 
   import { editor, frameOf, pathKey, resolvePart, shownFrame, shownVariant } from "./editor.svelte";
   import { type MenuItem, openMenu } from "./menu.svelte";
@@ -110,7 +110,7 @@
       hidden: (path) => !!editor.hidden[pathKey(path)],
     });
     for (const at of layout.levels) {
-      const rows = at.level.frames[Math.min(index, at.level.frames.length - 1)] ?? [];
+      const rows = rowsIn(at.level, Math.min(index, at.level.frames.length - 1), variant);
       paintRows(g, rows, at.level, at.x, at.y, variant);
     }
   });

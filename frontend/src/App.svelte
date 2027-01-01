@@ -50,12 +50,13 @@
     asFiled,
     cancelPaste,
     cancelTurn,
-    changedChars,
     clearMarks,
     clearSelection,
     copySelection,
     cutSelection,
+    decalsNow,
     deleteSelection,
+    drawDecals,
     dropPaste,
     editor,
     endPerspective,
@@ -67,6 +68,7 @@
     holdingWork,
     inDepth,
     loadSprite,
+    looksApart,
     marks,
     newSprite,
     nextSide,
@@ -1093,8 +1095,12 @@
     }
     if (key === "c" && !e.altKey) {
       const look = handVariant();
-      if (changedChars().length) startPeek(e.code);
+      if (looksApart()) startPeek(e.code);
       else if (!e.repeat) sayBad(look ? `${look} has the palette's colours` : "no variant shown");
+      return;
+    }
+    if (key === "d") {
+      drawDecals(!decalsNow());
       return;
     }
     const tool = TOOLS.find((x) => x.key === e.key.toLowerCase());

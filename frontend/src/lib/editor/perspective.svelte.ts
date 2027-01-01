@@ -15,7 +15,7 @@ import { onBothHalves } from "./halves";
 import { commit } from "./history.svelte";
 import { clearSelection, clipboard, dropFloat } from "./selection.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, blocked, frameNow } from "./tree.svelte";
+import { activeNode, blocked, decalsNow, frameNow } from "./tree.svelte";
 import { turning } from "./turn.svelte";
 
 // The perspective brush: the clipboard laid on a plane and stamped where you
@@ -74,6 +74,11 @@ export function beginPerspective() {
   if (perspective.on || turning.on || blocked()) return;
   if (!brush()) {
     editor.status = "the brush is the clipboard — copy something first";
+    editor.statusBad = true;
+    return;
+  }
+  if (decalsNow()) {
+    editor.status = "the perspective brush draws no decals: draw in every variant first (D)";
     editor.statusBad = true;
     return;
   }

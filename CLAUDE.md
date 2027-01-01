@@ -56,6 +56,13 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   living in a general format. A key is one printable ASCII character: a row is
   counted in characters, and outside ASCII one character is two code units or
   two tokens.
+- **What one variant alone has is its decals** (`decals.ts`): grids of the variant's own, in the palette's
+  characters and colours that only the variant names, laid on the drawing by `rowsIn`. Before them the
+  drawing held a character per rust spot that every other variant had to paint as the body round it, and
+  anyone drawing with the wrong one of two equal swatches broke a variant they were not looking at. A decal
+  over `.` is not drawn, so the shape is the same in every variant and nothing that reads shape asks for one.
+  Whatever rewrites a grid goes through `mapGrids`, which takes the decals along; `decals.test.ts` holds each
+  operation to giving the same result whether decals are baked in before it or after (`inVariant`).
 - **A colour may carry alpha**: `#rrggbb` or `#rrggbbaa`. Eight digits rather
   than a parallel alpha map, so `variant?.[ch] ?? palette[ch]` stays the whole
   rule — a canvas takes that string as it is. Opaque is written the short way,
@@ -106,7 +113,7 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   everywhere, and a model can move. Nested frames (`frames[f][z]`) said the same
   thing and would have changed the type of `frames` in every module that reads
   it; slices beside the frames are the level pattern again. Unlike a level, a
-  slice is only frames (and perhaps a name): its size, palette, variants and
+  slice is only frames and their decals (and perhaps a name): its size, palette, variants and
   animations are the sprite's, because it is the same grid further back — one
   palette colours the whole thing, and a cell's colour is still the one-line
   rule. So the colour
@@ -177,6 +184,10 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   (`peek.svelte.ts`). A second list of colours for the variant put the ring of the colour in hand on one the
   canvas was not painting. What is about the characters themselves (add, remove, rename, order, material,
   sending to parts) stays the palette's, and so does a cycle on screen, whose colours are worked out.
+- **With decals in hand the tools draw on them without knowing** (`editor.decals`, D): `rowsNow`, `drawnOn`
+  and `putOn` in `tree.svelte.ts` give and take the shown variant's decals as if they were the drawing
+  (`decalsOf`, `withDecals`), and MCP's `variant` does the same in `applyPlan`. What a tool aims by is what
+  is seen (`rowsShown`). A turn and the perspective brush refuse, as they would resample two grids apart.
 - **Which frame a part shows is runtime state, not authored state.** Shown
   frames, visibility and the previewed variant are editor state and are never
   written; a door that has fallen off is the consumer not drawing that part.

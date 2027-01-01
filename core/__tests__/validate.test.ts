@@ -47,12 +47,13 @@ describe("validation", () => {
     expect(validateSprite(sprite(["A."], { A: "#ff0000801" })).join(" ")).toContain("#rrggbbaa");
   });
 
-  test("a variant may only recolour characters the palette has", () => {
+  test("a variant recolours the palette's characters, and may have colours of its own", () => {
     const s = sprite(["A."], { A: "#ff0000" });
     expect(validateSprite({ ...s, variants: { cyan: { A: "#00ffff" } } })).toEqual([]);
-    expect(validateSprite({ ...s, variants: { cyan: { Z: "#00ffff" } } }).join(" ")).toContain(
-      "which the palette does not have",
-    );
+    expect(validateSprite({ ...s, variants: { cyan: { Z: "#00ffff" } } })).toEqual([]);
+    expect(
+      validateSprite({ ...sprite(["AZ"]), variants: { cyan: { Z: "#00ffff" } } }).join(" "),
+    ).toContain("row 0 uses Z, which has no colour");
     expect(validateSprite({ ...s, variants: { cyan: { A: "nope" } } }).join(" ")).toContain(
       "#rrggbb",
     );

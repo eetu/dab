@@ -1,3 +1,4 @@
+import { decalNames } from "./decals.ts";
 import { type SpriteBody, TRANSPARENT, variantNames } from "./format.ts";
 import { patch } from "./patch.ts";
 
@@ -69,10 +70,11 @@ const sameColours = (a: Record<string, string>, b: Record<string, string>): bool
  * whose variants run `name 1` … `name n`, where n is the number of characters
  * phase 1 names and each phase is phase 1 turned that many places. The last
  * condition is what keeps two hand-made colourways called `night 1` and
- * `night 2` from being read as one.
+ * `night 2` from being read as one, as does a colour or a decal of a variant's own.
  */
 export function cyclesOf(s: SpriteBody): Cycle[] {
   const variants = s.variants ?? {};
+  const decals = decalNames(s);
   const out: Cycle[] = [];
   for (const first of variantNames(s)) {
     const m = /^(.+) 1$/.exec(first);
@@ -80,9 +82,10 @@ export function cyclesOf(s: SpriteBody): Cycle[] {
     const name = m[1];
     const chars = Object.keys(variants[first]);
     const n = chars.length;
-    if (n < 2) continue;
+    if (n < 2 || chars.some((ch) => !(ch in s.palette))) continue;
     const phases = Array.from({ length: n }, (_, k) => phaseName(name, k));
     if (!phases.every((p) => variants[p]) || variants[phaseName(name, n)]) continue;
+    if (phases.some((p) => decals.includes(p))) continue;
     const fits = (reverse: boolean) =>
       cyclePhases(variants[first], chars, reverse).every((want, k) =>
         sameColours(variants[phases[k]], want),

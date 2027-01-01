@@ -19,7 +19,8 @@ export type SpriteBody = {
   /**
    * Named alternate colours, each overriding a subset of `palette`. A consumer
    * picks one by name; nothing here is required, and a sprite with no variants
-   * is simply drawn in its palette.
+   * is simply drawn in its palette. A character the palette has not got is a
+   * colour of that variant alone, for its `decals`.
    */
   variants?: Record<string, Record<string, string>>;
   /**
@@ -37,6 +38,13 @@ export type SpriteBody = {
   animations?: Record<string, number[]>;
   /** One entry per animation frame; each is `h` rows of `w` characters. */
   frames: string[][];
+  /**
+   * What a variant has drawn on it that the others have not, by the variant's name: as many frames
+   * as the grid has, each its size, or no rows where there is nothing. A cell lies over the drawing
+   * in that variant alone, and only where something is drawn, so the shape is the same in all
+   * (`rowsIn`).
+   */
+  decals?: Record<string, string[][]>;
   /** Children, drawn in list order after this grid — see `Part`. */
   parts?: Part[];
   /** The same subject drawn at other sizes — see `Level`. The sprite itself
@@ -62,13 +70,13 @@ export type Way = "back" | "down" | "left";
  * flat reader draws is the face it shows; the slices are what a game reading it as
  * a thing in three dimensions puts behind (`voxelsOf`). A frame is still a moment:
  * each slice has the sprite's frames, in STEP as a level's are, so a model can
- * move. Only frames: a slice is the same grid further back, so its size, palette,
- * variants and animations are the sprite's — one palette colours the whole thing,
- * and a cell's colour is still `variant?.[ch] ?? palette[ch]`. A `name` is a label
- * for whoever draws it ("tread"); its path is still its place, `#n`. Slices may go
+ * move. Only frames, and the decals on them: a slice is the same grid further back, so
+ * its size, palette, variants and animations are the sprite's — one palette colours the
+ * whole thing, and a cell's colour is still `variant?.[ch] ?? palette[ch]`. A `name` is a
+ * label for whoever draws it ("tread"); its path is still its place, `#n`. Slices may go
  * another way than back (`Way`): a duck drawn a floor at a time, the top of its head first.
  */
-export type Slice = { name?: string; frames: string[][] };
+export type Slice = { name?: string; frames: string[][]; decals?: SpriteBody["decals"] };
 
 /**
  * One of a sprite's other sizes: the deer across the field, where the sprite
@@ -110,12 +118,13 @@ export const sliceOf = (path: readonly string[]): number | null => {
 export const depthOf = (s: SpriteBody): number => 1 + (s.slices?.length ?? 0);
 
 /** Slice `n` (1 behind the front) as a body: the sprite's grid, palette, variants, materials
- *  and animations, with the slice's frames — what a tool draws on, unchanged. */
+ *  and animations, with the slice's frames and decals — what a tool draws on, unchanged. */
 export const sliceBody = (s: SpriteBody, n: number): SpriteBody | null => {
   const slice = s.slices?.[n - 1];
   if (!slice) return null;
   const { w, h, palette, variants, materials, animations } = s;
-  return { w, h, palette, variants, materials, animations, frames: slice.frames };
+  const own = { frames: slice.frames, ...(slice.decals && { decals: slice.decals }) };
+  return { w, h, palette, variants, materials, animations, ...own };
 };
 
 /** Where a part sits on its parent, in the parent's own pixel coordinates. */
@@ -162,7 +171,8 @@ export const isPartBody = (p: Part): p is Placement & SpriteBody => !("use" in p
 
 /**
  * What a cell paints as: the variant's colour for that character if the named
- * variant has one, otherwise the palette's.
+ * variant has one, otherwise the palette's. Which character a cell has in a
+ * variant with decals is `rowsIn`'s to say.
  *
  * This is the whole rule a consumer needs — the reason the format is the contract
  * and there is no library to depend on.
@@ -226,6 +236,9 @@ export function blankSprite(name: string, w: number, h: number): SpriteFile {
   return { name, w, h, palette: {}, frames: [blankFrame(w, h)] };
 }
 
+const cloneDecals = (decals: NonNullable<SpriteBody["decals"]>) =>
+  Object.fromEntries(Object.entries(decals).map(([k, v]) => [k, v.map((f) => [...f])]));
+
 /** Deep copy. Rows are strings, so only the arrays need cloning. */
 export function cloneSprite<T extends SpriteBody>(s: T): T {
   return patch(s, {
@@ -237,8 +250,13 @@ export function cloneSprite<T extends SpriteBody>(s: T): T {
       ? Object.fromEntries(Object.entries(s.animations).map(([k, v]) => [k, [...v]]))
       : undefined,
     frames: s.frames.map((f) => [...f]),
+    ...(s.decals && { decals: cloneDecals(s.decals) }),
     parts: s.parts?.map((p) => (isPartRef(p) ? { ...p } : cloneSprite(p))),
     levels: s.levels?.map((l) => cloneSprite(l)),
-    slices: s.slices?.map((l) => ({ ...l, frames: l.frames.map((f) => [...f]) })),
+    slices: s.slices?.map((l) => ({
+      ...l,
+      frames: l.frames.map((f) => [...f]),
+      ...(l.decals && { decals: cloneDecals(l.decals) }),
+    })),
   });
 }

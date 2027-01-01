@@ -150,7 +150,7 @@ export function cutFileFrom(side: Side) {
   const why = uncuttable(editor.sprite);
   if (why) return refuse(`cannot slice the file from another side: ${why}`);
   const had = asFiled().slices?.some((l) => l.name);
-  const slices = editor.sprite.slices?.map(({ frames }) => ({ frames }));
+  const slices = editor.sprite.slices?.map(({ name: _, ...rest }) => rest);
   commit({ ...editor.sprite, ...(slices && { slices }) });
   editor.cut = { side, names: [] };
   editor.status = `the file has its slices from the ${side} now${had ? ", without their names" : ""}`;

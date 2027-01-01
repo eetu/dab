@@ -28,7 +28,8 @@ you can point at. A game can also draw it without an image decoder.
 - **Turn things.** Rotate the art, or swing it on a hinge like a car door, and dab
   writes the frames in between.
 - **Recolour.** A variant changes palette colours without redrawing anything, and
-  cycling colours make water flow.
+  rust or lettering drawn on one variant stays out of the others. Cycling colours
+  make water flow.
 - **Draw at several sizes.** The near and far versions of a sprite stay in step
   frame by frame.
 - **Export.** Save a frame as an indexed PNG or an animation as a GIF.

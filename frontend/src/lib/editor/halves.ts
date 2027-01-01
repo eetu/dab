@@ -6,6 +6,7 @@ import {
   mirrorCells,
   type MirrorImage,
   nodeAt,
+  rowsIn,
   sliceOf,
   slicePath,
   type Spot,
@@ -17,7 +18,7 @@ import {
 
 import { dropFloat } from "./selection.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, frameNow, pathKey } from "./tree.svelte";
+import { activeNode, decalsNow, drawnOn, frameNow, pathKey, putOn } from "./tree.svelte";
 
 // The mirror: while it is on, what is drawn on one half of the thing goes on the other too. Only
 // what is drawn, so what differs between the halves already, such as lettering, stays. Which
@@ -36,12 +37,14 @@ export const halvesNow = (): Halves[] => {
   return set?.on ? halvesOf(mirrorNode()).filter((h) => set.over.includes(h)) : [];
 };
 
-/** The cells of each two halves that are not alike in this frame. */
-export const unlikeNow = (halves: Halves): Spot[] => unlike(mirrorNode(), halves, frameNow());
+/** The cells of each two halves that are not alike in this frame of what the tools draw on. */
+export const unlikeNow = (halves: Halves): Spot[] =>
+  unlike(drawnOn(mirrorNode()), halves, frameNow());
 
 /** The two halves that are most alike already: a car's flanks, before its nose and its tail. */
 function mostAlike(): Halves | undefined {
-  const all = halvesOf(mirrorNode()).map((h) => ({ h, n: unlikeNow(h).length }));
+  const node = mirrorNode();
+  const all = halvesOf(node).map((h) => ({ h, n: unlike(node, h, frameNow()).length }));
   return all.sort((a, b) => a.n - b.n)[0]?.h;
 }
 
@@ -100,7 +103,7 @@ export const slicesBeside = (): number[] => {
 
 /**
  * `next` with what those cells of the node in hand have now on their mirror images too. `onto`
- * says no to an image by what is drawn there. A hidden slice stays as it is.
+ * says no to an image by what shows there. A hidden slice stays as it is.
  */
 export function onBothHalves(
   next: SpriteFile,
@@ -112,12 +115,19 @@ export function onBothHalves(
   const node = nodeAt(next, path);
   if (!over.length || !node) return next;
   const slice = sliceOf(editor.path) ?? 0;
+  const variant = decalsNow();
+  const shows = (at: Spot, ch: string) => {
+    if (variant === null) return ch;
+    const grid = at.slice ? node.slices?.[at.slice - 1] : node;
+    return (grid && rowsIn(grid, frameNow(), variant)[at.y]?.[at.x]) ?? ch;
+  };
   const { body, changed } = mirrorCells(
-    node,
+    drawnOn(node),
     over,
     frameNow(),
     [...cells].map(([x, y]) => ({ slice, x, y })),
-    (at, ch) => onto(ch) && (!!path.length || !editor.hidden[pathKey(pathOfSlice(at.slice))]),
+    (at, ch) =>
+      onto(shows(at, ch)) && (!!path.length || !editor.hidden[pathKey(pathOfSlice(at.slice))]),
   );
-  return changed.length ? withNode(next, path, () => body) : next;
+  return changed.length ? withNode(next, path, (n) => putOn(n, body)) : next;
 }

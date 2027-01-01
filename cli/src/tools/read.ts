@@ -1,6 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   cyclesOf,
+  decalCount,
+  decalsOf,
   drawOrder,
   groupBox,
   isPartRef,
@@ -12,7 +14,7 @@ import {
 import { z } from "zod";
 
 import { fail, type Loaded, type Store } from "../store";
-import { checkFrame, findNode, legend, parseNode, ruled, where } from "../text";
+import { checkFrame, checkVariant, findNode, legend, parseNode, ruled, where } from "../text";
 import { arg, guard, say } from "./common";
 
 export function registerRead(server: McpServer, store: Store) {
@@ -69,7 +71,8 @@ export function registerRead(server: McpServer, store: Store) {
         "Rows of one or more frames of a node, as text. Ruled by default: columns split into tens " +
         "with a space and labelled, rows numbered — coordinates are zero-based, x right and y down, " +
         "in the node's own pixels. Pass x/y/w/h for a region. `plain` gives the rows exactly as " +
-        "the file holds them.",
+        "the file holds them. `variant` gives that variant's decals alone, as the tools that draw " +
+        "them take them; `render` shows them on the drawing.",
       inputSchema: {
         file: arg.file,
         node: arg.node,
@@ -78,14 +81,18 @@ export function registerRead(server: McpServer, store: Store) {
         y: z.number().int().optional(),
         w: z.number().int().min(1).optional(),
         h: z.number().int().min(1).optional(),
+        variant: z.string().optional().describe("Whose decals to read, in place of the drawing"),
         plain: z.boolean().optional(),
       },
     },
     guard(async (a) => {
       const loaded = await store.load(a.file);
       const path = parseNode(a.node);
-      const label = where(loaded.file, path);
-      const node = findNode(loaded.sprite, loaded.file, path);
+      const named = where(loaded.file, path);
+      const drawing = findNode(loaded.sprite, loaded.file, path);
+      if (a.variant !== undefined) checkVariant(drawing, named, a.variant);
+      const label = a.variant === undefined ? named : `${named}, the decals of ${a.variant}`;
+      const node = a.variant === undefined ? drawing : decalsOf(drawing, a.variant);
       for (const f of a.frames) checkFrame(node, label, f);
       const x0 = Math.max(0, a.x ?? 0);
       const y0 = Math.max(0, a.y ?? 0);
@@ -178,11 +185,18 @@ function body(n: SpriteBody, indent: string): string[] {
   }
   for (const [name, v] of Object.entries(n.variants ?? {})) {
     if (phases.has(name)) continue;
-    out.push(
-      `${indent}variant ${name}: ${Object.entries(v)
+    const list = (own: boolean) =>
+      Object.entries(v)
+        .filter(([c]) => own !== c in n.palette)
         .map(([c, h]) => `${c} ${h}`)
-        .join("  ")}`,
-    );
+        .join("  ");
+    const decals = decalCount(n, name);
+    const said = [
+      list(false),
+      list(true) && `its own ${list(true)}`,
+      decals && `${decals} cells of decals`,
+    ];
+    out.push(`${indent}variant ${name}: ${said.filter(Boolean).join("; ") || "as the palette"}`);
   }
   for (const [name, f] of Object.entries(n.animations ?? {})) {
     out.push(`${indent}animation ${name}: [${f.join(" ")}]`);

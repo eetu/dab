@@ -5,6 +5,7 @@ import {
   levelOf,
   picture,
   type Pose,
+  rowsIn,
   sliceOf,
 } from "dab-core";
 
@@ -27,7 +28,11 @@ function pose(index: number, variant: string | null): Pose {
   // is the one being drawn, otherwise where it sits — and the rest are asked.
   const own = base.length || !editor.path.length ? index : frameOf([], node, index);
   const flat = flattenSprite(
-    { ...node, frames: [node.frames[Math.min(own, node.frames.length - 1)]] },
+    {
+      ...node,
+      frames: [rowsIn(node, Math.min(own, node.frames.length - 1), variant)],
+      decals: undefined,
+    },
     {
       resolve: resolvePart,
       frameOf: (path, n) => frameOf([...base, ...path], n, index),

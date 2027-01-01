@@ -81,6 +81,7 @@ export function registerDraw(server: McpServer, store: Store) {
         frame: arg.frame,
         pixels: z.array(z.tuple([z.number().int(), z.number().int(), ch])).min(1),
         mirror: arg.mirror,
+        variant: arg.variant,
         show: arg.show,
       },
     },
@@ -89,6 +90,7 @@ export function registerDraw(server: McpServer, store: Store) {
       frame: a.frame,
       show: a.show,
       mirror: a.mirror,
+      variant: a.variant,
       fn: (n, ctx) => {
         checkFrame(n, ctx.label, a.frame);
         checkChars(
@@ -123,6 +125,7 @@ export function registerDraw(server: McpServer, store: Store) {
         filled: z.boolean().optional().describe("rect and ellipse: fill the inside; default false"),
         ch,
         mirror: arg.mirror,
+        variant: arg.variant,
         show: arg.show,
       },
     },
@@ -131,11 +134,13 @@ export function registerDraw(server: McpServer, store: Store) {
       frame: a.frame,
       show: a.show,
       mirror: a.mirror,
+      variant: a.variant,
       fn: (n, ctx) => {
         checkFrame(n, ctx.label, a.frame);
         checkChars(n, ctx.label, [a.ch]);
-        const points = shape(n.frames[a.frame], a);
-        const was = n.frames[a.frame][a.y0]?.[a.x0];
+        const seen = ctx.seen(a.frame);
+        const points = shape(seen, a);
+        const was = seen[a.y0]?.[a.x0];
         return paint(
           n,
           a.frame,
@@ -167,6 +172,7 @@ export function registerDraw(server: McpServer, store: Store) {
         rows: z.array(z.string()).min(1),
         matte: z.boolean().optional().describe(". is a gap rather than an eraser; default false"),
         mirror: arg.mirror,
+        variant: arg.variant,
         show: arg.show,
       },
     },
@@ -175,6 +181,7 @@ export function registerDraw(server: McpServer, store: Store) {
       frame: a.frame,
       show: a.show,
       mirror: a.mirror,
+      variant: a.variant,
       fn: (n, ctx) => {
         checkFrame(n, ctx.label, a.frame);
         const rows = unspaced(a.rows);

@@ -3,6 +3,8 @@ import {
   bestOffset,
   carryEdits,
   type CellEdit,
+  decalNames,
+  decalsOf,
   frameEdits,
   fromJson,
   isPartRef,
@@ -171,7 +173,10 @@ export function registerHistory(server: McpServer, store: Store) {
           // A slice has the sprite's palette, animations and size: those are said once, there.
           const slice = key.startsWith("#");
           const shown = slice || !key ? own : { n: 0 };
-          const d = [...(slice ? [] : summarise(x, y)), ...frameDiff(x, y, shown)];
+          const decals = [...new Set([...decalNames(x), ...decalNames(y)])].flatMap((v) =>
+            frameDiff(decalsOf(x, v), decalsOf(y, v), shown).map((l) => `decals of ${v}, ${l}`),
+          );
+          const d = [...(slice ? [] : summarise(x, y)), ...frameDiff(x, y, shown), ...decals];
           if (d.length) lines.push(`${name}:`, ...d.map((l) => l.replace(/^/gm, "  ")));
         }
       }

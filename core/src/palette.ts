@@ -1,3 +1,4 @@
+import { mapAllGrids } from "./decals.ts";
 import { isPaletteKey, MATERIAL, type SpriteBody, TRANSPARENT } from "./format.ts";
 import { patch } from "./patch.ts";
 
@@ -5,8 +6,12 @@ import { patch } from "./patch.ts";
 export const PALETTE_CHARS =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+*=#@%&$";
 
+/** Every character that is a colour here: the palette's, and those of one variant alone. */
+export const allChars = (s: SpriteBody): Set<string> =>
+  new Set([s.palette, ...Object.values(s.variants ?? {})].flatMap((of) => Object.keys(of)));
+
 export function nextFreeChar(s: SpriteBody): string | null {
-  const taken = new Set([...Object.keys(s.palette), TRANSPARENT]);
+  const taken = allChars(s).add(TRANSPARENT);
   for (const ch of PALETTE_CHARS) if (!taken.has(ch)) return ch;
   return null;
 }
@@ -17,9 +22,16 @@ export function addColour<T extends SpriteBody>(s: T, hex: string): T {
   return patch(s, { palette: { ...s.palette, [ch]: hex } });
 }
 
-/** Rewrite every variant's character → colour entries, keeping their order.
- *  A variant may only name characters the palette has, so a palette edit that
- *  drops or renames one has to reach in here too, or the file fails to load. */
+/** A colour for `variant` alone, on the next free character: one for its decals. */
+export function addOwnColour<T extends SpriteBody>(s: T, variant: string, hex: string): T {
+  const ch = nextFreeChar(s);
+  if (!ch) return s;
+  const own = { ...s.variants?.[variant], [ch]: hex };
+  return patch(s, { variants: { ...s.variants, [variant]: own } });
+}
+
+/** Rewrite every variant's character → colour entries, keeping their order: a
+ *  palette edit that drops or renames a character has to reach in here too. */
 const mapVariants = (
   s: SpriteBody,
   fn: (entry: [string, string]) => [string, string] | null,
@@ -38,7 +50,7 @@ const mapVariants = (
   );
 
 /** The materials with `from` dropped (`to` null) or moved to `to`, in their order; none left,
- *  none at all. Like a variant, a material may only name a character the palette has. */
+ *  none at all. A material may only name a character that is a colour here. */
 const mapMaterials = (s: SpriteBody, from: string, to: string | null) => {
   if (!s.materials) return undefined;
   const entries = Object.entries(s.materials).flatMap(([ch, m]) =>
@@ -61,48 +73,32 @@ export function removeColour<T extends SpriteBody>(s: T, ch: string): T {
     frames.map((f) => f.map((row) => row.split(ch).join(TRANSPARENT)));
   const variants = mapVariants(s, (e) => (e[0] === ch ? null : e));
   const materials = mapMaterials(s, ch, null);
-  return patch(s, {
-    palette,
-    frames: erase(s.frames),
-    variants,
-    materials,
-    ...inSlices(s, erase),
-  });
+  return patch(mapAllGrids(s, erase), { palette, variants, materials });
 }
 
 /** Move a colour to a different character, rewriting every pixel that used it. */
 export function renameChar<T extends SpriteBody>(s: T, from: string, to: string): T {
-  if (from === to || !isPaletteKey(to) || s.palette[to]) return s;
+  if (from === to || !isPaletteKey(to) || allChars(s).has(to)) return s;
   const palette: Record<string, string> = {};
   for (const [ch, hex] of Object.entries(s.palette)) palette[ch === from ? to : ch] = hex;
   const rename = (frames: string[][]) =>
     frames.map((f) => f.map((row) => row.split(from).join(to)));
   const variants = mapVariants(s, ([ch, hex]) => [ch === from ? to : ch, hex]);
   const materials = mapMaterials(s, from, to);
-  return patch(s, {
-    palette,
-    frames: rename(s.frames),
-    variants,
-    materials,
-    ...inSlices(s, rename),
-  });
+  return patch(mapAllGrids(s, rename), { palette, variants, materials });
 }
-
-/** A rewrite of the frames carried to every slice, which the palette colours as well. */
-const inSlices = (s: SpriteBody, fn: (frames: string[][]) => string[][]) =>
-  s.slices ? { slices: s.slices.map((l) => ({ ...l, frames: fn(l.frames) })) } : {};
 
 export const setColour = <T extends SpriteBody>(s: T, ch: string, hex: string): T =>
   patch(s, { palette: { ...s.palette, [ch]: hex } });
 
 /** What character `ch` is made of, by name, or made of nothing in particular (`null`). Unchanged
- *  for a character the palette has not got or a name that is not a lowercase word. */
+ *  for a character that is no colour here or a name that is not a lowercase word. */
 export function setMaterial<T extends SpriteBody>(s: T, ch: string, name: string | null): T {
-  if (!(ch in s.palette) || (name !== null && !MATERIAL.test(name))) return s;
+  if (!allChars(s).has(ch) || (name !== null && !MATERIAL.test(name))) return s;
   const rest = Object.entries(s.materials ?? {}).filter(([c]) => c !== ch);
   // In the palette's order, so the file reads as the swatches do.
   const named = name === null ? rest : [...rest, [ch, name] as [string, string]];
-  const order = Object.keys(s.palette);
+  const order = [...allChars(s)];
   named.sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
   return patch(s, { materials: named.length ? Object.fromEntries(named) : undefined });
 }
@@ -127,11 +123,13 @@ export function movePaletteChar<T extends SpriteBody>(s: T, ch: string, to: numb
 
 /** Palette entries no frame uses — the editor offers to sweep these up. A part
  *  has its own palette, so this is one node's question and not the tree's; a slice
- *  shares the sprite's, so a colour only a slice uses is in use. */
+ *  shares the sprite's, so a colour only a slice uses is in use, as is one only a
+ *  variant's decals do. */
 export function unusedChars(s: SpriteBody): string[] {
   const used = new Set<string>();
-  for (const frames of [s.frames, ...(s.slices ?? []).map((l) => l.frames)])
-    for (const f of frames) for (const row of f) for (const ch of row) used.add(ch);
+  for (const grid of [s, ...(s.slices ?? [])])
+    for (const frames of [grid.frames, ...Object.values(grid.decals ?? {})])
+      for (const f of frames) for (const row of f) for (const ch of row) used.add(ch);
   return Object.keys(s.palette).filter((ch) => !used.has(ch));
 }
 

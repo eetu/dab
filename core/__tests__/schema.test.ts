@@ -103,6 +103,7 @@ const structural: [string, unknown][] = [
     { ...base(), slices: [{ frames: base().frames, palette: {} }] },
   ],
   ["slices on a part", { ...base(), parts: [{ ...spoke, name: "w", x: 0, y: 0, slices: [] }] }],
+  ["decals that are a list", { ...base(), decals: [] }],
   ["slices stacked up", { ...base(), stack: "up" }],
   [
     "a part saying how slices stack",
@@ -116,9 +117,26 @@ const validatorOnly: [string, unknown][] = [
   ["a row narrower than w", { ...base(), frames: [["AB", ".BA"]] }],
   ["fewer rows than h", { ...base(), frames: [["AB."]] }],
   ["a character with no colour", { ...base(), frames: [["AZ.", ".BA"]] }],
+  ["decals of a variant the sprite lacks", { ...base(), decals: { rusted: [["A..", "..."]] } }],
   [
-    "a variant recolouring a character the palette lacks",
-    { ...base(), variants: { n: { Z: "#000000" } } },
+    "decals out of step with the frames",
+    { ...base(), variants: { rusted: {} }, decals: { rusted: [[], []] } },
+  ],
+  [
+    "a decal row narrower than w",
+    { ...base(), variants: { rusted: {} }, decals: { rusted: [["A.", "..."]] } },
+  ],
+  [
+    "a decal in another variant's colour",
+    {
+      ...base(),
+      variants: { rusted: {}, steel: { v: "#000000" } },
+      decals: { rusted: [["v..", "..."]] },
+    },
+  ],
+  [
+    "a slice's decals of a variant the sprite lacks",
+    { ...base(), slices: [{ frames: base().frames, decals: { rusted: [[]] } }] },
   ],
   ["an animation past the end of the strip", { ...base(), animations: { a: [0, 3] } }],
   ["a material for a character the palette lacks", { ...base(), materials: { Z: "steel" } }],

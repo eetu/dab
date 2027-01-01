@@ -1,21 +1,27 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
+  decalCount,
+  decalNames,
+  decalsOf,
   drawOrder,
   HALVES,
   type Halves,
   halvesOf,
   levelOf,
   mirrorCells,
+  rowsIn,
   sliceOf,
   type SpriteBody,
   type SpriteFile,
+  TRANSPARENT,
+  withDecals,
   withNode,
 } from "dab-core";
 import { z } from "zod";
 
 import { checkVersion, fail, type Store, ToolError } from "../store";
-import { changed, findNode, parseNode, ruled, where } from "../text";
+import { changed, checkVariant, findNode, parseNode, ruled, where } from "../text";
 
 export type Result = CallToolResult;
 
@@ -48,6 +54,13 @@ export const arg = {
     .describe(
       "The version your last read of this file returned. A write against an older one is refused",
     ),
+  variant: z
+    .string()
+    .optional()
+    .describe(
+      "Draw this variant's decals instead: cells that it alone has, over the drawing and only " +
+        "where that has something. Its own colours are keys here too, and . takes a decal off",
+    ),
   show: z.boolean().optional().describe("Also return the changed cells as a ruled grid"),
   mirror: z
     .array(z.enum(HALVES as [Halves, ...Halves[]]))
@@ -65,6 +78,8 @@ type Cell = readonly [x: number, y: number];
 type Context = {
   label: string;
   notes: string[];
+  /** A frame as it is seen: where decals are drawn, with them on the drawing. */
+  seen: (frame: number) => string[];
   /** What a tool that draws drew: for `mirror`, which goes over what `onto` says yes to alone. */
   drew: (cells: Cell[], onto?: (ch: string) => boolean) => void;
 };
@@ -84,6 +99,8 @@ export type Plan = {
   frame?: number;
   show?: boolean;
   mirror?: Halves[];
+  /** Whose decals it is to, in place of the drawing. */
+  variant?: string;
 };
 
 /** A plan applied in memory: the sprite after it, and what to say about it. */
@@ -99,21 +116,48 @@ export function applyPlan(
     path = [];
   }
   const label = where(file, path);
-  const before = findNode(sprite, file, path);
+  const node = findNode(sprite, file, path);
+  const { variant, frame } = plan;
+  if (variant !== undefined) checkVariant(node, label, variant);
+  const before = drawnOn(node, variant);
   let drawn: Parameters<Context["drew"]> = [[]];
-  const after = plan.fn(before, { label, notes, drew: (...what) => (drawn = what) });
-  let next = withNode(sprite, path, () => after);
-  if (plan.mirror && plan.frame !== undefined) {
-    next = mirrored(next, file, path, plan.mirror, plan.frame, drawn, notes);
+  const made = plan.fn(before, {
+    label,
+    notes,
+    seen: (f) => rowsIn(node, f, variant),
+    drew: (...what) => (drawn = what),
+  });
+  let next = withNode(sprite, path, (n) => putOn(n, made, variant));
+  const after = variant === undefined ? made : drawnOn(findNode(next, file, path), variant);
+  if (variant !== undefined && frame !== undefined) {
+    const off = changed(made.frames[frame], after.frames[frame]).length;
+    const inked = drawn[0].filter(([x, y]) => made.frames[frame][y][x] !== TRANSPARENT).length;
+    if (off && off === inked)
+      fail(`nothing is drawn on ${label} there, and decals go only on what is`);
+    if (off)
+      notes.push(
+        `${off} cell${off === 1 ? " was" : "s were"} where nothing is drawn, and skipped: decals go only on what is`,
+      );
+  }
+  if (plan.mirror && frame !== undefined) {
+    next = mirrored(next, file, path, plan.mirror, frame, drawn, notes, variant);
   }
   return {
     sprite: next,
-    label,
+    label: variant === undefined ? label : `${label} in ${variant}`,
     lines: [...summarise(before, after), ...notes],
     shown:
       plan.show && plan.frame !== undefined ? showChange(before, after, plan.frame) : undefined,
   };
 }
+
+/** What a plan draws on: the node, or a variant's decals as one. */
+const drawnOn = (node: SpriteBody, variant: string | undefined): SpriteBody =>
+  variant === undefined ? node : decalsOf(node, variant);
+
+/** The node with what was drawn on it, or on its decals. */
+const putOn = (node: SpriteBody, drawn: SpriteBody, variant: string | undefined): SpriteBody =>
+  variant === undefined ? drawn : withDecals(node, variant, drawn);
 
 /** What was drawn on a node drawn on its other half too; a slice's is on the sprite. */
 function mirrored(
@@ -124,6 +168,7 @@ function mirrored(
   frame: number,
   [cells, onto]: Parameters<Context["drew"]>,
   notes: string[],
+  variant: string | undefined,
 ): SpriteFile {
   const slice = sliceOf(path);
   const whole = slice === null ? path : [];
@@ -131,19 +176,21 @@ function mirrored(
   const has = halvesOf(node);
   const no = over.find((halves) => !has.includes(halves));
   if (no) fail(`${where(file, whole)} has no ${no} halves; it has ${has.join(", ") || "none"}`);
+  const seen = ({ slice: n, x, y }: { slice: number; x: number; y: number }, ch: string) =>
+    variant === undefined ? ch : rowsIn(n ? node.slices![n - 1] : node, frame, variant)[y][x];
   const { body, changed } = mirrorCells(
-    node,
+    drawnOn(node, variant),
     over,
     frame,
     cells.map(([x, y]) => ({ slice: slice ?? 0, x, y })),
-    onto && ((_, ch) => onto(ch)),
+    onto && ((at, ch) => onto(seen(at, ch))),
   );
   const on = [...new Set(changed.map((c) => c.slice))].filter((n) => n !== (slice ?? 0));
   notes.push(
     `mirrored: ${changed.length} cells` +
       (on.length ? `, on ${on.map((n) => (n ? `#${n}` : "its own grid")).join(" and ")}` : ""),
   );
-  return changed.length ? withNode(s, whole, () => body) : s;
+  return changed.length ? withNode(s, whole, (n) => putOn(n, body, variant)) : s;
 }
 
 /**
@@ -218,6 +265,9 @@ export function summarise(a: SpriteBody, b: SpriteBody): string[] {
   const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
   if (!same(a.variants, b.variants))
     out.push(`variants: ${Object.keys(b.variants ?? {}).join(", ") || "none"}`);
+  const decals = (n: SpriteBody) =>
+    decalNames(n).map((name) => `${decalCount(n, name)} cells in ${name}`);
+  if (!same(decals(a), decals(b))) out.push(`decals: ${decals(b).join(", ") || "none"}`);
   if (!same(a.animations, b.animations)) {
     const list = Object.entries(b.animations ?? {}).map(([n, f]) => `${n} [${f.join(" ")}]`);
     out.push(`animations: ${list.join(", ") || "none"}`);

@@ -13,7 +13,7 @@ const namesOf = (s: SpriteFile) => (s.slices ?? []).map((l) => l.name);
 /** The names back on the slices they were taken off, unless there are more or fewer now. */
 function named(s: SpriteFile, names: FileCut["names"]): SpriteFile {
   if (!names.some(Boolean) || s.slices?.length !== names.length) return s;
-  const slices = s.slices.map((l, i) => (names[i] ? { name: names[i], frames: l.frames } : l));
+  const slices = s.slices.map((l, i) => (names[i] ? { ...l, name: names[i] } : l));
   return { ...s, slices };
 }
 

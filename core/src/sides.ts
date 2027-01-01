@@ -1,4 +1,5 @@
 import { type Cut, gridOf, type Spot, spotIn, wayOf } from "./cuts.ts";
+import { mapGrids } from "./decals.ts";
 import { depthOf, flipRows, type SpriteBody, type Way } from "./format.ts";
 import { type Side } from "./mirror.ts";
 import { patch } from "./patch.ts";
@@ -30,10 +31,14 @@ export const sideOf = (s: SpriteBody): Side => FROM[wayOf(s)];
  *  the grid in front has none to give or take. */
 function turnedAbout<T extends SpriteBody>(s: T): T {
   const flip = wayOf(s) === "down" ? "v" : "h";
-  const [front, ...rest] = [s.frames, ...(s.slices ?? []).map((l) => l.frames)]
+  const [front, ...rest] = [s, ...(s.slices ?? [])]
     .reverse()
-    .map((frames) => frames.map((rows) => flipRows(rows, flip)));
-  return patch(s, { frames: front, slices: s.slices && rest.map((frames) => ({ frames })) });
+    .map(({ frames, decals }) =>
+      mapGrids({ frames, ...(decals && { decals }) }, (all) =>
+        all.map((rows) => flipRows(rows, flip)),
+      ),
+    );
+  return patch(s, { decals: undefined, ...front, slices: s.slices && rest });
 }
 
 /** `s`, drawn from `was` (its file's side unless said), as it is drawn from `side`: the same

@@ -37,6 +37,23 @@ export * from "./carry.ts";
 export * from "./colour.ts";
 export { cutOf, type Spot, spotIn, uncuttable, wayOf, WAYS } from "./cuts.ts";
 export * from "./cycles.ts";
+export {
+  clearDecals,
+  copyVariant,
+  decalChars,
+  decalCount,
+  decalNames,
+  decalRows,
+  decalsOf,
+  dropVariantColour,
+  inVariant,
+  ownChars,
+  removeVariant,
+  renameVariant,
+  rowsIn,
+  withDecalRows,
+  withDecals,
+} from "./decals.ts";
 export * from "./flatten.ts";
 export * from "./folders.ts";
 export * from "./format.ts";

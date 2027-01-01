@@ -53,9 +53,9 @@ function validateBody(
       if (!COLOUR.test(hex)) say(`${ch} is not a #rrggbb or #rrggbbaa colour: ${hex}`);
     }
   }
-  // A variant may only recolour characters the palette already has: every cell
-  // needs a colour with no variant selected, or a sprite would draw with holes
-  // for anyone who ignored the variants.
+  // A variant recolours characters the palette has, and any other is a colour of its
+  // own, for its decals: what the frames are drawn in needs a colour with no variant
+  // selected, or a sprite would draw with holes for anyone who ignored the variants.
   if (sp.variants !== undefined) {
     if (typeof sp.variants !== "object" || Array.isArray(sp.variants)) {
       say("variants must be an object of name → { character: colour }");
@@ -67,27 +67,28 @@ function validateBody(
           continue;
         }
         for (const [ch, hex] of Object.entries(colours)) {
+          if (!isPaletteKey(ch)) {
+            say(`variant ${name}: ${JSON.stringify(ch)} is not one printable ASCII character`);
+          }
           if (!COLOUR.test(hex)) {
             say(`variant ${name}: ${ch} is not a #rrggbb or #rrggbbaa colour: ${hex}`);
-          }
-          if (!(ch in (sp.palette ?? {}))) {
-            say(`variant ${name} recolours ${ch}, which the palette does not have`);
           }
         }
       }
     }
   }
-  // Materials name what characters the palette has are made of, as variants recolour them.
+  // Materials name what colours are made of, a variant's own too.
   if (sp.materials !== undefined) {
     if (!sp.materials || typeof sp.materials !== "object" || Array.isArray(sp.materials)) {
       say("materials must be an object of character → material");
     } else {
+      const known = new Set([sp.palette, ...Object.values(sp.variants ?? {})].flatMap(keysOf));
       for (const [ch, name] of Object.entries(sp.materials)) {
         if (typeof name !== "string" || !MATERIAL.test(name)) {
           say(`${ch} is made of ${JSON.stringify(name)}, which is not a lowercase word`);
         }
-        if (!(ch in (sp.palette ?? {}))) {
-          say(`materials name ${ch}, which the palette does not have`);
+        if (!known.has(ch)) {
+          say(`materials name ${ch}, which neither the palette nor a variant has`);
         }
       }
     }
@@ -111,6 +112,7 @@ function validateBody(
       });
     });
   }
+  if (sp.decals !== undefined) validateDecals(sp.decals, sp, say);
   // An animation that points past the end of the strip is a file that fails to load
   // the next time it is opened, which is why every frame operation remaps them.
   if (sp.animations !== undefined) {
@@ -147,8 +149,52 @@ function validateBody(
   }
 }
 
+const keysOf = (of: unknown): string[] => (of && typeof of === "object" ? Object.keys(of) : []);
+
 /**
- * A slice's rules: frames and perhaps a name, as many frames as the sprite has, each
+ * The rules of the decals on a grid, `on` whose frames and whose variants they are: a
+ * list of frames to a variant, in step with the grid's, each empty or its size, in the
+ * palette's colours and that variant's own.
+ */
+function validateDecals(
+  decals: unknown,
+  on: Partial<SpriteBody>,
+  say: (msg: string) => void,
+): void {
+  if (!decals || typeof decals !== "object" || Array.isArray(decals)) {
+    say("decals must be an object of variant → frames");
+    return;
+  }
+  const count = Array.isArray(on.frames) ? on.frames.length : 0;
+  for (const [name, frames] of Object.entries(decals)) {
+    const own = on.variants?.[name];
+    if (!own) say(`decals of ${name}, a variant the sprite has not got`);
+    if (!Array.isArray(frames) || frames.length !== count) {
+      say(`decals of ${name}: not a list of ${count} frames, as many as they lie on`);
+      continue;
+    }
+    const known = new Set([...keysOf(on.palette), ...keysOf(own), TRANSPARENT]);
+    frames.forEach((rows, f) => {
+      const at = `decals of ${name}, frame ${f}`;
+      if (!Array.isArray(rows) || (rows.length && rows.length !== on.h)) {
+        say(`${at}: has ${Array.isArray(rows) ? rows.length : "?"} rows, expected ${on.h} or none`);
+        return;
+      }
+      rows.forEach((row, y) => {
+        if (typeof row !== "string" || row.length !== on.w) {
+          say(`${at} row ${y} is ${row?.length ?? "?"} wide, expected ${on.w}`);
+          return;
+        }
+        for (const ch of row) {
+          if (!known.has(ch)) say(`${at} row ${y} uses ${ch}, which has no colour`);
+        }
+      });
+    });
+  }
+}
+
+/**
+ * A slice's rules: frames, the decals on them and perhaps a name, as many frames as the sprite has, each
  * the sprite's size in the sprite's colours — its size, palette, variants and
  * animations are the sprite's.
  */
@@ -169,11 +215,11 @@ function validateSlices(
       errors.push(`${at} is not an object`);
       return;
     }
-    const l = raw as { name?: unknown; frames?: unknown };
-    const extra = Object.keys(l).filter((k) => k !== "frames" && k !== "name");
+    const l = raw as { name?: unknown; frames?: unknown; decals?: unknown };
+    const extra = Object.keys(l).filter((k) => !["frames", "decals", "name"].includes(k));
     if (extra.length)
       errors.push(
-        `${at}: carries only a name and frames — its ${extra.join(", ")} are the sprite's`,
+        `${at}: carries only a name, frames and decals — its ${extra.join(", ")} are the sprite's`,
       );
     if (l.name !== undefined && (typeof l.name !== "string" || !l.name.trim()))
       errors.push(`${at}: a name is some text, or no name at all`);
@@ -182,6 +228,10 @@ function validateSlices(
     }
     const body = { w: root.w, h: root.h, palette: root.palette, frames: l.frames };
     validateBody(body as Partial<SpriteBody>, at, 1, rootName, errors);
+    if (l.decals !== undefined) {
+      const on = { ...body, variants: root.variants } as Partial<SpriteBody>;
+      validateDecals(l.decals, on, (msg) => errors.push(`${at}: ${msg}`));
+    }
   });
 }
 

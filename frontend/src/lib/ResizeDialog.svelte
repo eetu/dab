@@ -8,7 +8,7 @@
   // into place against the new canvas and you can see the answer.
   //
   // Underneath it is one call: padSprite with the four margins the drag implies.
-  import { groupBox } from "dab-core";
+  import { groupBox, rowsIn } from "dab-core";
 
   import { activeNode, editor, padNode, resolvePart } from "./editor.svelte";
   import Modal from "./Modal.svelte";
@@ -102,7 +102,7 @@
     const ox = dx - view.x;
     const oy = dy - view.y;
     if (editor.path.length) {
-      paintRows(g, node.frames[editor.frame] ?? node.frames[0], node, ox, oy, editor.variant);
+      paintRows(g, rowsIn(node, editor.frame, editor.variant), node, ox, oy, editor.variant);
     } else {
       paintAssembly(g, node, ox, oy, {
         frameOf: () => 0,

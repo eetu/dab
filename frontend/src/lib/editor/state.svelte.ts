@@ -155,6 +155,9 @@ export const editor = $state({
    *  palette itself. A recoloured sprite has to be viewable in each of its
    *  colourways, since that is what a consumer will draw. */
   variant: null as string | null,
+  /** The variant whose decals the tools draw, or null for the drawing every variant shares. It
+   *  counts only while that variant is shown (`decalsNow`). */
+  decals: null as string | null,
   /** Which named run the play head is walking, or null for the whole strip. */
   animation: null as string | null,
   status: "" as string,

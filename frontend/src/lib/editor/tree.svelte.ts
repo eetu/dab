@@ -1,5 +1,7 @@
 import {
   animationFrames,
+  decalRows,
+  decalsOf,
   groupBox,
   isPartRef,
   levelOf,
@@ -12,6 +14,8 @@ import {
   slicePath,
   type SpriteBody,
   type SpriteFile,
+  withDecalRows,
+  withDecals,
   withNode,
 } from "dab-core";
 
@@ -163,7 +167,31 @@ export function usedBy(name: string): string[] {
 
 /** The frame of the ACTIVE node the tools are working on. */
 export const frameNow = (): number => frameOf(editor.path, activeNode());
-export const rowsNow = (): string[] => activeNode().frames[frameNow()];
+
+/** The variant whose decals the tools draw, while it is the one shown; or null, and they draw what
+ *  every variant shares. */
+export const decalsNow = (): string | null =>
+  editor.decals !== null && editor.decals === editor.variant ? editor.decals : null;
+
+/** One frame of what the tools draw on. */
+const rowsAt = (node: SpriteBody, frame: number): string[] => {
+  const variant = decalsNow();
+  return variant === null ? node.frames[frame] : decalRows(node, variant, frame);
+};
+
+/** A node as the tools have it: with decals in hand, those for its drawing. */
+export const drawnOn = (node: SpriteBody): SpriteBody => {
+  const variant = decalsNow();
+  return variant === null ? node : decalsOf(node, variant);
+};
+
+/** `node` with what was `drawnOn` it. */
+export const putOn = (node: SpriteBody, drawn: SpriteBody): SpriteBody => {
+  const variant = decalsNow();
+  return variant === null ? drawn : withDecals(node, variant, drawn);
+};
+
+export const rowsNow = (): string[] => rowsAt(activeNode(), frameNow());
 
 /** Whether the node the tools point at is one of the hidden ones. Nothing may
  *  write to it: a change you cannot see is a change you did not make on purpose. */
@@ -213,17 +241,15 @@ export type Grid = { path: string[]; rows: string[] };
 /** What a selection's verbs work on: the grid in hand, or that of every slice, the front first. */
 export function gridsNow(through = goesThrough()): Grid[] {
   if (!through) return [{ path: [...editor.path], rows: rowsNow() }];
-  const at = frameNow();
   const slices = editor.sprite.slices ?? [];
-  return [
-    { path: [], rows: editor.sprite.frames[at] },
-    ...slices.map((s, i) => ({ path: slicePath(i + 1), rows: s.frames[at] })),
-  ].filter(({ path }) => !editor.hidden[pathKey(path)]);
+  return [[], ...slices.map((_, i) => slicePath(i + 1))]
+    .filter((path) => !editor.hidden[pathKey(path)])
+    .map(gridAt);
 }
 
 export const gridAt = (path: string[]): Grid => ({
   path,
-  rows: (nodeAt(editor.sprite, path) ?? editor.sprite).frames[frameNow()],
+  rows: rowsAt(nodeAt(editor.sprite, path) ?? editor.sprite, frameNow()),
 });
 
 /** What there is to select by looking: the frame in hand, or every slice looked through. */
@@ -233,12 +259,14 @@ export const rowsInSight = (): string[] =>
 /** The sprite, or `from`, with the frame in hand of these nodes replaced. */
 export const withGrids = (grids: readonly Grid[], from: SpriteFile = editor.sprite): SpriteFile => {
   const at = frameNow();
+  const variant = decalsNow();
   return grids.reduce(
     (sprite, { path, rows }) =>
-      withNode(sprite, path, (n) => ({
-        ...n,
-        frames: n.frames.map((f, i) => (i === at ? rows : f)),
-      })),
+      withNode(sprite, path, (n) =>
+        variant === null
+          ? { ...n, frames: n.frames.map((f, i) => (i === at ? rows : f)) }
+          : withDecalRows(n, variant, at, rows),
+      ),
     from,
   );
 };

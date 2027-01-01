@@ -1,4 +1,5 @@
 import {
+  cyclesOf,
   isPaletteKey,
   isPartRef,
   LEVEL,
@@ -69,6 +70,25 @@ export function checkFrame(node: SpriteBody, label: string, frame: number): void
   }
 }
 
+/** The variant that has a character for a colour of its own, which the palette does not. */
+export const ownerOf = (node: SpriteBody, ch: string): string | undefined =>
+  ch in node.palette
+    ? undefined
+    : Object.keys(node.variants ?? {}).find((name) => ch in node.variants![name]);
+
+/** A variant that can have decals, or a refusal that says which can. */
+export function checkVariant(node: SpriteBody, label: string, variant: string): void {
+  const phases = new Set(cyclesOf(node).flatMap((c) => c.phases));
+  const names = Object.keys(node.variants ?? {}).filter((name) => !phases.has(name));
+  if (names.includes(variant)) return;
+  const there = names.length ? `its variants: ${names.join(", ")}` : "it has none";
+  fail(
+    phases.has(variant)
+      ? `${variant} is a phase of a colour cycle, worked out from the palette: nothing is its own`
+      : `${label} has no variant ${variant}; ${there}`,
+  );
+}
+
 /** Every character `rows` paints with must be `.` or in the palette. */
 export function checkChars(node: SpriteBody, label: string, chars: Iterable<string>): void {
   const bad = new Set<string>();
@@ -76,9 +96,12 @@ export function checkChars(node: SpriteBody, label: string, chars: Iterable<stri
   if (!bad.size) return;
   const list = [...bad].map((c) => JSON.stringify(c)).join(", ");
   const keys = Object.keys(node.palette).join("") || "(empty)";
-  const hint = [...bad].every(isPaletteKey)
-    ? "add it with the palette tool first"
-    : "a palette key is one printable ASCII character";
+  const owner = ownerOf(node, [...bad][0]);
+  const hint = owner
+    ? `${[...bad][0]} is a colour of ${owner} alone: draw its decals with \`variant\`: "${owner}"`
+    : [...bad].every(isPaletteKey)
+      ? "add it with the palette tool first"
+      : "a palette key is one printable ASCII character";
   fail(
     `${list} ${bad.size === 1 ? "is" : "are"} not in ${label}'s palette (${keys}, and . for nothing); ${hint}`,
   );

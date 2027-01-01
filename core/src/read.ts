@@ -11,6 +11,7 @@
 // the other way is the consumer's state, as the frame it shows is.
 
 import { channels } from "./colour.ts";
+import { rowsIn } from "./decals.ts";
 import {
   type Flip,
   flipRows,
@@ -130,8 +131,8 @@ export function pixels(
 ): Pixels {
   const words = new Map<string, number>();
   const over = (variant && node.variants?.[variant]) || {};
-  for (const [ch, hex] of Object.entries(node.palette)) words.set(ch, wordOf(over[ch] ?? hex));
-  const rows = flipRows(node.frames[frame] ?? node.frames[0] ?? [], flip);
+  for (const [ch, hex] of Object.entries({ ...node.palette, ...over })) words.set(ch, wordOf(hex));
+  const rows = flipRows(rowsIn(node, frame, variant), flip);
   const px = new Uint32Array(node.w * node.h);
   rows.forEach((row, y) => {
     for (let x = 0; x < row.length && x < node.w; x++) {

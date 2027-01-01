@@ -49,7 +49,7 @@ export function withNode<T extends SpriteBody>(
     next[i] = patch(levels[i], fn(levels[i]));
     return patch(s, { levels: next });
   }
-  // A slice is the sprite's grid further back: its frames are its own, and anything
+  // A slice is the sprite's grid further back: its frames and decals are its own, and anything
   // else a tool changes on it (a colour) is the sprite's, which colours every slice.
   const slice = sliceOf(path);
   if (slice !== null) {
@@ -57,7 +57,9 @@ export function withNode<T extends SpriteBody>(
     if (!body) return s;
     const out = fn(body);
     const slices = [...(s.slices ?? [])];
-    slices[slice - 1] = { ...slices[slice - 1], frames: out.frames };
+    const { name } = slices[slice - 1];
+    const { frames, decals } = out;
+    slices[slice - 1] = { ...(name && { name }), frames, ...(decals && { decals }) };
     const shared =
       out.palette !== body.palette || out.variants !== body.variants
         ? { palette: out.palette, variants: out.variants }

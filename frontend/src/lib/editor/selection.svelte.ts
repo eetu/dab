@@ -1,4 +1,5 @@
 import {
+  allChars,
   charPoints,
   type MirrorImage,
   rectPoints,
@@ -119,7 +120,7 @@ export const cellsNow = () => picksNow().map(([x, y]) => [x, y] as [number, numb
 /** Whether a grid gives up what it has in a cell: picked for a colour, only that colour. */
 export const gives = (rows: readonly string[], [x, y, ch]: Pick): boolean =>
   // A colour renamed since is no colour to go by.
-  !ch || rows[y]?.[x] === ch || !(ch in activeNode().palette);
+  !ch || rows[y]?.[x] === ch || !allChars(activeNode()).has(ch);
 
 /** Whether a grid gives up a cell that is selected. */
 export const takes = (rows: readonly string[], x: number, y: number): boolean =>

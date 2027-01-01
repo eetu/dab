@@ -21,7 +21,8 @@
     ["⇧N", "Show the slices either side"],
     ["M / ⇧M", "Select on this slice · through every slice"],
     ["X", "Mirror"],
-    ["C (hold)", "Compare the variant's colours with the palette's"],
+    ["C (hold)", "Compare the variant with the palette"],
+    ["D", "Draw only in the variant shown"],
     ["⇧K / ⌥K", "Hide the marks · clear them, or bring them back"],
     ["Space-drag / ⌘-wheel", "Pan · zoom (0 fits, + and − step)"],
     ["⌘B / ⌘⌥B / ⌘J", "Show or hide the left panel, the right panel, the frames"],
@@ -92,6 +93,11 @@
         A variant recolours the sprite without redrawing it. While a variant is shown, the palette
         shows and edits the variant's colours. A strip at a swatch's right edge is the palette's own
         colour; hold C to compare the two.
+      </p>
+      <p>
+        Rust, lettering or a stripe that one variant has is drawn as <em>decals</em>: show the
+        variant, tick <em>Draw only in</em> under the palette (D), and draw. The eraser brings back what
+        is under a decal. Decals colour what is drawn, so the shape stays the same in every variant.
       </p>
       <p>
         For colours that rotate during playback, such as water or lights, Shift-click a run of

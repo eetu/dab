@@ -10,7 +10,7 @@ import {
 import { type Seen, seenFrom } from "./seen";
 import { dropFloat } from "./selection.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, blocked, colourPath, partAt, sharedPath } from "./tree.svelte";
+import { activeNode, allNodes, blocked, colourPath, partAt, sharedPath } from "./tree.svelte";
 
 // The undo stack, and the commit every edit goes through.
 //
@@ -131,6 +131,9 @@ export function settle() {
   // showing it — the badge would keep naming an animation the node no longer has.
   if (editor.animation && !activeNode().animations?.[editor.animation]) editor.animation = null;
   editor.picked = editor.picked.filter((k) => partAt(k.split("/")));
+  // Nor may a variant be drawn on that an undo took back.
+  if (editor.decals && !allNodes().some(({ node }) => node.variants?.[editor.decals!]))
+    editor.decals = null;
 }
 
 export function undoEdit() {

@@ -7,6 +7,7 @@
 // (`SpriteBody.materials`), for a game that burns or sinks a thing by it.
 
 import { cutOf, wayOf } from "./cuts.ts";
+import { rowsIn } from "./decals.ts";
 import { type Flip, flipRows, sliceBody, type SpriteBody, TRANSPARENT } from "./format.ts";
 import { assembly, layers, type LayerView, pixels } from "./read.ts";
 
@@ -22,12 +23,17 @@ export type Voxels = {
   materials?: readonly string[];
 };
 
-/** `body`'s grid at `frame`, mirrored by `flip`, a cell at a time: 0 where nothing is drawn, 1
- *  where what is drawn is made of nothing named, and 2 on for a material, its index in `names`
- *  (which takes in each new one) plus two. */
-const madeOf = (body: SpriteBody, frame: number, flip: Flip | undefined, names: string[]) => {
+/** `body`'s grid at `frame` in `variant`, mirrored by `flip`, a cell at a time: 0 where nothing
+ *  is drawn, 1 where what is drawn is made of nothing named, and 2 on for a material, its index
+ *  in `names` (which takes in each new one) plus two. */
+const madeOf = (
+  body: SpriteBody,
+  frame: number,
+  { flip, variant }: { flip?: Flip; variant?: string | null },
+  names: string[],
+) => {
   const out = new Uint8Array(body.w * body.h);
-  const rows = flipRows(body.frames[frame] ?? body.frames[0] ?? [], flip);
+  const rows = flipRows(rowsIn(body, frame, variant), flip);
   rows.forEach((row, y) => {
     for (let x = 0; x < row.length && x < body.w; x++) {
       const ch = row[x];
@@ -58,7 +64,7 @@ export function voxelsOf(
   const materials: string[] = [];
   const frontMade = new Uint8Array(w * h);
   for (const l of layers(node, frame, view)) {
-    const cells = madeOf(l.body, l.frame, l.flip, materials);
+    const cells = madeOf(l.body, l.frame, { flip: l.flip, variant: view.variant }, materials);
     for (let y = 0; y < l.body.h; y++) {
       const gy = front.y + l.y + y;
       if (gy < 0 || gy >= h) continue;
@@ -73,7 +79,7 @@ export function voxelsOf(
     const body = sliceBody(node, i + 1) as SpriteBody;
     return {
       ...pixels(body, frame, { variant: view.variant }),
-      made: madeOf(body, frame, undefined, materials),
+      made: madeOf(body, frame, { variant: view.variant }, materials),
     };
   });
   // Each slice on the grid's own place in the box the parts may widen.

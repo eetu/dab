@@ -1,4 +1,5 @@
 import {
+  allChars,
   blankSprite,
   depthOf,
   isPartRef,
@@ -35,6 +36,7 @@ export function loadSprite(sprite: SpriteFile, file: string | null) {
   // opening sprite B carried sprite A's variant and animation name over — and the
   // preview badge could name an animation the new sprite never had.
   editor.variant = null;
+  editor.decals = null;
   editor.animation = null;
   editor.playing = false;
   editor.playhead = 0;
@@ -110,7 +112,7 @@ export function selectNode(path: readonly string[]) {
   editor.picked = path.length && partAt(path) ? [pathKey(path)] : [];
   if (!node) return;
   editor.frame = Math.min(editor.frame, node.frames.length - 1);
-  if (editor.ink !== TRANSPARENT && !(editor.ink in node.palette)) {
+  if (editor.ink !== TRANSPARENT && !allChars(node).has(editor.ink)) {
     editor.ink = Object.keys(node.palette)[0] ?? TRANSPARENT;
   }
 }

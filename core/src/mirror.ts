@@ -1,4 +1,5 @@
 import { type Spot, wayOf } from "./cuts.ts";
+import { mapAllGrids } from "./decals.ts";
 import { depthOf, type Flip, flipRows, type SpriteBody, TRANSPARENT, type Way } from "./format.ts";
 import { setPixels } from "./geometry.ts";
 import { patch } from "./patch.ts";
@@ -9,12 +10,10 @@ import { recutSlices } from "./slices.ts";
 // same thing further back; parts do not, being placed over the grid and not drawn in it.
 
 /** `s` turned over, in `frames` (all of them unless given). */
-export function flipBody<T extends SpriteBody>(s: T, flip: Flip, frames?: readonly number[]): T {
-  const turned = (all: string[][]) =>
-    all.map((rows, f) => (!frames || frames.includes(f) ? flipRows(rows, flip) : rows));
-  const slices = s.slices?.map((l) => ({ ...l, frames: turned(l.frames) }));
-  return patch(s, { frames: turned(s.frames), ...(slices && { slices }) });
-}
+export const flipBody = <T extends SpriteBody>(s: T, flip: Flip, frames?: readonly number[]): T =>
+  mapAllGrids(s, (all) =>
+    all.map((rows, f) => (!frames || frames.includes(f) ? flipRows(rows, flip) : rows)),
+  );
 
 /** A side of the thing as it stands, however its slices are cut. */
 export type Side = "left" | "right" | "top" | "bottom" | "front" | "back";

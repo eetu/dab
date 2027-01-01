@@ -1,4 +1,5 @@
 import { channels } from "./colour.ts";
+import { rowsIn } from "./decals.ts";
 import {
   alphaOf,
   cellColour,
@@ -98,7 +99,7 @@ export function flattenSprite(node: SpriteBody, view: FlattenView = {}): Flatten
       hidden: view.hidden,
     });
     for (const l of walk) {
-      const rows = l.body.frames[l.frame] ?? [];
+      const rows = rowsIn(l.body, l.frame, view.variant);
       stamp(l.body, l.flip ? flipRows(rows, l.flip) : rows, l.x - box.x, l.y - box.y);
     }
     return grid.map((cells) => cells.map((hex) => (hex ? charFor(hex) : TRANSPARENT)).join(""));

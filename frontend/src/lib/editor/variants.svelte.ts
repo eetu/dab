@@ -1,4 +1,14 @@
-import { isPartRef, nodeAt, type SpriteBody, withNode } from "dab-core";
+import {
+  copyVariant,
+  decalCount,
+  dropVariantColour,
+  isPartRef,
+  nodeAt,
+  removeVariant as removeVariantFrom,
+  renameVariant as renameVariantIn,
+  type SpriteBody,
+  withNode,
+} from "dab-core";
 
 import { handVariant } from "./cycles.svelte";
 import { commitColours } from "./history.svelte";
@@ -9,18 +19,16 @@ import { activeNode, blocked, colourPath } from "./tree.svelte";
 // A variant is alternate colours for some of the palette's characters, so one
 // drawing can be recoloured without being redrawn. It overrides what it names and
 // inherits the rest — which is why recolouring a two-tone sign means naming two
-// colours, not repainting it.
+// colours, not repainting it. What a variant alone has on it is its decals
+// (decals.svelte.ts), which go wherever it does.
 
-/** Replace the whole variant map, dropping it entirely when it empties. */
-function setVariants(variants: Record<string, Record<string, string>>) {
-  const names = Object.keys(variants);
-  commitColours((n) => ({ ...n, variants: names.length ? variants : undefined }));
+/** Commit a change to the variants there are. */
+function commitVariants(fn: (n: SpriteBody) => SpriteBody) {
+  commitColours(fn);
   // Keep the preview on something that still exists. A variant name is matched
   // across nodes, so this only clears when the ACTIVE node was the last to have
   // it — another part may still be drawn in a colourway of the same name.
-  if (editor.variant && !names.includes(editor.variant) && !anyNodeHasVariant(editor.variant)) {
-    editor.variant = null;
-  }
+  if (editor.variant && !anyNodeHasVariant(editor.variant)) editor.variant = null;
 }
 
 /** Whether anything in the assembly still offers a look by this name. */
@@ -34,9 +42,8 @@ function anyNodeHasVariant(name: string): boolean {
  *  palette. */
 export function addVariant(name: string) {
   const key = name.trim();
-  const node = activeNode();
-  if (!key || node.variants?.[key]) return;
-  setVariants({ ...(node.variants ?? {}), [key]: {} });
+  if (!key || activeNode().variants?.[key]) return;
+  commitVariants((n) => ({ ...n, variants: { ...n.variants, [key]: {} } }));
   editor.variant = key;
 }
 
@@ -49,32 +56,27 @@ export function renameVariant(from: string, to: string) {
     editor.statusBad = true;
     return;
   }
-  // Read the selection BEFORE the write: setVariants drops a selection whose name
+  // Read the selection BEFORE the write: commitVariants drops a selection whose name
   // has gone, and under a rename the old name always has.
   const wasShowing = editor.variant === from;
-  // Rebuilt in order rather than deleted and re-added: the map's order is the
-  // order the editor and a consumer list them in.
-  setVariants(
-    Object.fromEntries(Object.entries(existing).map(([k, v]) => (k === from ? [key, v] : [k, v]))),
-  );
+  commitVariants((n) => renameVariantIn(n, from, key));
   if (wasShowing) editor.variant = key;
+  if (editor.decals === from) editor.decals = key;
 }
 
 export function removeVariant(name: string) {
-  const existing = activeNode().variants;
-  if (!existing?.[name]) return;
-  setVariants(Object.fromEntries(Object.entries(existing).filter(([k]) => k !== name)));
+  if (!activeNode().variants?.[name]) return;
+  commitVariants((n) => removeVariantFrom(n, name));
 }
 
 /** A copy to diverge from — the usual way a third colourway starts is as a
  *  tweak to the second. */
 export function duplicateVariant(name: string) {
   const existing = activeNode().variants;
-  const source = existing?.[name];
-  if (!source) return;
+  if (!existing?.[name]) return;
   let copy = `${name} 2`;
   for (let i = 3; existing[copy]; i++) copy = `${name} ${i}`;
-  setVariants({ ...existing, [copy]: { ...source } });
+  commitVariants((n) => copyVariant(n, name, copy));
   editor.variant = copy;
 }
 
@@ -110,16 +112,13 @@ export function recolour(variant: string | null, ch: string, hex: string, fresh 
 export function clearVariantColour(name: string, ch: string) {
   const existing = activeNode().variants?.[name];
   if (!existing || !(ch in existing) || blocked()) return;
-  const next = { ...existing };
-  delete next[ch];
-  setVariants({ ...activeNode().variants, [name]: next });
+  commitVariants((n) => dropVariantColour(n, name, ch));
   editor.status = `${ch} is the palette's colour again`;
 }
 
 const same = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase();
 
-/** The characters the shown variant gives another colour than the palette's: what there is to
- *  compare. */
+/** The characters the shown variant gives another colour than the palette's, its own among them. */
 export function changedChars(): string[] {
   const name = handVariant();
   const { palette, variants } = activeNode();
@@ -140,7 +139,11 @@ export function matchingChars(name: string): string[] {
 export function dropMatching(name: string) {
   const drop = matchingChars(name);
   if (!drop.length || blocked()) return;
-  const { variants } = activeNode();
-  const left = Object.entries(variants![name]).filter(([ch]) => !drop.includes(ch));
-  setVariants({ ...variants, [name]: Object.fromEntries(left) });
+  commitVariants((n) => drop.reduce((s, ch) => dropVariantColour(s, name, ch), n));
+}
+
+/** Whether the shown variant looks any different from the palette. */
+export function looksApart(): boolean {
+  const name = handVariant();
+  return !!name && (!!changedChars().length || !!decalCount(activeNode(), name));
 }

@@ -5,7 +5,7 @@
 // cannot disagree about what a sprite looks like. The walk is core's `layers`,
 // the one a game draws with through `@anarkisti/dab/core`, so what the editor
 // shows is what is drawn.
-import { cellColour, flipRows, layers, type SpriteBody, TRANSPARENT } from "dab-core";
+import { cellColour, flipRows, layers, rowsIn, type SpriteBody, TRANSPARENT } from "dab-core";
 
 /** How one node is drawn. The editor dims everything but the node being edited;
  *  the preview draws the whole thing full, because that is what will be drawn.
@@ -147,7 +147,7 @@ export function paintAssembly(
     hidden: opts.hidden && ((p) => opts.hidden?.(under(p)) ?? false),
   });
   for (const l of walk) {
-    const rows = l.body.frames[l.frame] ?? [];
+    const rows = rowsIn(l.body, l.frame, opts.variant);
     const at = under(l.path);
     paintRows(
       g,

@@ -1,6 +1,7 @@
 import {
   allCells,
   cloneSprite,
+  decalNames,
   fitRows,
   hingeRows,
   insertFrames,
@@ -34,6 +35,7 @@ import { editor } from "./state.svelte";
 import {
   activeNode,
   blocked,
+  decalsNow,
   frameNow,
   goesThrough,
   type Grid,
@@ -120,6 +122,14 @@ export function beginTurn(whole: boolean) {
   if (!whole && !hasSelection()) return;
   if (!whole && goesThrough()) {
     editor.status = `not turned: ${ONE_SLICE}`;
+    editor.statusBad = true;
+    return;
+  }
+  const decals = decalsNow() ?? (whole && decalNames(activeNode())[0]);
+  if (decals) {
+    editor.status = decalsNow()
+      ? `decals do not turn: draw in every variant first (D)`
+      : `not turned: ${decals} has decals on it`;
     editor.statusBad = true;
     return;
   }
