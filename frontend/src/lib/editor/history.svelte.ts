@@ -1,16 +1,17 @@
-import {
-  cloneSprite,
-  nodeAt,
-  type SpriteBody,
-  type SpriteFile,
-  uncuttable,
-  withNode,
-} from "dab-core";
+import { cloneSprite, nodeAt, type SpriteBody, type SpriteFile, withNode } from "dab-core";
 
 import { type Seen, seenFrom } from "./seen";
 import { dropFloat } from "./selection.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, allNodes, blocked, colourPath, partAt, sharedPath } from "./tree.svelte";
+import {
+  activeNode,
+  allNodes,
+  blocked,
+  colourPath,
+  partAt,
+  sharedPath,
+  unturnable,
+} from "./tree.svelte";
 
 // The undo stack, and the commit every edit goes through.
 //
@@ -35,7 +36,7 @@ const stepOf = (sprite: SpriteFile, along?: Along): Step => ({
 
 /** The sprite of a step, from the side looked at now if it can be. */
 function goBackTo(step: Step) {
-  const side = uncuttable(step.sprite) ? step.side : editor.side;
+  const side = unturnable(step.sprite) ? step.side : editor.side;
   Object.assign(editor, seenFrom({ sprite: step.sprite, side: step.side, cut: step.cut }, side));
 }
 
@@ -107,6 +108,10 @@ export const commitShared = (fn: (node: SpriteBody) => SpriteBody) => {
   commit(withNode(editor.sprite, sharedPath(), fn));
 };
 
+/** Whether the sprite has anything there: a node, or a part that borrows its pixels. */
+const isThere = (path: readonly string[]): boolean =>
+  !!nodeAt(editor.sprite, path) || !!partAt(path);
+
 /**
  * Put the cursor somewhere that still exists.
  *
@@ -115,17 +120,17 @@ export const commitShared = (fn: (node: SpriteBody) => SpriteBody) => {
  * nothing, which draws as an empty canvas that looks like lost work.
  */
 export function settle() {
-  while (editor.path.length && !nodeAt(editor.sprite, editor.path)) editor.path.pop();
+  while (editor.path.length && !isThere(editor.path)) editor.path.pop();
   editor.frame = Math.max(0, Math.min(editor.frame, activeNode().frames.length - 1));
   // Shown/hidden are keyed by part NAME, and undo cannot replay the key rewrite
   // a rename did beside its snapshot — so after undo the map can hold keys no
   // part answers to. Orphans are dropped: a stale key is worse than a lost
   // toggle, because it comes back to life on the next part given that name.
   for (const key of Object.keys(editor.shown)) {
-    if (key && !nodeAt(editor.sprite, key.split("/"))) delete editor.shown[key];
+    if (key && !isThere(key.split("/"))) delete editor.shown[key];
   }
   for (const key of Object.keys(editor.hidden)) {
-    if (key && !nodeAt(editor.sprite, key.split("/"))) delete editor.hidden[key];
+    if (key && !isThere(key.split("/"))) delete editor.hidden[key];
   }
   // A frame operation can remap a animation out of existence while the preview is
   // showing it — the badge would keep naming an animation the node no longer has.

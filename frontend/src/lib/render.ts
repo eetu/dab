@@ -2,10 +2,23 @@
 // those.
 //
 // Shared by the canvas and the preview rather than written twice, so the two
-// cannot disagree about what a sprite looks like. The walk is core's `layers`,
+// cannot disagree about what a sprite looks like. The walk is core's `standing`,
 // the one a game draws with through `@anarkisti/dab/core`, so what the editor
 // shows is what is drawn.
-import { cellColour, flipRows, layers, rowsIn, type SpriteBody, TRANSPARENT } from "dab-core";
+import {
+  cellColour,
+  depthOf,
+  flipRows,
+  gridAt,
+  gridIn,
+  mirrors,
+  rowsIn,
+  seenThrough,
+  type SpriteBody,
+  type Standing,
+  standing,
+  TRANSPARENT,
+} from "dab-core";
 
 /** How one node is drawn. The editor dims everything but the node being edited;
  *  the preview draws the whole thing full, because that is what will be drawn.
@@ -26,7 +39,6 @@ export type PaintOptions = {
    * child that should go too has an eye of its own.
    */
   hidden?: (path: string[]) => boolean;
-  style?: (path: string[]) => NodeStyle;
 };
 
 const DIM_ALPHA = 0.72;
@@ -130,33 +142,58 @@ export function paintRows(
   g.globalAlpha = 1;
 }
 
+/** A body of the assembly as it shows: its rows, the way they are turned there. */
+export type Shown = Standing & { rows: string[] };
+
+/** All of a body in one grid: every slice of it, looked through from the front. */
+export function lookedThrough({ body, frame, flip }: Standing, variant: string | null): string[] {
+  const deep = depthOf(body);
+  const grids = Array.from({ length: deep }, (_, n) => {
+    const grid = gridAt(body, mirrors(flip).d ? deep - 1 - n : n);
+    return rowsIn(grid ?? body, frame, variant);
+  });
+  return flipRows(deep > 1 ? seenThrough(grids) : grids[0], flip);
+}
+
+/** What `walk` has on a slice, in drawing order; `whole` bodies are looked through instead. */
+export function shownOn(
+  walk: readonly Standing[],
+  slice: number,
+  variant: string | null,
+  whole: (path: string[]) => boolean = () => false,
+): Shown[] {
+  return walk.flatMap((it) => {
+    if (whole(it.path)) return [{ ...it, rows: lookedThrough(it, variant) }];
+    const grid = gridIn(it, slice);
+    return grid ? [{ ...it, rows: flipRows(rowsIn(grid, it.frame, variant), it.flip) }] : [];
+  });
+}
+
+export function paintShown(
+  g: CanvasRenderingContext2D,
+  shown: readonly Shown[],
+  ox: number,
+  oy: number,
+  variant: string | null,
+  style: (path: string[]) => NodeStyle = () => "full",
+): void {
+  for (const { rows, body, x, y, path } of shown)
+    paintRows(g, rows, body, ox + x, oy + y, variant, style(path));
+}
+
+/** `node` and its parts, as they are on its own grid. A `use` name the folder has not got draws
+ *  nothing, which the tree reports. */
 export function paintAssembly(
   g: CanvasRenderingContext2D,
   node: SpriteBody,
   ox: number,
   oy: number,
   opts: PaintOptions,
-  path: string[] = [],
 ): void {
-  // A `use` name the folder has not got draws nothing. It is reported in the
-  // tree rather than here — silently dropping the entry is the unrecoverable thing.
-  const under = (p: string[]) => [...path, ...p];
-  const walk = layers(node, 0, {
+  const walk = standing(node, 0, {
     resolve: opts.resolve,
-    frameOf: (p, n) => opts.frameOf(under(p), n),
-    hidden: opts.hidden && ((p) => opts.hidden?.(under(p)) ?? false),
+    frameOf: opts.frameOf,
+    hidden: opts.hidden,
   });
-  for (const l of walk) {
-    const rows = rowsIn(l.body, l.frame, opts.variant);
-    const at = under(l.path);
-    paintRows(
-      g,
-      l.flip ? flipRows(rows, l.flip) : rows,
-      l.body,
-      ox + l.x,
-      oy + l.y,
-      opts.variant,
-      opts.style?.(at) ?? "full",
-    );
-  }
+  paintShown(g, shownOn(walk, 0, opts.variant), ox, oy, opts.variant);
 }

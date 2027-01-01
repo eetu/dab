@@ -1,9 +1,12 @@
 import {
   addPart as addPartTo,
   cloneSprite,
+  cutAs,
   flattenSprite,
   type Flip,
   freePartName,
+  halfTurn,
+  isAbout,
   isPartRef,
   levelOf,
   liftPart,
@@ -11,19 +14,31 @@ import {
   nodeAt,
   padSprite,
   type Part,
+  recutSlices,
   removeParts as removePartsFrom,
   sliceOf,
   type SpriteBody,
   type SpriteFile,
+  wayOf,
   withNode,
 } from "dab-core";
 
 import { commit, settle } from "./history.svelte";
 import { shiftMarks } from "./marks.svelte";
 import { cellsNow, clearSelection, hasSelection, takes } from "./selection.svelte";
-import { turnedAway } from "./slices.svelte";
+import { sliceNow } from "./slices.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, frameOf, partAt, pathKey, resolvePart, rowsNow } from "./tree.svelte";
+import {
+  activeNode,
+  activeRef,
+  frameOf,
+  isHidden,
+  partAt,
+  pathKey,
+  resolvePart,
+  rowsNow,
+  unturnable,
+} from "./tree.svelte";
 
 // A part is a placement plus a body, and both live in the parent — so adding,
 // moving and removing one is an edit to the node above it. That is what keeps a
@@ -33,33 +48,45 @@ import { activeNode, frameOf, partAt, pathKey, resolvePart, rowsNow } from "./tr
 const withParts = (path: readonly string[], fn: (parts: Part[]) => Part[]) =>
   commit(withNode(editor.sprite, path, (n) => ({ ...n, parts: fn(n.parts ?? []) })));
 
-/**
- * Add a part to the active node: a blank grid, or a reference to another sprite.
- *
- * Dropped at the node's top-left rather than centred — a part goes where its
- * subject is, and nudging from a corner is less work than finding where the
- * middle put it.
- */
 /** A level is the whole subject at another size, and has no parts of its
  *  own. Says so and is true when the tools are pointed at one. */
 function onLevel(): boolean {
-  if (levelOf(editor.path) === null && sliceOf(editor.path) === null) return false;
-  editor.status = `a ${levelOf(editor.path) !== null ? "level" : "slice"} has no parts — add them to the sprite`;
+  if (levelOf(editor.path) === null) return false;
+  editor.status = "a level has no parts — add them to the sprite";
   editor.statusBad = true;
   return true;
 }
 
+/** Where a new part goes: on the part in hand, or on the sprite at the slice in hand. Beside a part
+ *  that is borrowed, which has none of its own. */
+export function partHost(): { path: string[]; z: number } {
+  const beside = activeRef();
+  if (beside) return { path: editor.path.slice(0, -1), z: beside.z ?? 0 };
+  const n = sliceNow();
+  return n === null ? { path: [...editor.path], z: 0 } : { path: [], z: n };
+}
+
+/**
+ * Add a part there: a blank grid, or a reference to another sprite.
+ *
+ * Dropped at the node's top-left rather than centred — a part goes where its
+ * subject is, and nudging from a corner is less work than finding where the
+ * middle put it. A borrowed sprite stands the way it was drawn, whichever side
+ * it is dropped from.
+ */
 export function addPart(spec: {
   use?: string;
   w?: number;
   h?: number;
   name?: string;
 }): string | null {
-  if (onLevel() || turnedAway("a part")) return null;
-  const node = activeNode();
-  if (spec.use === editor.sprite.name) return null;
-  const made = addPartTo(node, spec);
-  commit(withNode(editor.sprite, editor.path, () => made.node));
+  if (onLevel() || spec.use === editor.sprite.name) return null;
+  const { path, z } = partHost();
+  const node = nodeAt(editor.sprite, path);
+  if (!node) return null;
+  const flip = spec.use && isAbout(editor.side) ? halfTurn(wayOf(editor.sprite)) : undefined;
+  const made = addPartTo(node, { ...spec, z, flip });
+  commit(withNode(editor.sprite, path, () => made.node));
   return made.name;
 }
 
@@ -79,12 +106,15 @@ export function addPart(spec: {
  * of the drawing, and a body with three frames hands over a part with three.
  */
 export function partFromSelection(name: string, lift = false): string | null {
-  if (!hasSelection() || onLevel() || turnedAway("a part")) return null;
+  if (!hasSelection() || onLevel()) return null;
   const rows = rowsNow();
   const pts = cellsNow().filter(([x, y]) => takes(rows, x, y));
-  const made = liftPart(activeNode(), name, pts, { cut: lift });
+  const slice = sliceNow();
+  const path = slice === null ? editor.path : [];
+  const node = slice === null ? activeNode() : editor.sprite;
+  const made = liftPart(node, name, pts, { cut: lift, slice: slice ?? 0 });
   if (!made) return null;
-  commit(withNode(editor.sprite, editor.path, () => made.node));
+  commit(withNode(editor.sprite, path, () => made.node));
   clearSelection();
   return made.name;
 }
@@ -93,22 +123,27 @@ export function partFromSelection(name: string, lift = false): string | null {
 export function spriteFromPart(path: readonly string[], name: string): SpriteFile | null {
   const part = partAt(path);
   if (!part || isPartRef(part)) return null;
-  const { name: _n, x: _x, y: _y, behind: _b, flip: _f, ...body } = part;
-  return cloneSprite({ ...body, name });
+  const { name: _n, x: _x, y: _y, z: _z, behind: _b, flip: _f, ...body } = part;
+  // Its slices go the way the sprite's do, which a file of its own has to say.
+  const way = wayOf(editor.sprite);
+  return cloneSprite({ ...body, name, ...(body.slices && way !== "back" && { stack: way }) });
 }
 
 /**
  * Give a `use` part its own copy of the pixels it borrows.
  *
  * The way back out of sharing: the wheel stops following the folder's and
- * becomes this sprite's to bend. Placement, `behind` and `flip` stay.
+ * becomes this sprite's to bend, sliced the way the sprite is. Placement, `behind`
+ * and `flip` stay.
  */
 export function inlinePart(path: readonly string[]): boolean {
   const part = partAt(path);
   if (!part || !isPartRef(part)) return false;
   const source = resolvePart(part.use);
   if (!source) return false;
-  const { name: _n, ...body } = cloneSprite(source);
+  const way = wayOf(editor.sprite);
+  const cut = unturnable(source) ? cutAs(source, way) : recutSlices(source, way, resolvePart);
+  const { stack: _s, levels: _l, ...body } = cloneSprite(cut);
   const key = path[path.length - 1];
   commit(
     withNode(editor.sprite, path.slice(0, -1), (n) => ({
@@ -120,6 +155,7 @@ export function inlinePart(path: readonly string[]): boolean {
               name: p.name,
               x: p.x,
               y: p.y,
+              ...(p.z ? { z: p.z } : {}),
               ...(p.behind ? { behind: true } : {}),
               ...(p.flip ? { flip: p.flip } : {}),
             } as Part)
@@ -148,6 +184,7 @@ export function usePartInstead(path: readonly string[], use: string) {
               name: p.name,
               x: p.x,
               y: p.y,
+              ...(p.z ? { z: p.z } : {}),
               ...(p.behind ? { behind: true } : {}),
               ...(p.flip ? { flip: p.flip } : {}),
               use,
@@ -213,12 +250,12 @@ export function pickedPaths(): string[][] {
   return editor.path.length && partAt(editor.path) ? [[...editor.path]] : [];
 }
 
-/** Move the picked parts by a step. `fresh` starts a new undo entry, so a drag
- *  or a held arrow is one, the way a stroke is. */
-export function moveParts(dx: number, dy: number, fresh = true) {
+/** Move the picked parts by a step, `dz` of it deeper. `fresh` starts a new undo entry, so a
+ *  drag or a held arrow is one, the way a stroke is. */
+export function moveParts(dx: number, dy: number, fresh = true, dz = 0) {
   const paths = pickedPaths();
-  if (!paths.length || (!dx && !dy)) return;
-  const next = movePartsIn(editor.sprite, paths, dx, dy);
+  if (!paths.length || (!dx && !dy && !dz)) return;
+  const next = movePartsIn(editor.sprite, paths, dx, dy, dz);
   if (fresh) commit(next);
   else {
     editor.sprite = next;
@@ -226,16 +263,16 @@ export function moveParts(dx: number, dy: number, fresh = true) {
   }
 }
 
-/** Arrow-key travel for the picked parts. A run of presses inside half a
+/** Travel by the keys for the picked parts, `dz` of it deeper. A run of presses inside half a
  *  second rides one undo entry, the way a drag's pixels ride one snapshot —
  *  holding an arrow is one gesture, not forty. */
 let nudging: ReturnType<typeof setTimeout> | null = null;
-export function nudgePart(dx: number, dy: number) {
+export function nudgePart(dx: number, dy: number, dz = 0) {
   if (!pickedPaths().length) return;
   const fresh = nudging === null;
   if (nudging) clearTimeout(nudging);
   nudging = setTimeout(() => (nudging = null), 500);
-  moveParts(dx, dy, fresh);
+  moveParts(dx, dy, fresh, dz);
 }
 
 /** Take out every picked part — one undo entry, and nothing to confirm, since
@@ -331,7 +368,7 @@ export function flattenedNode(name: string): { sprite: SpriteFile; added: number
   const flat = flattenSprite(node, {
     resolve: resolvePart,
     frameOf: (path, n, f) => frameOf([...editor.path, ...path], n, f),
-    hidden: (path) => !!editor.hidden[pathKey([...editor.path, ...path])],
+    hidden: (path) => isHidden([...editor.path, ...path]),
   });
   return {
     sprite: { name, w: flat.w, h: flat.h, palette: flat.palette, frames: flat.frames },

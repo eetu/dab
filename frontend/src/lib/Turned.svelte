@@ -1,9 +1,9 @@
 <script lang="ts">
   // The sprite in depth, turned: over the stage while it turns from one side to another, and for as
   // long as it is looked at from between them. It lies where the flat canvas does and as large, so
-  // square on the one goes over into the other. The slice in hand and the mirror are outlined; the
-  // slice's outline is dragged to take another in hand, and with another in hand it is cut there. The
-  // pane under it has every other press.
+  // square on the one goes over into the other. The slice in hand, the part in hand and the mirror are
+  // outlined; the slice's outline is dragged to take another in hand, and with another in hand it is cut
+  // there. The pane under it has every other press.
   import { depthOf, isAbout } from "dab-core";
   import { untrack } from "svelte";
 
@@ -24,6 +24,7 @@
     hurry,
     isTurned,
     layNow,
+    ownBox,
     sectionNow,
     space,
     voxelsNow,
@@ -83,10 +84,11 @@
   );
   const mirrors = $derived.by(() => {
     if (!view || !voxels || mirrorPath().length) return [];
-    const size = { "left-right": voxels.w, "top-bottom": voxels.h, "front-back": voxels.d };
-    const axes = Object.keys(size);
+    const { x, y, z, w, h, d } = ownBox();
+    const middle = { "left-right": x + w / 2, "top-bottom": y + h / 2, "front-back": z + d / 2 };
+    const axes = Object.keys(middle);
     return halvesNow().map((halves) =>
-      points(sheetOf(voxels, view, WHOLE.at, axes.indexOf(halves), size[halves] / 2)),
+      points(sheetOf(voxels, view, WHOLE.at, axes.indexOf(halves), middle[halves])),
     );
   });
 
@@ -147,7 +149,7 @@
             points={slice}
             data-testid="slice-plane"
           />
-          {#if isTurned() && depthOf(editor.sprite) > 1}
+          {#if isTurned() && depthOf(editor.sprite) > 1 && sliceNow() !== null}
             <!-- Wide enough to take hold of; < and > do the same from the keyboard. -->
             <polygon
               class="hold"

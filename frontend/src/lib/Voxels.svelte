@@ -15,25 +15,17 @@
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import Maximize from "@lucide/svelte/icons/maximize";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
-  import {
-    depthOf,
-    sideOfWay,
-    sliceFrom,
-    sliceOf,
-    slicePath,
-    uncuttable,
-    type Way,
-  } from "dab-core";
+  import { depthOf, sideOfWay, sliceFrom, sliceOf, slicePath, type Way } from "dab-core";
   import { untrack } from "svelte";
 
-  import { editor, selectNode, turnTo } from "./editor.svelte";
+  import { editor, selectNode, turnTo, unturnable } from "./editor.svelte";
   import { twoFingers, zoomAndPan } from "./gestures";
   import IconButton from "./IconButton.svelte";
   import Panel from "./Panel.svelte";
   import { panels, setCutInHand, setVoxelOrbit } from "./panels.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
   import SelectionBox from "./SelectionBox.svelte";
-  import { voxelsNow, wayNow } from "./space.svelte";
+  import { layersBefore, voxelsNow, wayNow } from "./space.svelte";
   import { viewport } from "./viewport.svelte";
   import {
     fitOf,
@@ -74,14 +66,15 @@
     if (!cut) return;
     cut = { face: cut.face, at };
     if (!inHand) return;
-    const n = sliceFrom(editor.sprite, editor.side, at);
-    selectNode(n ? slicePath(n) : []);
+    const n = sliceFrom(editor.sprite, editor.side, at - layersBefore());
+    // Past the sprite's own slices there is only what its parts reach out with.
+    if (n >= 0 && n < depthOf(editor.sprite)) selectNode(n ? slicePath(n) : []);
   }
   const way = $derived(wayNow());
   /** The slice in hand, as the cut counts them. */
   const drawn = $derived.by(() => {
     const n = editor.path.length ? sliceOf(editor.path) : 0;
-    return n === null ? null : sliceFrom(editor.sprite, editor.side, n);
+    return n === null ? null : layersBefore() + sliceFrom(editor.sprite, editor.side, n);
   });
   $effect(() => {
     const at = drawn;
@@ -129,7 +122,7 @@
   /** Whether the cut goes along the slices as they are drawn now, so its layer is one of them. */
   const alongSlices = $derived(cut?.face === way);
   /** Why the canvas cannot be turned to the cut, if it cannot. */
-  const stuck = $derived(alongSlices ? null : uncuttable(editor.sprite));
+  const stuck = $derived(alongSlices ? null : unturnable());
   const inHand = $derived(panels.cutInHand && alongSlices);
   const orbit = $derived(turning?.now ?? panels.voxels);
   const side = $derived(Math.max(1, Math.floor(room)));

@@ -37,6 +37,7 @@ export function registerBatch(server: McpServer, store: Store) {
       checkVersion(loaded.file, a.version, loaded.version);
       let sprite = loaded.sprite;
       const lines: string[] = [];
+      let resolve = await store.resolver(loaded);
       for (const [i, op] of a.ops.entries()) {
         const at = `op ${i + 1} (${op.tool})`;
         const write = writes.get(op.tool);
@@ -46,8 +47,10 @@ export function registerBatch(server: McpServer, store: Store) {
         const args = write.schema.safeParse({ ...op.args, file: a.file, version: a.version });
         if (!args.success) fail(`${at}: ${z.prettifyError(args.error)} — nothing was written`);
         try {
-          const done = applyPlan(sprite, loaded.file, await write.plan(args.data as never));
+          const plan = await write.plan(args.data as never);
+          const done = applyPlan(sprite, loaded.file, plan, resolve);
           sprite = done.sprite;
+          if (plan.borrows) resolve = await store.resolver({ file: loaded.file, sprite });
           lines.push(`${i + 1}. ${op.tool} ${done.label}: ${done.lines.join("; ") || "no change"}`);
         } catch (e) {
           if (e instanceof ToolError) fail(`${at}: ${e.message} — nothing was written`, e.kind);

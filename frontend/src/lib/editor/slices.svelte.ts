@@ -1,6 +1,7 @@
 import {
   addSlice as addSliceTo,
   isAbout,
+  isPartRef,
   opposite,
   removeSlice as removeSliceFrom,
   renameSlice as renameSliceIn,
@@ -12,7 +13,6 @@ import {
   type SpriteFile,
   stackSlices as stackSlicesIn,
   TRANSPARENT,
-  uncuttable,
   wayFrom,
 } from "dab-core";
 
@@ -21,7 +21,7 @@ import { turnMarks } from "./marks.svelte";
 import { type Seen, seenAsFiled, seenFrom } from "./seen";
 import { clearSelection } from "./selection.svelte";
 import { editor } from "./state.svelte";
-import { goesThrough } from "./tree.svelte";
+import { goesThrough, partAt, unturnable } from "./tree.svelte";
 
 // Slices: the sprite in depth — core's format.ts says what one is. A new one is a copy of the
 // one in front of it, drawn over from there; a slice is reached like a node, `["#1"]`, so every
@@ -83,7 +83,7 @@ export const upright = (): SpriteFile =>
 /** Another copy of what is open, as a file has it, in one step undo can take back. */
 export function commitFiled(sprite: SpriteFile) {
   const filed = seenAsFiled(sprite);
-  const seen = uncuttable(sprite) ? filed : seenFrom(filed, editor.side);
+  const seen = unturnable(sprite) ? filed : seenFrom(filed, editor.side);
   if (seen.side !== editor.side) forgetSlices();
   commit(seen.sprite);
   editor.side = seen.side;
@@ -115,27 +115,35 @@ export const nextSide = (): Side => {
   return all[(at + 1) % all.length];
 };
 
-/** Look at it from `side` and draw on it there: the same voxels, and no edit. In hand is the slice
- *  last drawn on from there, or the first with anything in it, since the box round a thing is often
- *  empty at its edge. */
+/** Look at it from `side` and draw on it there: the same voxels, and no edit. A part in hand stays so;
+ *  else in hand is the slice last drawn on from there, or the first with anything in it, since the box
+ *  round a thing is often empty at its edge. */
 export function turnTo(side: Side) {
   if (side === editor.side) return;
-  const why = uncuttable(editor.sprite);
+  const why = unturnable();
   if (why) return refuse(`cannot turn to another side: ${why}`);
   if (left.opened !== editor.opened) left = { opened: editor.opened, at: {} };
   left.at[editor.side] = sliceNow() ?? 0;
   clearSelection();
   forgetSlices();
   Object.assign(editor, seenFrom(now(), side));
-  const all = [editor.sprite, ...(editor.sprite.slices ?? [])];
-  const n = left.at[side] ?? Math.max(0, all.findIndex(isDrawn));
-  editor.path = n > 0 && n < all.length ? slicePath(n) : [];
+  if (!partAt(editor.path)) {
+    const all = [editor.sprite, ...(editor.sprite.slices ?? [])];
+    const n = left.at[side] ?? Math.max(0, all.findIndex(isDrawn));
+    editor.path = n > 0 && n < all.length ? slicePath(n) : [];
+  }
   settle();
 }
+
+/** Why the thing cannot be turned with its grid left as drawn, or null. */
+export const unstackable = (): string | null =>
+  editor.sprite.parts?.some(isPartRef) ? "borrowed parts do not turn with it" : null;
 
 /** The grid as drawn is `side` of the thing: the thing is turned, and what is drawn stays. */
 export function stackSlices(side: Side) {
   if (side === editor.side) return;
+  const why = unstackable();
+  if (why) return refuse(`cannot turn the sprite: ${why}`);
   const { cut } = editor;
   const filed = cut.side === editor.side ? { ...cut, side: sideOfWay(wayFrom(side)) } : cut;
   commit(stackSlicesIn(editor.sprite, wayFrom(side)), turnMarks(side));
@@ -147,7 +155,7 @@ export function stackSlices(side: Side) {
 export function cutFileFrom(side: Side) {
   const { cut } = editor;
   if (side === cut.side) return;
-  const why = uncuttable(editor.sprite);
+  const why = unturnable();
   if (why) return refuse(`cannot slice the file from another side: ${why}`);
   const had = asFiled().slices?.some((l) => l.name);
   const slices = editor.sprite.slices?.map(({ name: _, ...rest }) => rest);

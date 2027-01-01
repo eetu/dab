@@ -242,7 +242,9 @@ export class Store {
 
   /** What a sprite's `use` parts draw: the sprites they name (`usedFile`).
    *  Loaded up front, since a flatten asks synchronously. */
-  async resolver(loaded: Loaded): Promise<(name: string) => SpriteBody | null> {
+  async resolver(
+    loaded: Pick<Loaded, "file" | "sprite">,
+  ): Promise<(name: string) => SpriteBody | null> {
     const names = new Set<string>();
     const walk = (n: SpriteBody) => {
       for (const p of n.parts ?? []) {

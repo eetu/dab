@@ -308,17 +308,18 @@ test("a cut opens on the first slice with anything in it", async () => {
   expect(editor.path).toEqual([]);
 });
 
+/** A part that borrows a sprite nobody has, so nobody knows how deep it is. */
+const GONE = { name: "lid", x: 0, y: 0, use: "gone" };
+const WHY = "its part lid draws gone, which is not in the folder";
+
 test("the sides are offered whatever is folded, not for a flat sprite, and greyed with the reason", async () => {
   const sides = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Sides"] button')];
   expect(sides().map((b) => [b.ariaLabel, b.disabled])).toEqual(
     ["Left", "Right", "Top", "Bottom", "Front", "Back"].map((name) => [name, false]),
   );
-  const part = { name: "lid", x: 0, y: 0, w: 1, h: 1, palette: { R: "#ff0000" }, frames: [["R"]] };
-  loadSprite({ ...structuredClone(CUBE), parts: [part] }, "cube.json");
+  loadSprite({ ...structuredClone(CUBE), parts: [GONE] }, "cube.json");
   await sleep(60);
-  expect(sides().map((b) => [b.disabled, b.title])).toEqual(
-    Array(6).fill([true, "its parts lie on this grid"]),
-  );
+  expect(sides().map((b) => [b.disabled, b.title])).toEqual(Array(6).fill([true, WHY]));
   loadSprite({ ...structuredClone(CUBE), slices: undefined }, "flat.json");
   await sleep(60);
   expect(sides()).toEqual([]);
@@ -485,14 +486,10 @@ test("slices with names have them again from their own side, and what cannot be 
   turnTo("front");
   expect(editor.sprite.slices!.map((l) => l.name)).toEqual(["back", "back"]);
 
-  const part = { name: "lid", x: 0, y: 0, w: 1, h: 1, palette: { R: "#ff0000" }, frames: [["R"]] };
-  loadSprite({ ...structuredClone(CUBE), parts: [part] }, "cube.json");
+  loadSprite({ ...structuredClone(CUBE), parts: [GONE] }, "cube.json");
   await sleep(60);
   await cutFrom("Top");
-  expect([eye().disabled, eye().title]).toEqual([
-    true,
-    "Cannot turn to the top: its parts lie on this grid",
-  ]);
+  expect([eye().disabled, eye().title]).toEqual([true, `Cannot turn to the top: ${WHY}`]);
 });
 
 test("each pixel is of the voxel a ray through it meets first, whole or cut, from any angle", () => {

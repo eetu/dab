@@ -11,6 +11,7 @@ import {
   mirrorSide,
   opposite,
   recutSlices,
+  type Resolve,
   type Side,
   SIDES,
   sidesOf,
@@ -81,13 +82,20 @@ const SHOWN = 4;
 
 /** `a` cut the way `b` is, so that the same slice is the same place in the thing, and what to say
  *  of it. Slices only stacked another way turn the thing, and stay as they are drawn. */
-function cutAs(a: SpriteFile, b: SpriteFile): { before: SpriteFile; said?: string } {
+function cutAs(
+  a: SpriteFile,
+  b: SpriteFile,
+  resolve: Resolve,
+): { before: SpriteFile; said?: string } {
   const [was, is] = [wayOf(a), wayOf(b)];
-  if (was === is || uncuttable(a) || uncuttable(b)) return { before: a };
+  if (was === is || uncuttable(a, resolve) || uncuttable(b, resolve)) return { before: a };
   const drawn = (s: SpriteFile) => JSON.stringify([s.frames, s.slices?.map((l) => l.frames)]);
   return drawn(a) === drawn(b)
     ? { before: a, said: `slices ${was} → ${is}: as drawn, so the thing is turned` }
-    : { before: recutSlices(a, is), said: `cut ${was} → ${is}; compared as it is cut now` };
+    : {
+        before: recutSlices(a, is, resolve),
+        said: `cut ${was} → ${is}; compared as it is cut now`,
+      };
 }
 
 /** What became what, the most first. */
@@ -153,8 +161,12 @@ export function registerHistory(server: McpServer, store: Store) {
     guard(async (a) => {
       const now = a.to ? null : await store.load(a.file);
       const after = now?.sprite ?? earlier(store, a.file, a.to!);
-      const { before, said } = cutAs(await from(a.file, a.from), after);
       const label = now?.file ?? a.file;
+      const old = await from(a.file, a.from);
+      const [theirs, ours] = await Promise.all(
+        [old, after].map((sprite) => store.resolver({ file: label, sprite })),
+      );
+      const { before, said } = cutAs(old, after, (name) => theirs(name) ?? ours(name));
       const toVersion = now?.version ?? a.to!;
       const only = parseNode(a.node).join("/");
       const inside = (key: string) => !a.node || key === only || key.startsWith(`${only}/`);

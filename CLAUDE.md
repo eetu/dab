@@ -40,8 +40,8 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
 
 - **The format is the contract, and core reads it.** A cell's colour is
   `variant?.[ch] ?? palette[ch]`, with `.` transparent; an assembly is the walk
-  in core's `layers` (behind-parts, own grid, the rest; a `use` or flipped part
-  a leaf). The editor, `flattenSprite` and a game all draw through that walk:
+  in core's `standing` (behind-parts, own grid, the rest; a `use` or flipped part
+  a leaf), which `layers` reads a slice of and `solidsOf` all of. The editor, `flattenSprite` and a game all draw through that walk:
   a game takes `@anarkisti/dab/core` (pure, no DOM, no dependencies of its own)
   rather than writing a reader, so a format change ships with the reader that
   draws it. 0.x: core's surface may change between minor versions.
@@ -128,14 +128,21 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
 - **One solid, three ways to cut a file.** `recutSlices` cuts the slices anew along another axis
   without moving a voxel; `stackSlices` only says which way the slices as drawn go. Where a cut's
   cells lie in the box is `cuts.ts` alone, which `voxelsOf` reads too. A slice's name goes with the
-  slice it named, and a sprite with parts or levels is not cut: both lie on the grid as it is.
+  slice it named. Parts go with the cut, which needs the sprites they borrow to be there
+  (`uncuttable`, `resolve`); a sprite with levels is not cut, as they are of the grid as it is.
+- **A part in depth begins on a slice of its parent** (`z`, any integer) and its own slices go on
+  from there. One with pixels of its own is sliced the way its parent is; a borrowed one is cut to go
+  that way as it is read (`spanOf`, `gridIn`), so a seat drawn from above stands in a car drawn from
+  its side. A slice has no parts: what is put on one is the sprite's, at that `z` (`partHost`). The
+  canvas shows what stands on the slice in hand, and a part in hand whole (`shownOn`), on the slice it
+  begins on (`stageSlice`).
 - **Turning is the editor's, the cut is the file's.** `editor.sprite` is the sprite as drawn from
   `editor.side`, any of six (`drawnFrom`, `core/src/sides.ts`), so every tool draws on it unchanged;
   `editor.cut` is the side its file has it from, and the slices' names. Turned (`turnTo`), nothing is
   committed, dirty or saved. **What leaves the editor is `asFiled()`, what comes in goes through
   `loadSprite` or `putBack`**: `editor.sprite` written as it is would turn every row of a file.
   Undo keeps the side of each step and shows it from the side looked at now. What needs the file's
-  own grid (a part, a level, a slice's name) asks `turnedAway`. Cutting the file another way is an
+  own grid (a level, a slice's name) asks `turnedAway`; parts are placed from any side. Cutting the file another way is an
   edit of its own (`cutFileFrom`, the MCP's `recut`).
 - **A sprite in depth turns on the stage** (`space.svelte.ts`, `Turned.svelte`): from one side to the
   next, or held between them to look at. Let go near a side, it turns to that (`letGo`).
@@ -148,7 +155,7 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   `Turned.svelte` is only the picture, and the outline that moves the cut. Taking another slice in
   hand cuts there (`space.cut`). `zoomView` and `panView` move whichever is in sight.
 - **What a sprite in depth adds to set is in words, in a row above the canvas** (`DepthBar.svelte`):
-  the slice in hand (`<` `>`), the slices either side, select through, the mirror, the marks. Not in
+  the slice in hand, or those the part in hand takes (`<` `>`), the slices either side, select through, the mirror, the marks. Not in
   the header, which is full, nor in the 3D panel, which starts folded; and a row, not a bar over the
   canvas as a mode has, because it is there all the time and would hide the cells under it.
 - **A tool's other keys are listed with it** (`TOOLS`, `more`), and said in three places: its

@@ -14,6 +14,7 @@
   import FlipHorizontal from "@lucide/svelte/icons/flip-horizontal";
   import Layers from "@lucide/svelte/icons/layers";
   import {
+    type Flip,
     folderOf,
     isPartRef,
     levelPath,
@@ -22,7 +23,6 @@
     sliceBody,
     slicePath,
     type SpriteBody,
-    uncuttable,
   } from "dab-core";
 
   import { ask } from "./dialog.svelte";
@@ -55,6 +55,8 @@
     setPartBehind,
     setPartFlip,
     stackSlices,
+    unstackable,
+    unturnable,
     usePartInstead,
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
@@ -97,6 +99,15 @@
   });
 
   const active = $derived(pathKey(editor.path));
+
+  /** The ways a part can be mirrored, which a click goes through: in depth, front for back too. */
+  const flips = $derived<(Flip | null)[]>([
+    ...([null, "h", "v", "hv"] as const),
+    ...(inDepth() ? (["d", "hd", "vd", "hvd"] as const) : []),
+  ]);
+  const SWAPPED = { h: "left for right", v: "top for bottom", d: "front for back" };
+  const mirroredBy = (flip: Flip) =>
+    `Mirrored ${[...flip].map((k) => SWAPPED[k as keyof typeof SWAPPED]).join(", ")}`;
 
   function siblingIndex(path: string[]): { i: number; of: number } {
     const key = pathKey(path.slice(0, -1));
@@ -292,7 +303,8 @@
   /** A sprite in depth: this grid taken for another side of it, which turns the thing; and its file
    *  cut from another side, which leaves the thing as it is and changes every row. */
   function depthItems(): MenuItem[] {
-    const why = uncuttable(editor.sprite);
+    const why = unturnable();
+    const fixed = unstackable();
     const sides: Side[] = ["front", "top", "right"];
     return [
       { kind: "separator" },
@@ -300,7 +312,8 @@
         .filter((to) => to !== editor.side)
         .map((to) => ({
           label: `Make this grid the ${to}`,
-          hint: "turns the sprite",
+          hint: fixed ?? "turns the sprite",
+          disabled: !!fixed,
           run: () => stackSlices(to),
         })),
       { kind: "separator" },
@@ -514,23 +527,22 @@
               <IconButton
                 size="sm"
                 active={!!row.part.behind}
-                label="Draw behind the parent"
+                label="Draw under the body"
                 onclick={() => setPartBehind(row.path, !row.part!.behind)}
               >
                 <Layers size={12} />
               </IconButton>
-              <!-- Cycles the FOUR states the format has, and says which it is on —
-                 this used to hardcode `h`, so a hand-authored `flip:"v"` read as
-                 active and was silently rewritten on the first click. -->
+              <!-- Cycles every state the format has for it, and says which it is on: one
+                 set elsewhere has to show here, or the first click would rewrite it. -->
               <IconButton
                 size="sm"
                 active={!!row.part.flip}
-                label={row.part.flip
-                  ? `Mirrored ${row.part.flip} — click to cycle`
-                  : "Mirror this part"}
+                label={row.part.flip ? mirroredBy(row.part.flip) : "Mirror this part"}
+                hint={row.part.flip
+                  ? `${mirroredBy(row.part.flip)}. Click for the next`
+                  : undefined}
                 onclick={() => {
-                  const order = [null, "h", "v", "hv"] as const;
-                  const next = order[(order.indexOf(row.part!.flip ?? null) + 1) % order.length];
+                  const next = flips[(flips.indexOf(row.part!.flip ?? null) + 1) % flips.length];
                   setPartFlip(row.path, next);
                 }}
               >
@@ -555,6 +567,22 @@
                     placePart(row.path, { y: Number((e.target as HTMLInputElement).value) || 0 })}
                 />
               </label>
+              {#if inDepth()}
+                <label
+                  class="xy"
+                  title={`Slice it begins on, counted from the ${editor.side} (< >)`}
+                >
+                  <span>z</span>
+                  <input
+                    type="number"
+                    value={row.part.z ?? 0}
+                    onchange={(e) =>
+                      placePart(row.path, {
+                        z: Number((e.target as HTMLInputElement).value) || undefined,
+                      })}
+                  />
+                </label>
+              {/if}
               <IconButton
                 size="sm"
                 label={`Actions for ${row.path.at(-1)}`}
@@ -617,44 +645,46 @@
             </div>
           </li>
         {/each}
-        <!-- The subject in depth, after its sizes: each slice a voxel further back
-             than the one above it, named the way a path names it. -->
-        {#each slices as slice, i (i)}
-          {@const n = i + 1}
-          {@const path = slicePath(n)}
-          {@const called = editor.sprite.slices?.[i]?.name}
-          {@const heading = called ? `#${n} ${called}` : `#${n}`}
-          <li
-            class:on={pathKey(path) === active}
-            style:--depth={1}
-            oncontextmenu={(e) => openMenu(e, heading, sliceItems(n))}
-          >
-            <button class="pick" onclick={() => selectNode(path)} title={`Draw ${heading}`}>
-              <span class="twist" aria-hidden="true"></span>
-              <span class="shot">
-                <Thumbnail
-                  node={slice}
-                  frame={Math.min(editor.frame, slice.frames.length - 1)}
-                  variant={editor.variant}
-                  height="1.4rem"
-                />
-              </span>
-              <span class="name">{called ?? `#${n}`}</span>
-              {#if called}<span class="size">#{n}</span>{/if}
-            </button>
-            <div class="acts end">
-              <IconButton
-                size="sm"
-                label={`Actions for slice ${n}`}
-                onclick={(e) => openMenu(e, heading, sliceItems(n))}
-              >
-                <Ellipsis size={13} />
-              </IconButton>
-            </div>
-          </li>
-        {/each}
       {/if}
     {/each}
+    {#if !folded}
+      <!-- The subject in depth, after its parts, as there can be many: each slice a voxel
+           further back than the one above it, named the way a path names it. -->
+      {#each slices as slice, i (i)}
+        {@const n = i + 1}
+        {@const path = slicePath(n)}
+        {@const called = editor.sprite.slices?.[i]?.name}
+        {@const heading = called ? `#${n} ${called}` : `#${n}`}
+        <li
+          class:on={pathKey(path) === active}
+          style:--depth={1}
+          oncontextmenu={(e) => openMenu(e, heading, sliceItems(n))}
+        >
+          <button class="pick" onclick={() => selectNode(path)} title={`Draw ${heading}`}>
+            <span class="twist" aria-hidden="true"></span>
+            <span class="shot">
+              <Thumbnail
+                node={slice}
+                frame={Math.min(editor.frame, slice.frames.length - 1)}
+                variant={editor.variant}
+                height="1.4rem"
+              />
+            </span>
+            <span class="name">{called ?? `#${n}`}</span>
+            {#if called}<span class="size">#{n}</span>{/if}
+          </button>
+          <div class="acts end">
+            <IconButton
+              size="sm"
+              label={`Actions for slice ${n}`}
+              onclick={(e) => openMenu(e, heading, sliceItems(n))}
+            >
+              <Ellipsis size={13} />
+            </IconButton>
+          </div>
+        </li>
+      {/each}
+    {/if}
   </ul>
 </div>
 

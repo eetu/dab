@@ -1,12 +1,23 @@
-import { cutOf, depthOf, type Side, SIDES, sliceFrom, voxelsOf, wayFrom, wayOf } from "dab-core";
+import {
+  cutOf,
+  depthOf,
+  isAbout,
+  levelOf,
+  type Side,
+  SIDES,
+  sliceFrom,
+  voxelsOf,
+  wayFrom,
+  wayOf,
+} from "dab-core";
 
 import {
   editor,
-  pathKey,
+  isHidden,
   resolvePart,
   shownFrame,
   shownVariant,
-  sliceNow,
+  stageSlice,
   turnTo,
   upright,
 } from "./editor.svelte";
@@ -21,7 +32,7 @@ import {
   viewport,
   zoomBy,
 } from "./viewport.svelte";
-import { axesOf, gridOn, type Lay, type Orbit, type Section, shows } from "./voxels";
+import { axesOf, gridOn, type Lay, layersOf, type Orbit, type Section, shows } from "./voxels";
 
 // The stage in depth: a sprite with slices turns on the canvas itself, from the side it is drawn
 // from to the next, so where a side is in the thing is seen and not worked out. Square on to a side
@@ -91,17 +102,44 @@ const solid = $derived(
   voxelsOf(upright(), {
     resolve: resolvePart,
     variant: shownVariant(),
-    hidden: (path) => !!editor.hidden[pathKey(path)],
+    hidden: isHidden,
     frame: shownFrame(),
   }),
 );
 export const voxelsNow = () => solid;
 
-/** The cut at the slice in hand. */
-export const sectionNow = (): Section | null => {
-  const n = sliceNow();
-  return n === null ? null : { face: wayNow(), at: sliceFrom(editor.sprite, editor.side, n) };
+/** The box of the sprite's own grid and slices among `voxelsNow()`, which its parts may reach out of. */
+export const ownBox = () => {
+  const { w, h, slices: _ } = editor.sprite;
+  const own = cutOf(wayOf(editor.sprite), w, h, depthOf(editor.sprite));
+  return { x: solid.x, y: solid.y, z: solid.z, w: own.w, h: own.h, d: own.d };
 };
+
+/** How many layers of a cut from the way it is sliced come before the sprite's own slices. */
+export const layersBefore = (): number => {
+  const way = wayNow();
+  const own = ownBox();
+  if (way === "down") return own.y;
+  return way === "left" ? solid.w - own.w - own.x : solid.d - own.d - own.z;
+};
+
+/** All of it as it is drawn from this side: how many slices there are with those its parts reach out
+ *  to, and how many of those come before the sprite's own. */
+export const reachNow = () => {
+  const deep = layersOf(solid, wayNow());
+  const before = layersBefore();
+  const behind = deep - before - depthOf(editor.sprite);
+  return { deep, before: isAbout(editor.side) ? behind : before };
+};
+
+/** The cut at the slice in hand, or where the part in hand begins. */
+export const sectionNow = (): Section | null =>
+  levelOf(editor.path) !== null
+    ? null
+    : {
+        face: wayNow(),
+        at: layersBefore() + sliceFrom(editor.sprite, editor.side, stageSlice()),
+      };
 
 /** Where the grid in hand lies on a sprite looked at, to be drawn on: only on a cut that is turned
  *  enough toward the viewer. */
@@ -109,9 +147,7 @@ export function layNow(): (Lay & Pick<View, "scale" | "tx" | "ty">) | null {
   const { view, cut } = space;
   const section = cut && isTurned() && sectionNow();
   if (!view || !section) return null;
-  const { w, h } = editor.sprite;
-  const box = cutOf(wayOf(editor.sprite), w, h, depthOf(editor.sprite));
-  const lay = gridOn(box, view, SQUARE[editor.side], section);
+  const lay = gridOn(voxelsNow(), view, SQUARE[editor.side], section);
   return shows(lay) < EDGE ? null : { ...lay, scale: view.scale, tx: view.tx, ty: view.ty };
 }
 

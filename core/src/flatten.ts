@@ -34,6 +34,8 @@ export type FlattenView = {
   /** The colourway to bake in, matched by name at every node as the renderer
    *  does. Default: the palettes themselves. */
   variant?: string | null;
+  /** Which slice to bake, its own grid unless said. */
+  slice?: number;
   tolerance?: number;
 };
 
@@ -97,6 +99,7 @@ export function flattenSprite(node: SpriteBody, view: FlattenView = {}): Flatten
       resolve: view.resolve,
       frameOf: view.frameOf,
       hidden: view.hidden,
+      slice: view.slice,
     });
     for (const l of walk) {
       const rows = rowsIn(l.body, l.frame, view.variant);

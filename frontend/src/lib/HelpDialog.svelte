@@ -70,6 +70,10 @@
         at any angle. Drag beside the cut to turn the sprite, and drag the outline to move the cut.
       </p>
       <p>
+        A part you add begins on the slice in hand. Select the part and press &lt; or &gt; to move
+        it nearer or deeper, or turn the sprite and drag the part from another side.
+      </p>
+      <p>
         Turning changes only what you see. To store the slices from another side, choose
         <em>Slice the file from the top</em> in the ⋯ menu.
       </p>

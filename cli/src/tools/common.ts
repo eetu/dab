@@ -5,11 +5,13 @@ import {
   decalNames,
   decalsOf,
   drawOrder,
+  type Flip,
   HALVES,
   type Halves,
   halvesOf,
   levelOf,
   mirrorCells,
+  type Resolve,
   rowsIn,
   sliceOf,
   type SpriteBody,
@@ -78,6 +80,8 @@ type Cell = readonly [x: number, y: number];
 type Context = {
   label: string;
   notes: string[];
+  /** What a part that borrows a sprite draws. */
+  resolve: Resolve;
   /** A frame as it is seen: where decals are drawn, with them on the drawing. */
   seen: (frame: number) => string[];
   /** What a tool that draws drew: for `mirror`, which goes over what `onto` says yes to alone. */
@@ -101,6 +105,8 @@ export type Plan = {
   mirror?: Halves[];
   /** Whose decals it is to, in place of the drawing. */
   variant?: string;
+  /** Whether a part of it borrows a sprite that none did before. */
+  borrows?: boolean;
 };
 
 /** A plan applied in memory: the sprite after it, and what to say about it. */
@@ -108,6 +114,7 @@ export function applyPlan(
   sprite: SpriteFile,
   file: string,
   plan: Plan,
+  resolve: Resolve,
 ): { sprite: SpriteFile; label: string; lines: string[]; shown?: string } {
   let path = parseNode(plan.node);
   const notes: string[] = [];
@@ -124,6 +131,7 @@ export function applyPlan(
   const made = plan.fn(before, {
     label,
     notes,
+    resolve,
     seen: (f) => rowsIn(node, f, variant),
     drew: (...what) => (drawn = what),
   });
@@ -200,7 +208,7 @@ function mirrored(
 export async function editNode(store: Store, t: Target, plan: Plan): Promise<Result> {
   const loaded = await store.load(t.file);
   checkVersion(loaded.file, t.version, loaded.version);
-  const done = applyPlan(loaded.sprite, loaded.file, plan);
+  const done = applyPlan(loaded.sprite, loaded.file, plan, await store.resolver(loaded));
   const saved = await store.save(loaded.file, loaded.version, done.sprite);
   if (!saved.changed) {
     return say(`${done.label}: nothing changed; version is still ${saved.version}`, ...done.lines);
@@ -236,6 +244,16 @@ export function registerWrite<S extends z.ZodRawShape>(
     ) as never,
   );
 }
+
+/** Which way a part is mirrored as it is placed. */
+const FLIPS = ["", "h", "v", "d", "hv", "hd", "vd", "hvd"] as const satisfies (Flip | "")[];
+export const flip = z
+  .enum(FLIPS)
+  .describe('Mirrored: h left for right, v top for bottom, d front for back; "" as it is drawn');
+
+/** Where a part is on its parent, and on which slice of it where that is not its grid. */
+export const at = (p: { x: number; y: number; z?: number }): string =>
+  `${p.x},${p.y}${p.z ? ` on slice ${p.z}` : ""}`;
 
 /** What an edit did to a node, a line per kind of change. */
 export function summarise(a: SpriteBody, b: SpriteBody): string[] {
@@ -284,7 +302,10 @@ export function summarise(a: SpriteBody, b: SpriteBody): string[] {
   }
   for (const p of b.parts ?? []) {
     const q = a.parts?.find((x) => x.name === p.name);
-    if (q && (q.x !== p.x || q.y !== p.y)) out.push(`${p.name} moved to ${p.x},${p.y}`);
+    if (!q) continue;
+    if (q.x !== p.x || q.y !== p.y || (q.z ?? 0) !== (p.z ?? 0))
+      out.push(`${p.name} moved to ${at(p)}`);
+    if (q.flip !== p.flip) out.push(`${p.name} ${p.flip ? `flip ${p.flip}` : "as it is drawn"}`);
   }
   const order = (n: SpriteBody) => drawOrder(n).map((p) => p?.name ?? "(its own grid)");
   if (a.parts?.length && b.parts?.length && !same(order(a), order(b)))

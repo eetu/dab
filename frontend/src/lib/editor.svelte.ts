@@ -126,6 +126,7 @@ export {
   nudgePart,
   padNode,
   partFromSelection,
+  partHost,
   pickedPaths,
   placePart,
   removePart,
@@ -183,6 +184,7 @@ export {
   sliceNow,
   stackSlices,
   turnTo,
+  unstackable,
   upright,
 } from "./editor/slices.svelte";
 export {
@@ -204,11 +206,13 @@ export {
   frameOf,
   goesThrough,
   gridsNow,
+  isHidden,
   nodeOrigin,
   noThrough,
   onSlices,
   parentNode,
   partAt,
+  partBox,
   pathKey,
   readOnly,
   resolvePart,
@@ -216,7 +220,10 @@ export {
   sheet,
   stageBox,
   stageNode,
+  stagePath,
+  stageSlice,
   stepOf,
+  unturnable,
   usedBy,
 } from "./editor/tree.svelte";
 export {

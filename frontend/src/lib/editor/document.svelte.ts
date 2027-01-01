@@ -12,10 +12,11 @@ import {
 import { closeMenu } from "../menu.svelte";
 import { commit, resetHistory, settle } from "./history.svelte";
 import { resetMarks } from "./marks.svelte";
+import { nudgePart, pickedPaths } from "./parts.svelte";
 import { endPerspective, perspective } from "./perspective.svelte";
 import { seenAsFiled } from "./seen";
 import { clearSelection, dropFloat, emptySelection, floating } from "./selection.svelte";
-import { commitFiled, sliceNow } from "./slices.svelte";
+import { commitFiled, inDepth, sliceNow } from "./slices.svelte";
 import { editor } from "./state.svelte";
 import { allNodes, goesThrough, partAt, pathKey, resolvePart } from "./tree.svelte";
 import { cancelTurn, endTurn, turning } from "./turn.svelte";
@@ -117,8 +118,10 @@ export function selectNode(path: readonly string[]) {
   }
 }
 
-/** Draw on the slice `by` further back. At either end, and on a part or a level, it stays. */
+/** Draw on the slice `by` further back, or take the parts in hand as much deeper. At either end, and
+ *  on a level, it stays. */
 export function stepSlice(by: number) {
+  if (inDepth() && pickedPaths().length) return nudgePart(0, 0, by);
   const n = sliceNow();
   if (n === null || n + by < 0 || n + by >= depthOf(editor.sprite)) return;
   selectNode(n + by ? slicePath(n + by) : []);

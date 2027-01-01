@@ -3,10 +3,13 @@ import {
   cyclesOf,
   decalCount,
   decalsOf,
+  depthOf,
   drawOrder,
   groupBox,
   isPartRef,
   phaseName,
+  type Resolve,
+  spanOf,
   type SpriteBody,
   type Way,
   wayOf,
@@ -124,7 +127,7 @@ export function registerRead(server: McpServer, store: Store) {
 }
 
 /** The sprite as an indented outline — the cheap way to see what is there. */
-function outline(loaded: Loaded, resolve: (name: string) => SpriteBody | null): string {
+function outline(loaded: Loaded, resolve: Resolve): string {
   const s = loaded.sprite;
   const lines = [
     `${loaded.file}  version ${loaded.version}`,
@@ -138,8 +141,9 @@ function outline(loaded: Loaded, resolve: (name: string) => SpriteBody | null): 
     );
   }
   if (s.parts?.length) {
-    lines.push("parts, in drawing order (x,y in the parent's pixels):");
-    lines.push(...parts(s, "  ", resolve));
+    const sliced = depthOf(s) > 1 && ", the slices they take counted from its own grid, 0";
+    lines.push(`parts, in drawing order (x,y in the parent's pixels${sliced || ""}):`);
+    lines.push(...parts(s, "  ", resolve, wayOf(s), !!sliced));
   }
   for (const l of s.levels ?? []) {
     lines.push(`level @${l.name}: ${l.w}×${l.h}`, ...body(l, "  "));
@@ -204,26 +208,30 @@ function body(n: SpriteBody, indent: string): string[] {
   return out;
 }
 
-/** A node's parts in the order they draw; with any behind it, its own grid among them. */
+/** A node's parts in the order they draw; with any behind it, its own grid among them. In a sprite
+ *  in depth, with the slices each takes. */
 function parts(
   node: SpriteBody,
   indent: string,
-  resolve: (name: string) => SpriteBody | null,
+  resolve: Resolve,
+  way: Way,
+  deep: boolean,
 ): string[] {
   const order = drawOrder(node);
   return order.flatMap((p) => {
     if (!p) return order[0] ? [`${indent}(its own grid)`] : [];
     const flags = [p.behind && "behind", p.flip && `flip ${p.flip}`].filter(Boolean).join(", ");
     const tail = flags ? `  (${flags})` : "";
-    if (isPartRef(p)) {
-      const used = resolve(p.use);
-      const size = used ? `${used.w}×${used.h}` : "missing from the folder";
-      return [`${indent}${p.name} at ${p.x},${p.y}: borrows ${p.use}.json, ${size}${tail}`];
-    }
+    const span = spanOf(p, way, resolve);
+    const size = span ? `${span.w}×${span.h}` : "missing from the folder";
+    const z = p.z ?? 0;
+    const on = deep && span ? ` on ${z}${span.deep > 1 ? `–${z + span.deep - 1}` : ""}` : "";
+    const head = `${indent}${p.name} at ${p.x},${p.y}${on}:`;
+    if (isPartRef(p)) return [`${head} borrows ${p.use}.json, ${size}${tail}`];
     return [
-      `${indent}${p.name} at ${p.x},${p.y}: ${p.w}×${p.h}, ${p.frames.length} frame${p.frames.length === 1 ? "" : "s"}${tail}`,
+      `${head} ${size}, ${p.frames.length} frame${p.frames.length === 1 ? "" : "s"}${tail}`,
       ...body(p, `${indent}  `),
-      ...parts(p, `${indent}  `, resolve),
+      ...parts(p, `${indent}  `, resolve, way, deep),
     ];
   });
 }

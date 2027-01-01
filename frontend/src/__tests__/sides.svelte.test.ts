@@ -7,7 +7,6 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import App from "../App.svelte";
 import {
   addLevel,
-  addPart,
   adoptFromDisk,
   asFiled,
   cutFileFrom,
@@ -135,10 +134,8 @@ test("a grid said to be another side turns the thing, and undone it is that side
   expect([editor.side, toJson(asFiled())]).toEqual(["front", BOX]);
 });
 
-test("what lies on the file's own grid waits for its side", () => {
+test("names and levels wait for the side the file is sliced from", () => {
   turnTo("top");
-  expect(addPart({ w: 1, h: 1 })).toBe(null);
-  expect(editor.status).toContain("turn to the front to add a part");
   expect(addLevel("far", 2, 2)).toBe(null);
   renameSlice(1, "roof");
   expect(editor.status).toContain("add a name");

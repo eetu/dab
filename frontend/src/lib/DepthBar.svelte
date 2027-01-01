@@ -1,8 +1,8 @@
 <script lang="ts">
-  // What there is to set on a sprite in depth: the slice in hand, counted from the side it is drawn
-  // from, what shows beside it, and whether a selection takes every slice; and on any sprite its
-  // marks, and which halves are mirrored. In words, and in a row of its own above the canvas rather
-  // than over it: it is there all the time, and would hide the cells under it.
+  // What there is to set on a sprite in depth: the slice in hand, or those the part in hand takes,
+  // counted from the side it is drawn from, what shows beside it, and whether a selection takes every
+  // slice; and on any sprite its marks, and which halves are mirrored. In words, and in a row of its own
+  // above the canvas rather than over it: it is there all the time, and would hide the cells under it.
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Crosshair from "@lucide/svelte/icons/crosshair";
@@ -20,6 +20,7 @@
     mirrorNode,
     noNeighbours,
     noThrough,
+    partBox,
     perspective,
     pickUnlike,
     sliceNow,
@@ -39,7 +40,12 @@
   const last = $derived(depthOf(editor.sprite) - 1);
   const name = $derived(n ? editor.sprite.slices?.[n - 1]?.name : undefined);
   /** Numbered as the tree does it: the front is no slice of its own there. */
-  const at = $derived(n === null ? "–" : n ? `#${n}` : "0");
+  const numbered = (i: number) => (i > 0 ? `#${i}` : String(i));
+  const part = $derived(partBox(editor.path));
+  const at = $derived.by(() => {
+    if (!part) return n === null ? "–" : numbered(n);
+    return numbered(part.z) + (part.deep > 1 ? `–${part.z + part.deep - 1}` : "");
+  });
 
   const HALVES: Record<Halves, string> = {
     "left-right": "Left and right",
@@ -60,15 +66,15 @@
           <IconButton
             size="sm"
             ghost
-            label="Previous slice"
-            hint="Previous slice (<)"
-            disabled={!n}
+            label={part ? "Nearer" : "Previous slice"}
+            hint={part ? "Nearer (<)" : "Previous slice (<)"}
+            disabled={!n && !part}
             onclick={() => stepSlice(-1)}
           >
             <ChevronLeft size={14} />
           </IconButton>
           <output
-            title={`Slice you draw on, counted from the ${editor.side}` +
+            title={`${part ? `Slices that ${editor.path.at(-1)} takes` : "Slice you draw on"}, counted from the ${editor.side}` +
               (beside.length ? `. Mirrored on ${beside.join(" and ")}` : "")}
           >
             {at}{#each beside as b (b)}<span class="beside">+ {b}</span>{/each} / {last}{#if name}<span
@@ -80,9 +86,9 @@
           <IconButton
             size="sm"
             ghost
-            label="Next slice"
-            hint="Next slice (>)"
-            disabled={n === null || n === last}
+            label={part ? "Deeper" : "Next slice"}
+            hint={part ? "Deeper (>)" : "Next slice (>)"}
+            disabled={!part && (n === null || n === last)}
             onclick={() => stepSlice(1)}
           >
             <ChevronRight size={14} />
@@ -92,7 +98,7 @@
           <button
             class:on={space.cut}
             aria-pressed={space.cut}
-            disabled={n === null}
+            disabled={n === null && !part}
             data-testid="depth-cut"
             title="Hide everything in front of this slice, and draw on the cut"
             onclick={() => (space.cut = !space.cut)}

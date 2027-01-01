@@ -20,7 +20,6 @@
     opposite,
     type SpriteFile,
     toJson,
-    uncuttable,
     usedFile,
     validateSprite,
   } from "dab-core";
@@ -100,6 +99,7 @@
     turning,
     turnTo,
     undoEdit,
+    unturnable,
     usedBy,
     usePartInstead,
   } from "./lib/editor.svelte";
@@ -1351,7 +1351,7 @@
     () => (editor.side === editor.cut.side ? null : editor.side),
     keptSides,
     (side) => {
-      if (!uncuttable(editor.sprite)) turnTo(side);
+      if (!unturnable()) turnTo(side);
     },
   );
 

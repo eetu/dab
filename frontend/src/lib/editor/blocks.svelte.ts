@@ -1,7 +1,7 @@
 import {
   allCells,
   depthOf,
-  type Flip,
+  type FlatFlip,
   flipBody,
   flipRows,
   readStamp,
@@ -233,7 +233,7 @@ export function pasteClipboard(at?: { x: number; y: number }) {
  * draw-time only (a part's `flip`), so the editor could MIRROR a wheel forever
  * and never flip the drawing of one.
  */
-export function flipSelection(dir: Flip) {
+export function flipSelection(dir: FlatFlip) {
   if (!hasSelection() || blocked()) return;
   dropFloat();
   const picks = picked();
@@ -264,7 +264,7 @@ export function flipSelection(dir: Flip) {
  * the pixels under them mirrored, which is the subtree arithmetic this repo
  * keeps out of scope — the parts are flipped one by one instead.
  */
-export function flipNode(dir: Flip): boolean {
+export function flipNode(dir: FlatFlip): boolean {
   const node = activeNode();
   if (node.parts?.length) return false;
   commitNode((n) => flipBody(n, dir));

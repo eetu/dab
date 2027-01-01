@@ -9,6 +9,7 @@ import {
 } from "./format.ts";
 import { getPixel, setPixels } from "./geometry.ts";
 import { patch } from "./patch.ts";
+import { gridAt } from "./slices.ts";
 
 // Making parts: a blank one, a borrowed one, or one lifted out of what is
 // already drawn. The last is how a subject usually becomes an assembly — a door
@@ -80,18 +81,21 @@ export type Pick = Cells | ((frame: number, rows: readonly string[]) => Cells);
  * its frames came from there, so the same runs play it. `cut` clears the cells from the parent —
  * a piece that is to fall away, or to move on its own, must not leave its
  * pixels behind; without it the parent keeps them, which is what trimming a
- * part afterwards wants.
+ * part afterwards wants. The cells are those on `slice`, which the part begins on.
  */
 export function liftPart<T extends SpriteBody>(
   node: T,
   name: string,
   pick: Pick,
-  opts: { cut?: boolean } = {},
+  opts: { cut?: boolean; slice?: number } = {},
 ): { node: T; name: string } | null {
+  const slice = opts.slice ?? 0;
+  const grid = gridAt(node, slice);
+  if (!grid) return null;
   const fixed = typeof pick === "function" ? null : [...pick];
   const onGrid = ([x, y]: readonly [number, number]) =>
     x >= 0 && y >= 0 && x < node.w && y < node.h;
-  const per = node.frames.map((rows, f) =>
+  const per = grid.frames.map((rows, f) =>
     [...(typeof pick === "function" ? pick(f, rows) : fixed!)].filter(onGrid),
   );
   const all = per.flat();
@@ -104,7 +108,7 @@ export function liftPart<T extends SpriteBody>(
   const h = Math.max(...ys) - y0 + 1;
   const inside = per.map((cells) => new Set(cells.map(([x, y]) => `${x},${y}`)));
   const { frames, decals } = mapGrids(
-    { frames: node.frames, ...(node.decals && { decals: node.decals }) },
+    { frames: grid.frames, ...(grid.decals && { decals: grid.decals }) },
     (all) =>
       all.map((f, i) =>
         Array.from({ length: h }, (_, y) =>
@@ -121,6 +125,7 @@ export function liftPart<T extends SpriteBody>(
     name: key,
     x: x0,
     y: y0,
+    ...(slice && { z: slice }),
     w,
     h,
     palette: { ...node.palette },
@@ -130,13 +135,12 @@ export function liftPart<T extends SpriteBody>(
     frames,
     ...(decals && { decals }),
   };
-  const left = opts.cut
-    ? mapGrids(node, (all) => all.map((f, i) => setPixels(f, per[i], TRANSPARENT)))
-    : node;
-  return {
-    node: patch(left, {
-      parts: [...parts, part],
-    }),
-    name: key,
-  };
+  const without = <G extends { frames: string[][]; decals?: SpriteBody["decals"] }>(g: G): G =>
+    mapGrids(g, (all) => all.map((f, i) => setPixels(f, per[i], TRANSPARENT)));
+  const left = !opts.cut
+    ? node
+    : slice
+      ? patch(node, { slices: node.slices?.map((l, i) => (i === slice - 1 ? without(l) : l)) })
+      : without(node);
+  return { node: patch(left, { parts: [...parts, part] }), name: key };
 }

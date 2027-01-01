@@ -218,3 +218,54 @@ test("mirrored: a car's flanks, and a face down its middle", async () => {
   await rig.click('[aria-label="Mirrored halves"] button');
   await rig.shot("68-mirror-middle");
 });
+
+/** A seat three across, five high and two deep, and the car hollow for two of them. */
+const seated = () => {
+  const car = SPRITES.car();
+  const hollow = car.frames[0].map((row, y) =>
+    y < 1 || y > 7 ? row : row.replace(/[BG]/g, (ch, x) => (row[x - 1] === "." ? ch : ".")),
+  );
+  const seat = { w: 3, h: 5, palette: { L: "#b08050", D: "#805830" } };
+  sheet.byName = {
+    ...EXAMPLE_SHEET,
+    seat: {
+      ...{ name: "seat", ...seat, frames: [["L..", "L..", "L..", "LLL", "DDD"]] },
+      slices: [{ frames: [["D..", "D..", "D..", "DDD", "DDD"]] }],
+    },
+  };
+  return {
+    ...car,
+    slices: Array.from({ length: 7 }, (_, i) => ({ frames: i < 6 ? [hollow] : car.frames })),
+    parts: [
+      { name: "seat_l", x: 7, y: 2, z: 5, use: "seat" },
+      { name: "seat_r", x: 7, y: 2, z: 1, use: "seat" },
+    ],
+  };
+};
+
+test("seats in a car, on a slice, in hand, from above and turned", async () => {
+  if (panels.folded.voxels) toggleFold("voxels");
+  const rig = await open(seated());
+  onTestFinished(() => {
+    endLook();
+    setTool("pencil");
+    sheet.byName = { ...EXAMPLE_SHEET };
+    rig.stop();
+  });
+  selectNode(["#2"]);
+  await rig.shot("69-seats-slice");
+  setTool("move");
+  selectNode(["seat_r"]);
+  await rig.shot("69-seats-in-hand");
+  await rig.click('[aria-label="Sides"] [aria-label=Top]');
+  expect(editor.path).toEqual(["seat_r"]);
+  hurry();
+  await rig.shot("69-seats-top");
+  lookAtWhole();
+  hurry();
+  await rig.shot("69-seats-turned");
+  space.cut = true;
+  hurry();
+  await rig.shot("69-seats-cut");
+  space.cut = false;
+});

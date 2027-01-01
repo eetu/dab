@@ -8,6 +8,12 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ### Added
 
+- **Parts in depth.** A sprite with slices has parts too: seats and an engine in a car, its doors. A
+  part begins on the slice in hand when you add it, `<` and `>` take it nearer or deeper, and Move (V)
+  places it on any side you turn to. A borrowed sprite fits whichever way its own slices are cut. In
+  the file a part's `z` is the slice it begins on, and its `flip` can take `d`, front for back. Over
+  MCP, `part` takes a slice as its node and `move_part` takes `z`, `dz` and `flip`. In core,
+  `voxelsOf` has the parts in it, and `solidsOf` gives each on its own.
 - **Sprites in folders.** The list groups them by folder, folded until you open one, and the filter
   finds folders too. Right-click a sprite to move it to a folder, or a folder to add a sprite there.
   A part that borrows a sprite by name finds it in any folder.
