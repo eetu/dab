@@ -1677,8 +1677,16 @@
 <HelpDialog open={helpOpen} onclose={closeHelp} onexample={openExample} />
 
 <style>
+  /* A drag here draws, turns or moves something, and is not to take the labels it passes over with it.
+     What is there to be copied says so itself: an input, an error, the help. */
   :global(body) {
     margin: 0;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  :global(:is(input, textarea)) {
+    -webkit-user-select: text;
+    user-select: text;
   }
   .app {
     height: 100dvh;
@@ -1833,6 +1841,8 @@
   /* Refusals and failures in the error colour — "not saved" must not read with
      the same weight as "opened car.json". */
   .msg.bad {
+    -webkit-user-select: text;
+    user-select: text;
     color: var(--halo-error);
   }
   .chrome {

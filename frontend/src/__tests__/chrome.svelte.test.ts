@@ -136,6 +136,18 @@ test("a restored draft of the example keeps its wheels", async () => {
   app = { host, stop: () => {} };
 });
 
+test("a drag over the editor selects no text, but what is there to be copied", async () => {
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true }));
+  editor.statusBad = true;
+  await sleep(60);
+  const selects = (q: string) => getComputedStyle(document.querySelector(q)!).userSelect;
+  for (const q of ["canvas", "header.bar button", ".tree li .name", '[role="dialog"] h2'])
+    expect(selects(q), q).toBe("none");
+  for (const q of ["input", '[role="dialog"] .cols p', "footer .msg"])
+    expect(selects(q), q).toBe("text");
+  editor.statusBad = false;
+});
+
 test("the header's controls are all one height", async () => {
   const frames = [["A"]];
   loadSprite(

@@ -53,6 +53,8 @@ Notable changes to `@anarkisti/dab`. The format follows
 - **The arrow keys move the selection, or else the part, with any tool.** Frames step with `,` and `.`
   alone.
 - **Slices are one row in the list**, _Slices_, folded until you open it.
+- Dragging over the editor no longer selects its labels and pictures. Inputs, errors and the help can
+  still be selected.
 - **While a variant is shown, the palette shows and edits the variant's colours**, so the swatch
   you picked is the colour you paint. A strip at a swatch's right edge is the palette's own colour,
   and unticking _Own colour in_ under the swatches goes back to it. The second list of colours under

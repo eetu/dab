@@ -835,12 +835,6 @@
     border-style: dashed;
     border-color: var(--halo-accent);
   }
-  /* Nothing here is text to select: a press is either a click or the start of a
-     drag, and a half-selected number is neither. */
-  .frame,
-  .step {
-    user-select: none;
-  }
   .pick {
     display: block;
     padding: 0;
@@ -1031,7 +1025,6 @@
     cursor: grab;
     /* Same reason as the frame grip: a press-and-move on a button is a native
        element drag in Safari unless it is told not to be. */
-    user-select: none;
     -webkit-user-drag: none;
     touch-action: none;
   }

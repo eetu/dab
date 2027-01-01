@@ -149,8 +149,6 @@
   /* A finger held on it is the press, not a scroll or a callout. */
   button.held {
     touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
   /* The rail's shape: round, a fixed 2rem, quiet until hovered. */

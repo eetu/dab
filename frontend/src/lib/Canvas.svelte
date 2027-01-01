@@ -1395,9 +1395,6 @@
     position: relative;
     overflow: hidden;
     touch-action: none; /* the gestures are ours */
-    /* A box dragged from the surround must not select the page's text. */
-    -webkit-user-select: none;
-    user-select: none;
     background: var(--around);
   }
   .pane.orbits {

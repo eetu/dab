@@ -189,6 +189,8 @@
 
 <style>
   .cols {
+    -webkit-user-select: text;
+    user-select: text;
     display: grid;
     grid-template-columns: 1.4fr 1fr;
     gap: 1.6rem;
