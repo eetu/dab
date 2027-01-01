@@ -12,14 +12,14 @@
     ["⌘Z / ⇧⌘Z", "Undo · redo"],
     ["⌘A / ⌘C / ⌘X / ⌘V", "Select all · copy · cut · paste. With no selection, the whole frame"],
     ["Esc", "Cancel the drag, the paste or the selection, or leave playback or 3D"],
-    ["Arrows (⇧ ×10)", "Move the selection or the part; with neither, step frames"],
-    ["⌫", "Delete the selection or the part"],
+    ["Arrows (⇧ ×10)", "Move the selection, or the part with Move (V); otherwise step frames"],
+    ["⌫", "Delete the selection, or the part with Move (V)"],
     [", / .", "Previous · next frame"],
     ["< / >", "Previous · next slice. In 3D they move the cut"],
     ["⌥↑ / ⌥↓ (⇧ ×10)", "Move the part deeper · nearer"],
     ["P / N", "Play · onion skin"],
     ["T / ⇧T", "Turn to the next side · to the opposite side"],
-    ["⇧N", "Show the slices either side"],
+    ["⇧N", "Show the slices before and after"],
     ["M / ⇧M", "Select on this slice · through every slice"],
     ["X", "Mirror"],
     ["C (hold)", "Compare the variant with the palette"],
@@ -30,7 +30,7 @@
   ];
 </script>
 
-<Modal {open} title="How dab works" {onclose}>
+<Modal {open} title="How dab works" wide {onclose}>
   <div class="cols">
     <section>
       <h3>Files</h3>
@@ -38,6 +38,10 @@
         A sprite is a JSON file of character rows and a palette. <code>.</code> is transparent, and
         <code>#rrggbbaa</code> is a see-through colour. Under a dev server your work saves as you draw,
         and Revert brings back the sprite as you opened it. In a folder you opened yourself, press ⌘S.
+      </p>
+      <p>
+        The list on the left groups sprites by folder, and the filter finds folders too. Right-click
+        a sprite to move it to another folder. Parts that borrow the sprite still find it there.
       </p>
       <h3>Menus</h3>
       <p>
@@ -57,36 +61,47 @@
         lane to add or remove that frame, and click the name to reorder the steps. Repeat a step to
         hold the frame longer.
       </p>
-      <h3>Slices and 3D</h3>
+      <h3>Slices</h3>
       <p>
         Slices stack behind the sprite and give it depth, for games that draw voxels. Add a slice
-        from the sprite's ⋯ menu, and step through the slices with &lt; and &gt;.
-      </p>
-      <p>
-        The axes in the corner of the canvas turn the sprite. Click an end to draw on that side, or
-        drag the axes to see the sprite in 3D. Let go near a side and the sprite snaps to it.
-      </p>
-      <p>
-        Step to another slice in 3D and the sprite is cut open there. Every tool works on the cut,
-        at any angle. Drag beside the cut to turn the sprite, and drag the outline to move the cut.
-        <em>Cross-section</em> above the canvas sets the side the sprite is cut from, or turns the cut
-        off, in the 3D panel too.
-      </p>
-      <p>
-        A part you add begins on the slice you are at. Select the part and press ⌥↑ or ⌥↓ to move it
-        deeper or nearer, or turn the sprite and drag the part from another side. The cut and the
-        slice you look at stay where they are. In 3D the selected part shows through whatever covers
-        it, and <em>Transparency</em> above the canvas sets how clearly.
-      </p>
-      <p>
-        Turning changes only what you see. To store the slices from another side, choose
-        <em>Slice the file from the top</em> in the ⋯ menu.
+        from the sprite's ⋯ menu, and step through the slices with &lt; and &gt;. Press ⇧N to see
+        the slice before in blue and the slice after in green.
       </p>
       <p>
         <em>Select through</em> (⇧M, or the button above the canvas) has Select and Move take every slice
         at once, and M goes back to one. Use it to move a piece that runs through the sprite, such as
-        the rear pillars of a car. In 3D, a dashed box shows how many slices are selected.
+        the rear pillars of a car.
       </p>
+      <h3>Sides and 3D</h3>
+      <p>
+        The axes in the corner of the canvas turn the sprite. Click an end to draw on that side, or
+        drag the axes to see the sprite in 3D. Let go near a side and the sprite snaps to it.
+        Turning changes only what you see. To store the slices from another side, choose
+        <em>Slice the file from the top</em> in the ⋯ menu.
+      </p>
+      <p>
+        The 3D panel on the right shows the whole sprite while you draw on a side. Drag the picture
+        to turn it, and double-click for the front.
+      </p>
+      <h3>Cross-section</h3>
+      <p>
+        Step to another slice in 3D and the sprite is cut open there. Every tool works on the cut,
+        at any angle. Drag beside the cut to turn the sprite, and drag the outline to move the cut.
+        <em>Cross-section</em> above the canvas sets the side the sprite is cut from, or turns the cut
+        off, on the canvas and in the 3D panel.
+      </p>
+      <h3>Parts in depth</h3>
+      <p>
+        A part you add begins on the slice you are at. Select the part and press ⌥↑ or ⌥↓ to move it
+        deeper or nearer, or turn the sprite and drag the part from another side. The cut and the
+        slice you look at stay where they are.
+      </p>
+      <p>
+        Away from its slice, a part is tinted blue or green and can be moved but not drawn on. In 3D
+        the selected part shows through whatever covers it, and <em>Transparency</em> above the canvas
+        sets how clearly.
+      </p>
+      <h3>Marks</h3>
       <p>
         Marks (K) are guides that show on every slice and from every side, to line up what you draw.
         They are not saved in the file.
@@ -94,14 +109,14 @@
       <h3>Mirror</h3>
       <p>
         Press X to draw a mirrored copy on the other half. The row above the canvas sets which
-        halves are mirrored and counts the cells that differ. To copy one half over the other,
-        choose <em>Mirror…</em>
+        halves are mirrored and counts the cells that differ; click the count to select them. To
+        copy one half over the other, choose <em>Mirror…</em>
       </p>
       <h3>Colours</h3>
       <p>
         A variant recolours the sprite without redrawing it. While a variant is shown, the palette
         shows and edits the variant's colours. A strip at a swatch's right edge is the palette's own
-        colour; hold C to compare the two.
+        colour; hold C to compare the two. Untick <em>Own colour in</em> to go back to the palette's.
       </p>
       <p>
         Rust, lettering or a stripe that one variant has is drawn as <em>decals</em>: show the
@@ -174,9 +189,8 @@
 <style>
   .cols {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.2rem;
-    max-width: 44rem;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 1.6rem;
     max-height: 60dvh;
     overflow-y: auto;
     scrollbar-width: thin;
