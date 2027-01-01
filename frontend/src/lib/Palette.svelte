@@ -2,6 +2,7 @@
   // The palette: pick the ink, edit a colour, move a colour to a different
   // character, and drop one. Each swatch shows its character, because the
   // character is what ends up in the file and in the diff.
+  import Columns2 from "@lucide/svelte/icons/columns-2";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Plus from "@lucide/svelte/icons/plus";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
@@ -29,17 +30,22 @@
     adoptFromBundle,
     allNodes,
     cellsOf,
+    changedChars,
     clashingChars,
     clearVariantColour,
     cycleShowing,
+    dropMatching,
     duplicateVariant,
     editor,
+    handVariant,
     importColours,
+    matchingChars,
     movePaletteChar,
     paletteElsewhere,
     pushColour,
     pushPalette,
     pushTargets,
+    recolour,
     removeColour,
     removeCycle,
     removeUnusedColours,
@@ -52,12 +58,12 @@
     setColour,
     setMaterial,
     setPlaying,
-    setVariantColour,
   } from "./editor.svelte";
   import { downloadBytes } from "./files";
   import IconButton from "./IconButton.svelte";
   import { type MenuItem, openMenu } from "./menu.svelte";
   import Panel from "./Panel.svelte";
+  import { endPeek, peek, startPeek } from "./peek.svelte";
 
   // Every node keeps its own palette: a B on the body and a B on the door are
   // not the same colour, and inheriting would make a cell's colour depend on a
@@ -66,6 +72,18 @@
   const entries = $derived(Object.entries(node.palette));
   const unused = $derived(new Set(unusedChars(node)));
   const variants = $derived(variantNames(node));
+
+  // While a variant is on screen the panel IS that variant: what a swatch shows is what the
+  // canvas paints, and what is changed here is changed in the variant alone. The palette's own
+  // colour is an edge on the swatch, which slides out over it while C is held.
+  const look = $derived(handVariant());
+  const shown = (ch: string) => cellColour(node, ch, look) ?? node.palette[ch];
+  const changed = $derived(new Set(changedChars()));
+  const own = (ch: string) => !!look && ch in (node.variants?.[look] ?? {});
+
+  /** What the panel's colours are of: the part in hand, and the variant shown. */
+  const subject = $derived([editor.path.join("/"), look].filter(Boolean).join(" · "));
+
   // Palette files: Lospec's .hex and GIMP's .gpl, in and out. A palette is
   // the soul of this format, and before these every colour was typed by hand.
   let fileInput: HTMLInputElement | null = $state(null);
@@ -78,8 +96,10 @@
   }
 
   function savePalette(format: "hex" | "gpl") {
-    const name = editor.path.length ? editor.path.join("-") : editor.sprite.name;
-    const text = writePaletteFile(node.palette, format, name);
+    const path = editor.path.length ? editor.path : [editor.sprite.name];
+    const name = (look ? [...path, look] : path).join("-");
+    const colours = Object.fromEntries(entries.map(([ch]) => [ch, shown(ch)]));
+    const text = writePaletteFile(colours, format, name);
     downloadBytes(`${name}.${format}`, new TextEncoder().encode(text), "text/plain");
   }
 
@@ -226,6 +246,7 @@
   /** A variant row's verbs — the same set a palette swatch answers with, said
    *  about a colourway instead of a colour. */
   function variantMenu(e: MouseEvent, name: string) {
+    const matching = matchingChars(name).length;
     openMenu(e, name, [
       {
         label: editor.variant === name ? "Show the palette instead" : "Show",
@@ -233,6 +254,12 @@
       },
       { label: "Rename…", run: () => (naming = name) },
       { label: "Duplicate", run: () => duplicateVariant(name) },
+      {
+        label: "Drop colours that match the palette",
+        hint: matching ? String(matching) : "none",
+        disabled: !matching,
+        run: () => dropMatching(name),
+      },
       { kind: "separator" },
       { label: "Remove", danger: true, run: () => removeVariant(name) },
     ]);
@@ -250,11 +277,15 @@
   }
 
   let renaming = $state<string | null>(null);
-  /** Whether a native colour input is mid-sweep — see the variant rows. */
-  let sweep = false;
-  /** The character being picked, and the swatch the popover hangs off. */
-  let picking = $state<string | null>(null);
+  /** The character being picked, in the variant it was opened on or in the palette, and the swatch
+   *  the popover hangs off. */
+  let picking = $state<{ ch: string; variant: string | null } | null>(null);
   let at = $state<DOMRect | null>(null);
+
+  function pick(ch: string, el: Element, variant: string | null = look) {
+    picking = { ch, variant };
+    at = el.getBoundingClientRect();
+  }
 
   // Reordering, by dragging a swatch.
   //
@@ -344,6 +375,26 @@
     const send = sendable.get(ch) ?? [];
     const clash = clashes.get(ch);
     return [
+      ...(look
+        ? [
+            {
+              label: "Back to the palette's colour",
+              hint: own(ch) ? hex : "already is",
+              swatch: hex,
+              disabled: !own(ch),
+              run: () => clearVariantColour(look, ch),
+            } satisfies MenuItem,
+            {
+              label: "Edit the palette's colour…",
+              run: () => {
+                const cells = [...(list?.querySelectorAll<HTMLElement>("[data-swatch]") ?? [])];
+                const cell = cells.find((el) => el.dataset.swatch === ch);
+                if (cell) pick(ch, cell, null);
+              },
+            } satisfies MenuItem,
+            { kind: "separator" as const },
+          ]
+        : []),
       { label: "Rename character…", hint: ch, run: () => (renaming = ch) },
       { label: "Material…", hint: node.materials?.[ch] ?? "none", run: () => editMaterial(ch) },
       {
@@ -408,8 +459,20 @@
   }
 </script>
 
-<Panel id="palette" title="Palette" badge={editor.path.length ? editor.path.join("/") : undefined}>
+<Panel id="palette" title="Palette" badge={subject || undefined}>
   {#snippet actions()}
+    {#if changed.size}
+      <IconButton
+        size="sm"
+        label="Compare with the palette"
+        hint="Hold to compare with the palette (C)"
+        active={peek.on}
+        onpress={() => startPeek()}
+        onrelease={endPeek}
+      >
+        <Columns2 size={13} />
+      </IconButton>
+    {/if}
     <IconButton size="sm" label="Add a colour" onclick={() => addColour("#ffffff")}>
       <Plus size={13} />
     </IconButton>
@@ -431,8 +494,16 @@
           cycleItem(),
           { kind: "separator" },
           { label: "Import colours…", hint: ".hex · .gpl", run: () => fileInput?.click() },
-          { label: "Export as .hex", hint: "Lospec", run: () => savePalette("hex") },
-          { label: "Export as .gpl", hint: "GIMP, Aseprite", run: () => savePalette("gpl") },
+          {
+            label: "Export as .hex",
+            hint: look ? `Lospec · ${look}` : "Lospec",
+            run: () => savePalette("hex"),
+          },
+          {
+            label: "Export as .gpl",
+            hint: look ? `GIMP, Aseprite · ${look}` : "GIMP, Aseprite",
+            run: () => savePalette("gpl"),
+          },
         ])}
     >
       <Ellipsis size={13} />
@@ -453,7 +524,14 @@
     it is the thing that lands in the file — you have to be able to find your
     red by looking.
   -->
-  <div class="grid" bind:this={list} role="listbox" aria-label="Palette" tabindex="-1">
+  <div
+    class="grid"
+    class:peek={peek.on}
+    bind:this={list}
+    role="listbox"
+    aria-label="Palette"
+    tabindex="-1"
+  >
     <button
       class="cell transparent"
       class:on={editor.ink === TRANSPARENT}
@@ -474,7 +552,9 @@
       <span class="tag dark">.</span>
     </button>
 
-    {#each entries as [ch, hex], i (ch)}
+    {#each entries as [ch, base], i (ch)}
+      {@const hex = shown(ch)}
+      {@const apart = changed.has(ch)}
       <button
         data-swatch={ch}
         class="cell"
@@ -500,14 +580,12 @@
             runTo = null;
           }
         }}
-        ondblclick={(e) => {
-          picking = ch;
-          at = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        }}
-        oncontextmenu={(e) => openMenu(e, `Colour ${ch}`, itemsFor(ch, hex))}
-        title={`${ch} — ${hex}${node.materials?.[ch] ? ` · ${node.materials[ch]}` : ""}${unused.has(ch) ? " · unused" : ""}`}
-        aria-label={`Colour ${ch}, ${hex}`}
+        ondblclick={(e) => pick(ch, e.currentTarget)}
+        oncontextmenu={(e) => openMenu(e, `Colour ${ch}`, itemsFor(ch, base))}
+        title={`${ch} — ${hex}${apart ? ` in ${look}, ${base} in the palette` : ""}${node.materials?.[ch] ? ` · ${node.materials[ch]}` : ""}${unused.has(ch) ? " · unused" : ""}`}
+        aria-label={`Colour ${ch}, ${hex}${apart ? ` in ${look}` : ""}`}
       >
+        {#if apart}{@render under(base)}{/if}
         <span class="tag" class:dark={light(hex)}>{ch}</span>
       </button>
     {/each}
@@ -525,8 +603,8 @@
   <!-- The current colour, and everything you can do to it. One of these rather
        than one per entry: you have already said which colour you meant. -->
   {#if current}
-    {@const hex = current[1]}
-    {@const ch = current[0]}
+    {@const [ch, base] = current}
+    {@const hex = shown(ch)}
     <div class="now">
       {#if renaming === ch}
         <!-- svelte-ignore a11y_autofocus -->
@@ -547,34 +625,49 @@
         class="hextext"
         value={hex}
         spellcheck="false"
-        aria-label={`Hex for ${ch}`}
+        aria-label={`Hex for ${ch}${look ? ` in ${look}` : ""}`}
         onchange={(e) => {
           const v = (e.target as HTMLInputElement).value.trim();
-          if (COLOUR.test(v)) setColour(ch, v);
+          if (COLOUR.test(v)) recolour(look, ch, v);
         }}
       />
       <button
         class="edit"
         class:sheer={alphaOf(hex) < 255}
+        class:peek={peek.on}
         style:--fill={hex}
-        title={`Edit ${ch}`}
+        title={`Edit ${ch}${look ? ` in ${look}` : ""}`}
         aria-label={`Edit colour ${ch}`}
-        onclick={(e) => {
-          picking = ch;
-          at = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        }}
-      ></button>
+        onclick={(e) => pick(ch, e.currentTarget)}
+      >
+        {#if changed.has(ch)}{@render under(base)}{/if}
+      </button>
       <!-- The same trigger the parts rows use: one glyph for "actions",
            everywhere it is said. -->
       <IconButton
         size="sm"
         ghost
         label={`Actions for ${ch}`}
-        onclick={(e) => openMenu(e, `Colour ${ch}`, itemsFor(ch, hex))}
+        onclick={(e) => openMenu(e, `Colour ${ch}`, itemsFor(ch, base))}
       >
         <Ellipsis size={13} />
       </IconButton>
     </div>
+    {#if look}
+      <label class="own" title={`Off: the palette's colour, ${base}`}>
+        <input
+          type="checkbox"
+          checked={own(ch)}
+          onchange={(e) => {
+            if (e.currentTarget.checked) recolour(look, ch, base);
+            else clearVariantColour(look, ch);
+            // What it is now: a borrowed part refuses both.
+            e.currentTarget.checked = own(ch);
+          }}
+        />
+        Own colour in {look}
+      </label>
+    {/if}
     <!-- What it is made of: a name a game reads (burns, floats) by; empty for none. -->
     <label class="made">
       <span>made of</span>
@@ -615,6 +708,11 @@
   {/if}
 </Panel>
 
+<!-- The palette's own colour, at the edge of the variant's. -->
+{#snippet under(base: string)}
+  <span class="base" class:sheer={alphaOf(base) < 255} style:--base={base}></span>
+{/snippet}
+
 <!-- The palette file picker, opened from the palette's menu. -->
 <input
   bind:this={fileInput}
@@ -627,8 +725,9 @@
 
 <ColourPicker
   at={picking ? at : null}
-  value={picking ? (node.palette[picking] ?? "#000000") : "#000000"}
-  onchange={(v, fresh) => picking && setColour(picking, v, fresh)}
+  value={(picking && cellColour(node, picking.ch, picking.variant)) ?? "#000000"}
+  label={look && picking ? `${picking.ch} in ${picking.variant ?? "the palette"}` : undefined}
+  onchange={(v, fresh) => picking && recolour(picking.variant, picking.ch, v, fresh)}
   onclose={() => {
     picking = null;
     at = null;
@@ -691,11 +790,7 @@
      the canvas and the previews show — a consumer draws exactly this. -->
 <Panel id="variants" title="Variants" badge={rows.length ? String(rows.length) : undefined}>
   {#snippet actions()}
-    <IconButton
-      size="sm"
-      label="Add a variant from the palette"
-      onclick={() => addVariant(nextVariantName())}
-    >
+    <IconButton size="sm" label="Add a variant" onclick={() => addVariant(nextVariantName())}>
       <Plus size={13} />
     </IconButton>
   {/snippet}
@@ -742,41 +837,6 @@
         ? ", backwards"
         : ""}. Change its colours in the palette.
     </p>
-  {:else if editor.variant}
-    <p class="note">
-      Editing <strong>{editor.variant}</strong>. The colours it leaves alone are the palette's.
-    </p>
-    <ul>
-      {#each entries as [ch] (ch)}
-        {@const own = node.variants?.[editor.variant]?.[ch]}
-        <li>
-          <span class="ch">{ch}</span>
-          <!-- input streams through a sweep of the system picker: the first
-               value opens the undo entry, the rest ride it, change closes. -->
-          <input
-            class="hex"
-            type="color"
-            value={cellColour(node, ch, editor.variant) ?? "#000000"}
-            oninput={(e) => {
-              setVariantColour(editor.variant!, ch, (e.target as HTMLInputElement).value, !sweep);
-              sweep = true;
-            }}
-            onchange={() => (sweep = false)}
-          />
-          {#if own}
-            <button
-              class="drop"
-              onclick={() => clearVariantColour(editor.variant!, ch)}
-              title="Back to the palette's colour"
-            >
-              ×
-            </button>
-          {:else}
-            <span class="hex">inherited</span>
-          {/if}
-        </li>
-      {/each}
-    </ul>
   {/if}
   {#if unused.size}
     <p class="note">{unused.size} unused {unused.size === 1 ? "colour" : "colours"} (dimmed).</p>
@@ -848,6 +908,34 @@
     outline: 2px solid var(--halo-accent);
     outline-offset: 1px;
   }
+  /* The palette's own colour behind a variant's: an edge at rest, half the swatch while held. */
+  .base {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(100% - 8px);
+    right: 0;
+    /* The swatch's own corners, inside its border; and a hairline of the panel between the two. */
+    border-radius: 3px;
+    box-shadow: -1px 0 0 var(--halo-bg-light);
+    background: var(--base);
+    pointer-events: none;
+    transition: left 100ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .base.sheer {
+    background:
+      linear-gradient(var(--base), var(--base)),
+      repeating-conic-gradient(var(--clear) 0% 25%, var(--ground) 0% 50%) 0 0 / 8px 8px;
+  }
+  .peek .base {
+    left: 50%;
+    transition-duration: 140ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .base {
+      transition: none;
+    }
+  }
   /* The character, on the swatch. Ink chosen against the colour under it, so a
      pale yellow and a near-black both stay readable. */
   .tag {
@@ -915,6 +1003,7 @@
   /* Sized rather than left to its content: there is no content, and a button
      with none is two borders and a gap. */
   .edit {
+    position: relative;
     width: 1.6rem;
     height: 1.4rem;
     padding: 0;
@@ -930,6 +1019,16 @@
   }
   .edit:hover {
     border-color: var(--halo-text-light);
+  }
+  .own {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+    color: var(--halo-text-muted);
+  }
+  .own input {
+    margin: 0;
   }
   .made {
     display: grid;
@@ -1004,14 +1103,9 @@
     display: grid;
     gap: 0.2rem;
   }
-  li {
-    display: grid;
-    grid-template-columns: 1.4rem 2.2rem 1fr;
-    gap: 0.3rem;
-    align-items: center;
-  }
   li.chip {
     display: flex;
+    align-items: center;
     gap: 0.4rem;
     padding: 0.15rem 0.2rem;
     background: var(--halo-bg-main);
@@ -1054,30 +1148,5 @@
     width: 1.4rem;
     height: 1.4rem;
     border-radius: 3px;
-  }
-  .hex {
-    font-size: 0.75rem;
-    color: var(--halo-text-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  input.hex {
-    width: 100%;
-    height: 1.4rem;
-    padding: 0;
-    background: none;
-    border: 0;
-    cursor: pointer;
-  }
-  .drop {
-    justify-self: start;
-    background: none;
-    border: 0;
-    color: var(--halo-text-muted);
-    cursor: pointer;
-    padding: 0;
-  }
-  .drop:hover {
-    color: var(--halo-error);
   }
 </style>

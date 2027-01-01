@@ -33,6 +33,12 @@ describe("serialisation", () => {
     expect("sprite" in back && back.sprite).toEqual(made);
   });
 
+  test("a variant with no colours yet is kept", () => {
+    const made: SpriteFile = { ...s, variants: { night: {} } };
+    const back = fromJson(toJson(made));
+    expect("sprite" in back && back.sprite).toEqual(made);
+  });
+
   test("a bad file comes back as errors rather than throwing", () => {
     expect(fromJson("{oh no")).toHaveProperty("errors");
     expect(fromJson('{"name":"x"}')).toHaveProperty("errors");

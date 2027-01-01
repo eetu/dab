@@ -15,7 +15,11 @@
     /** What the tooltip says instead, when the situation needs explaining —
      *  "a single frame has nothing to play" is a reason, not a name. */
     hint?: string;
-    onclick: (e: MouseEvent) => void;
+    onclick?: (e: MouseEvent) => void;
+    /** For what lasts as long as the button is held, by pointer, Space or Enter: its start and
+     *  its end, in place of `onclick`. */
+    onpress?: () => void;
+    onrelease?: () => void;
     /** Pressed, in the toggle sense: this state is currently on. */
     active?: boolean;
     disabled?: boolean;
@@ -34,6 +38,8 @@
     label,
     hint,
     onclick,
+    onpress,
+    onrelease,
     active = false,
     disabled = false,
     danger = false,
@@ -41,6 +47,26 @@
     ghost = false,
     pill = false,
   }: Props = $props();
+
+  function keyed(e: KeyboardEvent) {
+    if (!onpress || (e.key !== " " && e.key !== "Enter")) return;
+    // Space is the canvas's hand, and Enter a mode's yes: neither is meant here.
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "keyup") onrelease?.();
+    else if (!e.repeat) onpress();
+  }
+
+  function pressed(e: PointerEvent) {
+    if (!onpress || e.button) return;
+    onpress();
+    try {
+      // So that letting go anywhere ends it.
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // No such pointer is down: an event of a script's.
+    }
+  }
 </script>
 
 <button
@@ -48,12 +74,19 @@
   class:danger
   class:ghost
   class:pill
+  class:held={onpress}
   data-size={size}
   {disabled}
   title={hint ?? label}
   aria-label={label}
   aria-pressed={active}
   {onclick}
+  onpointerdown={pressed}
+  onpointerup={onrelease}
+  onpointercancel={onrelease}
+  onblur={onrelease}
+  onkeydown={keyed}
+  onkeyup={keyed}
 >
   {@render children()}
 </button>
@@ -110,6 +143,13 @@
   button:focus-visible {
     outline: 2px solid var(--halo-accent);
     outline-offset: 1px;
+  }
+  /* A finger held on it is the press, not a scroll or a callout. */
+  button.held {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
   /* The rail's shape: round, a fixed 2rem, quiet until hovered. Position is
      relative so a caller can pin a shortcut badge inside the circle. */
