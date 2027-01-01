@@ -10,7 +10,7 @@
   // action on a parent's canvas it only re-ran when the *index* changed, so
   // opening a different sprite left every thumbnail showing the previous one's
   // art — with the previous one's colours.
-  import type { SpriteBody } from "dab-core";
+  import { rowsIn, type SpriteBody } from "dab-core";
 
   import { frameOf, resolvePart, stepOf } from "./editor.svelte";
   import { paintAssembly, paintRows } from "./render";
@@ -41,8 +41,7 @@
 
   $effect(() => {
     const el = canvas;
-    const rows = node.frames[frame];
-    if (!el || !rows) return;
+    if (!el || !node.frames[frame]) return;
     el.width = node.w;
     el.height = node.h;
     const g = el.getContext("2d");
@@ -57,7 +56,7 @@
         variant,
       });
     } else {
-      paintRows(g, rows, node, 0, 0, variant);
+      paintRows(g, rowsIn(node, frame, variant), node, 0, 0, variant);
     }
   });
 </script>

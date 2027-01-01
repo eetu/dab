@@ -106,8 +106,8 @@ test("Escape aborts the stroke in progress, and the paint never lands", async ()
   expect(rows().join("\n")).toBe(before);
 });
 
-test("arrows nudge the selected part under Move, and Delete removes it", async () => {
-  editor.tool = "move";
+test("arrows nudge the selected part with any tool, and Delete removes it with Move", async () => {
+  editor.tool = "pencil";
   selectNode(["door"]);
   await sleep(20);
   key("ArrowRight");
@@ -116,6 +116,9 @@ test("arrows nudge the selected part under Move, and Delete removes it", async (
   const part = editor.sprite.parts![0];
   expect(part.x).toBe(5);
   expect(part.y).toBe(10);
+  key("Backspace");
+  expect(editor.sprite.parts).toHaveLength(1);
+  editor.tool = "move";
   key("Backspace");
   await sleep(20);
   expect(editor.sprite.parts ?? []).toHaveLength(0);
@@ -140,6 +143,15 @@ test("comma and period step frames whatever is selected", async () => {
   expect(editor.frame).toBe(1);
   key(",");
   expect(editor.frame).toBe(0);
+  // The arrows are for what is in hand, and say so when there is nothing.
+  selectNode([]);
+  const before = history.undo;
+  key("ArrowRight");
+  expect([editor.frame, history.undo, editor.status]).toEqual([
+    0,
+    before,
+    "nothing selected to move, and frames step with , and .",
+  ]);
 });
 
 test("a picker sweep is one undo entry", async () => {

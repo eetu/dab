@@ -42,6 +42,17 @@ const accepted: [string, unknown][] = [
     { ...base(), slices: [{ name: "tread", frames: base().frames }, { frames: base().frames }] },
   ],
   ["slices stacked down", { ...base(), stack: "down", slices: [{ frames: base().frames }] }],
+  [
+    "parts in depth, borrowed and with slices of their own",
+    {
+      ...base(),
+      slices: [{ frames: base().frames }],
+      parts: [
+        { name: "a", x: 0, y: 0, z: 1, flip: "hvd", use: "s" },
+        { ...spoke, name: "b", x: 0, y: 0, z: -1, flip: "d", slices: [{ frames: spoke.frames }] },
+      ],
+    },
+  ],
   ["slices going left", { ...base(), stack: "left", slices: [{ frames: base().frames }] }],
   ["the example car, as shipped", car],
   ["the example wheel, as shipped", wheel],
@@ -102,7 +113,16 @@ const structural: [string, unknown][] = [
     "a slice with a palette of its own",
     { ...base(), slices: [{ frames: base().frames, palette: {} }] },
   ],
-  ["slices on a part", { ...base(), parts: [{ ...spoke, name: "w", x: 0, y: 0, slices: [] }] }],
+  ["slices on a level", { ...base(), levels: [{ ...base(), name: "far", slices: [] }] }],
+  [
+    "a part between two slices",
+    { ...base(), parts: [{ name: "w", x: 0, y: 0, z: 0.5, use: "s" }] },
+  ],
+  [
+    "a flip whose letters are in another order",
+    { ...base(), parts: [{ name: "w", x: 0, y: 0, use: "s", flip: "dh" }] },
+  ],
+  ["decals that are a list", { ...base(), decals: [] }],
   ["slices stacked up", { ...base(), stack: "up" }],
   [
     "a part saying how slices stack",
@@ -116,9 +136,26 @@ const validatorOnly: [string, unknown][] = [
   ["a row narrower than w", { ...base(), frames: [["AB", ".BA"]] }],
   ["fewer rows than h", { ...base(), frames: [["AB."]] }],
   ["a character with no colour", { ...base(), frames: [["AZ.", ".BA"]] }],
+  ["decals of a variant the sprite lacks", { ...base(), decals: { rusted: [["A..", "..."]] } }],
   [
-    "a variant recolouring a character the palette lacks",
-    { ...base(), variants: { n: { Z: "#000000" } } },
+    "decals out of step with the frames",
+    { ...base(), variants: { rusted: {} }, decals: { rusted: [[], []] } },
+  ],
+  [
+    "a decal row narrower than w",
+    { ...base(), variants: { rusted: {} }, decals: { rusted: [["A.", "..."]] } },
+  ],
+  [
+    "a decal in another variant's colour",
+    {
+      ...base(),
+      variants: { rusted: {}, steel: { v: "#000000" } },
+      decals: { rusted: [["v..", "..."]] },
+    },
+  ],
+  [
+    "a slice's decals of a variant the sprite lacks",
+    { ...base(), slices: [{ frames: base().frames, decals: { rusted: [[]] } }] },
   ],
   ["an animation past the end of the strip", { ...base(), animations: { a: [0, 3] } }],
   ["a material for a character the palette lacks", { ...base(), materials: { Z: "steel" } }],

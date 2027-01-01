@@ -1,3 +1,4 @@
+import { mapAllGrids } from "./decals.ts";
 import { type SpriteBody, TRANSPARENT } from "./format.ts";
 import { patch } from "./patch.ts";
 
@@ -54,13 +55,11 @@ function shifted<T extends SpriteBody>(s: T, w: number, h: number, dx: number, d
         return row;
       }),
     );
-  return patch(s, {
+  // The slices are the same grid further back: they grow and shrink with it.
+  return patch(mapAllGrids(s, move), {
     w,
     h,
-    frames: move(s.frames),
     parts: s.parts?.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })),
-    // The slices are the same grid further back: they grow and shrink with it.
-    ...(s.slices ? { slices: s.slices.map((l) => ({ ...l, frames: move(l.frames) })) } : {}),
   });
 }
 

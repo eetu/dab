@@ -108,6 +108,19 @@ test("a single frame has nothing to play, and says so", async () => {
     (b) => b.getAttribute("aria-label") === "Play",
   );
   expect(play?.disabled).toBe(true);
+  expect(play?.title).toContain("only one frame");
+  // An animation of a single frame is as still on a longer strip.
+  loadSprite(
+    { ...STILL, frames: [...STILL.frames, ...STILL.frames], animations: { idle: [1] } },
+    "idle.json",
+  );
+  editor.animation = "idle";
+  await sleep(40);
+  expect([play?.disabled, play?.title]).toEqual([true, "Nothing to play: idle has only one frame"]);
+  editor.animation = null;
+  await sleep(40);
+  expect(play?.disabled).toBe(false);
+  loadSprite(structuredClone(STILL), "still.json");
   // And the key refuses rather than starting an interval that changes nothing.
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true }));
   await sleep(40);

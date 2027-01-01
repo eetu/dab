@@ -8,6 +8,14 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ### Added
 
+- **Parts in depth.** A sprite with slices has parts too: seats and an engine in a car, its doors. A
+  part begins on the slice in hand when you add it, ⌥↑ and ⌥↓ take it deeper and nearer, and Move (V)
+  places it on any side you turn to. With a part in hand, `<`, `>` and the cut in 3D still go from slice
+  to slice, and the part stays where it is. In 3D the part in hand shows through whatever covers it: a seat
+  through the car's door. _Transparency_ above the canvas says how clearly. A borrowed sprite fits whichever way its own slices are cut. In
+  the file a part's `z` is the slice it begins on, and its `flip` can take `d`, front for back. Over
+  MCP, `part` takes a slice as its node and `move_part` takes `z`, `dz` and `flip`. In core,
+  `voxelsOf` has the parts in it, and `solidsOf` gives each on its own.
 - **Sprites in folders.** The list groups them by folder, folded until you open one, and the filter
   finds folders too. Right-click a sprite to move it to a folder, or a folder to add a sprite there.
   A part that borrows a sprite by name finds it in any folder.
@@ -21,9 +29,15 @@ Notable changes to `@anarkisti/dab`. The format follows
   the axes to look at the whole sprite in 3D, with the slice in hand and the mirror outlined. Let go
   near a side and the sprite turns to it.
 - **Cut a sprite open in 3D and draw on the cut**, at any angle and with every tool. Stepping to
-  another slice cuts there, as does dragging the slice's outline; _Cut at this slice_ above the canvas
-  shows the whole sprite again. A drag beside the cut turns the sprite.
+  another slice cuts there, as does dragging the slice's outline. A drag beside the cut turns the
+  sprite.
 - ⇧T turns to the opposite side.
+- **Draw on one variant alone.** With a variant shown, tick _Draw only in_ under the palette (D) and
+  what you draw is that variant's own: rust, lettering, a stripe. The eraser brings back what is under
+  it, and the other variants never change. The status bar says so for as long as it is on, and showing
+  another variant ends it. The variant can have colours of its own for it, which stay
+  out of the palette. In the file these are `decals`; the MCP tools that draw, `read_frame` and
+  `palette` take `variant` for the same, and core draws them wherever it takes a variant.
 - **Hold C to compare a variant with the palette.** The palette's own colours slide out over half of
   each swatch that differs, for as long as C, or the button above the swatches, is held.
 - **A dashed box shows the selection in 3D**, on the canvas and in the 3D panel: one slice thick, or
@@ -31,6 +45,16 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ### Changed
 
+- **One cross-section for the canvas and the 3D panel.** _Cross-section_ above the canvas is Off,
+  Front, Top or Side, and both show it. The 3D panel's own buttons, slider and eye are gone: its
+  outline is the slice you draw on, and dragging it moves the cut in both.
+- **The canvas keeps its size and zoom** whatever you select. The frames below are as high as you drag
+  their upper edge, and the row above the canvas is always one line.
+- **The arrow keys move the selection, or else the part, with any tool.** Frames step with `,` and `.`
+  alone.
+- **Slices are one row in the list**, _Slices_, folded until you open it.
+- Dragging over the editor no longer selects its labels and pictures. Inputs, errors and the help can
+  still be selected.
 - **While a variant is shown, the palette shows and edits the variant's colours**, so the swatch
   you picked is the colour you paint. A strip at a swatch's right edge is the palette's own colour,
   and unticking _Own colour in_ under the swatches goes back to it. The second list of colours under
@@ -44,11 +68,20 @@ Notable changes to `@anarkisti/dab`. The format follows
 - **Select through is a switch in the row above the canvas**, for Select and Move alike, rather than a
   button in the tool rail. ⇧M turns it on and M goes back to one slice; Select's icon and the
   letter on it show which.
+- Revert is always in the header, greyed while there is nothing to go back to, so Undo and Redo stay
+  where they are.
+- **More in the right-click menus:** a part's row under the frames has the same menu as in the list, a
+  colour's menu opens the colour picker, and Paste is greyed when nothing has been copied.
 - Shorter tooltips, and _How dab works_ rewritten.
 - _Mirror…_ on what is selected keeps either half, whichever of the two the selection is on.
 
 ### Fixed
 
+- A colour that only another slice is drawn in no longer counts as unused in the palette.
+- The menu on the sprite's own row changes the sprite, not the part that is in hand.
+- Part names are no longer cut short by the name of the sprite they borrow.
+- Play says that the animation has only one frame, not the sprite.
+- The list of parts under the frames stays when you step from the front to the slices behind it.
 - A pencil stroke that starts on a cell of its own colour can be undone.
 - After a reload, unsaved work on a sprite that has moved to another folder opens as that sprite, not as a
   second one outside the folders.

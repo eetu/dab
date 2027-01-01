@@ -13,6 +13,8 @@
     title: string;
     /** Quiet, after the title — which sprite or part this is about. */
     subject?: string;
+    /** For a dialog to read, in columns. */
+    wide?: boolean;
     children: Snippet;
     footer: Snippet;
     onclose: () => void;
@@ -20,7 +22,16 @@
     onconfirm?: () => void;
   };
 
-  let { open, title, subject, children, footer, onclose, onconfirm }: Props = $props();
+  let {
+    open,
+    title,
+    subject,
+    wide = false,
+    children,
+    footer,
+    onclose,
+    onconfirm,
+  }: Props = $props();
 
   let box: HTMLDivElement | null = $state(null);
 
@@ -50,6 +61,7 @@
   ></div>
   <div
     class="box"
+    class:wide
     role="dialog"
     aria-modal="true"
     aria-label={title}
@@ -98,6 +110,13 @@
     /* Beside the app shell, not inside it, so it states its own typography. */
     font-family: var(--halo-font-body);
     color: var(--halo-text-main);
+  }
+  /* A width of its own: left to shrink, a box that starts at the middle gets half the window. */
+  .box.wide {
+    box-sizing: border-box;
+    width: min(46rem, 100vw - 2rem);
+    min-width: 0;
+    max-width: none;
   }
   .box:focus-visible {
     outline: none;

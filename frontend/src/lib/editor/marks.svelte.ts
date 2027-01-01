@@ -4,7 +4,6 @@ import {
   levelOf,
   linePoints,
   type Side,
-  sliceOf,
   type Spot,
   spotFrom,
   wayOf,
@@ -13,7 +12,7 @@ import {
 import type { Along } from "./history.svelte";
 import { cellsNow } from "./selection.svelte";
 import { editor } from "./state.svelte";
-import { nodeOrigin } from "./tree.svelte";
+import { nodeOrigin, stageSlice } from "./tree.svelte";
 
 // Marks: spots, lines and outlines laid over the art to draw by. They are the editor's, never the
 // file's, and one is a place in the thing rather than on a slice: it shows on every slice, and
@@ -44,7 +43,7 @@ const here = () => levelOf(editor.path) ?? undefined;
 
 function lay(cells: readonly (readonly [number, number])[], cross = false) {
   if (!cells.length) return;
-  const slice = sliceOf(editor.path) ?? 0;
+  const slice = stageSlice();
   marks.list.push({
     side: editor.side,
     cells: cells.map(([x, y]) => ({ slice, x, y })),

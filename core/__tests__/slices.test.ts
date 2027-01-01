@@ -159,21 +159,11 @@ describe("slices", () => {
     expect(recutSlices(top, "back")).toEqual(flat);
   });
 
-  test("what has no slices, or has parts or levels, is not cut another way", () => {
+  test("what has no slices, or has levels, is not cut another way", () => {
     const s = box();
-    const part = {
-      name: "lid",
-      x: 0,
-      y: 0,
-      w: 1,
-      h: 1,
-      palette: { R: "#ff0000" },
-      frames: [["R"]],
-    };
     const level = { name: "far", w: 1, h: 1, palette: { R: "#ff0000" }, frames: [["R"]] };
     for (const t of [
       { ...s, slices: undefined },
-      { ...s, parts: [part] },
       { ...s, levels: [level] },
     ]) {
       expect(uncuttable(t)).not.toBeNull();

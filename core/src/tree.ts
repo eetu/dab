@@ -1,5 +1,16 @@
-import { isPartRef, levelOf, type Part, sliceBody, sliceOf, type SpriteBody } from "./format.ts";
+import { cutOf, NOTHING, type Resolve, solidIn, spanOf, type Spot, wayOf } from "./cuts.ts";
+import {
+  depthOf,
+  isPartRef,
+  levelOf,
+  type Part,
+  sliceBody,
+  sliceOf,
+  type SpriteBody,
+  type Way,
+} from "./format.ts";
 import { patch } from "./patch.ts";
+import { placed } from "./slices.ts";
 
 // A path is the list of part names from the root down. `[]` is the sprite
 // itself, `["doorL"]` its door, `["doorL", "handle"]` the handle on that door.
@@ -49,7 +60,7 @@ export function withNode<T extends SpriteBody>(
     next[i] = patch(levels[i], fn(levels[i]));
     return patch(s, { levels: next });
   }
-  // A slice is the sprite's grid further back: its frames are its own, and anything
+  // A slice is the sprite's grid further back: its frames and decals are its own, and anything
   // else a tool changes on it (a colour) is the sprite's, which colours every slice.
   const slice = sliceOf(path);
   if (slice !== null) {
@@ -57,7 +68,9 @@ export function withNode<T extends SpriteBody>(
     if (!body) return s;
     const out = fn(body);
     const slices = [...(s.slices ?? [])];
-    slices[slice - 1] = { ...slices[slice - 1], frames: out.frames };
+    const { name } = slices[slice - 1];
+    const { frames, decals } = out;
+    slices[slice - 1] = { ...(name && { name }), frames, ...(decals && { decals }) };
     const shared =
       out.palette !== body.palette || out.variants !== body.variants
         ? { palette: out.palette, variants: out.variants }
@@ -87,12 +100,14 @@ export function topmost(paths: readonly (readonly string[])[]): string[][] {
 }
 
 /** Shift several parts by one step, each in its parent's pixels — which are the
- *  sprite's own, translated, so the same step is the same distance on screen. */
+ *  sprite's own, translated, so the same step is the same distance on screen — and
+ *  `dz` slices further back. */
 export function moveParts<T extends SpriteBody>(
   s: T,
   paths: readonly (readonly string[])[],
   dx: number,
   dy: number,
+  dz = 0,
 ): T {
   let next = s;
   for (const path of topmost(paths)) {
@@ -100,7 +115,11 @@ export function moveParts<T extends SpriteBody>(
     const name = path[path.length - 1];
     next = withNode(next, path.slice(0, -1), (n) => ({
       ...n,
-      parts: n.parts?.map((p) => (p.name === name ? { ...p, x: p.x + dx, y: p.y + dy } : p)),
+      parts: n.parts?.map((p) =>
+        p.name === name
+          ? placed(p, { x: p.x + dx, y: p.y + dy, slice: (p.z ?? 0) + dz }, p.flip)
+          : p,
+      ),
     }));
   }
   return next;
@@ -176,30 +195,47 @@ export function animationFrames(node: SpriteBody, name: string): number[] | null
 
 export type Box = { x: number; y: number; w: number; h: number };
 
+/** The block a node cut `way` and its parts fill, in its own cells and slices, each from the first to
+ *  past the last. */
+function blockOf(node: SpriteBody, way: Way, resolve: Resolve): { lo: Spot; hi: Spot } {
+  const lo = { x: 0, y: 0, slice: 0 };
+  const hi = { x: node.w, y: node.h, slice: depthOf(node) };
+  for (const p of node.parts ?? []) {
+    const span = spanOf(p, way, resolve);
+    if (!span) continue;
+    const own = isPartRef(p)
+      ? { lo: { x: 0, y: 0, slice: 0 }, hi: { x: span.w, y: span.h, slice: span.deep } }
+      : blockOf(p, way, resolve);
+    const at = { x: p.x, y: p.y, slice: p.z ?? 0 };
+    for (const k of ["x", "y", "slice"] as const) {
+      lo[k] = Math.min(lo[k], at[k] + own.lo[k]);
+      hi[k] = Math.max(hi[k], at[k] + own.hi[k]);
+    }
+  }
+  return { lo, hi };
+}
+
 /**
- * The box a node and its parts fill, in the node's own coordinates.
+ * The box a node and its parts fill, in the node's own coordinates, on whichever slices they are.
  *
  * Offsets may be negative and may reach past the parent's edge — a raised lamp
  * sticks out above the bonnet — so this is what the editor frames the view with
  * and what a consumer lays a sheet out with. `resolve` is passed in because core
  * has no folder; a `use` part is a leaf, so its own parts are not expanded.
  */
-export function groupBox(
+export function groupBox(node: SpriteBody, resolve: Resolve = NOTHING): Box {
+  const { lo, hi } = blockOf(node, wayOf(node), resolve);
+  return { x: lo.x, y: lo.y, w: hi.x - lo.x, h: hi.y - lo.y };
+}
+
+/** The box it fills as a thing in depth, in voxels right of its own left, down from its top and toward
+ *  the front from its back. */
+export function solidBox(
   node: SpriteBody,
-  resolve: (name: string) => SpriteBody | null = () => null,
-): Box {
-  let x0 = 0;
-  let y0 = 0;
-  let x1 = node.w;
-  let y1 = node.h;
-  for (const p of node.parts ?? []) {
-    const child = isPartRef(p) ? resolve(p.use) : p;
-    if (!child) continue;
-    const box = isPartRef(p) ? { x: 0, y: 0, w: child.w, h: child.h } : groupBox(child, resolve);
-    x0 = Math.min(x0, p.x + box.x);
-    y0 = Math.min(y0, p.y + box.y);
-    x1 = Math.max(x1, p.x + box.x + box.w);
-    y1 = Math.max(y1, p.y + box.y + box.h);
-  }
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  resolve: Resolve = NOTHING,
+): Box & { z: number; d: number } {
+  const way = wayOf(node);
+  const { lo, hi } = blockOf(node, way, resolve);
+  const span = { w: hi.x - lo.x, h: hi.y - lo.y, deep: hi.slice - lo.slice };
+  return solidIn(way, cutOf(way, node.w, node.h, depthOf(node)), lo, span);
 }

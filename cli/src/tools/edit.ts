@@ -5,12 +5,16 @@ import {
   addColour,
   addFrame,
   addLevel,
+  addOwnColour,
   addPart,
   addSlice,
+  allChars,
   blankSprite,
   COLOUR,
   cyclesOf,
+  decalCount,
   deriveLevel,
+  dropVariantColour,
   duplicateFrame,
   flipBody,
   isPaletteKey,
@@ -29,6 +33,7 @@ import {
   removeLevel,
   removeParts,
   removeSlice,
+  removeVariant,
   renameChar,
   renameLevel,
   renameSlice,
@@ -36,16 +41,18 @@ import {
   rotateRows,
   setColour,
   setMaterial,
+  sliceOf,
   type SpriteBody,
   type SpriteFile,
   stackSlices,
   uncuttable,
+  withNode,
 } from "dab-core";
 import { z } from "zod";
 
 import { fail, type Store } from "../store";
-import { checkFrame, findNode, parseNode, where } from "../text";
-import { arg, guard, type Plan, registerWrite, say } from "./common";
+import { checkFrame, checkVariant, findNode, ownerOf, parseNode, where } from "../text";
+import { arg, flip, guard, type Plan, registerWrite, say } from "./common";
 
 const hex = z.string().describe("#rrggbb, or #rrggbbaa to see through it");
 
@@ -143,7 +150,9 @@ export function registerEdit(server: McpServer, store: Store) {
       description:
         "Edit a node's palette. add: a colour under `ch`, or the next free key. set: recolour `ch` " +
         "(in `variant` if given, which creates it). remove: drop `ch` and erase its pixels (or just " +
-        "the variant's override). rename: move `ch`'s pixels and colour to key `to`. move: reorder " +
+        "the variant's override). With `variant`, add gives that variant a colour of its own for its " +
+        "decals, which remove takes with the decals in it; remove without `ch` is the whole variant, " +
+        "decals and all. rename: move `ch`'s pixels and colour to key `to`. move: reorder " +
         "`ch` to `index`. material: what `ch` is made of, `material` a lowercase word (rubber, " +
         "stainless-steel), empty for nothing in particular. Colour cycles follow every edit.",
       inputSchema: {
@@ -164,12 +173,42 @@ export function registerEdit(server: McpServer, store: Store) {
       fn: (n, { label, notes }) => {
         const known = (c: string | undefined) => {
           const k = need(c, "ch");
-          if (!(k in n.palette))
+          if (!allChars(n).has(k))
             fail(
-              `${label} has no colour ${JSON.stringify(k)}; its keys: ${Object.keys(n.palette).join("") || "(none)"}`,
+              `${label} has no colour ${JSON.stringify(k)}; its keys: ${[...allChars(n)].join("") || "(none)"}`,
             );
           return k;
         };
+        /** A colour the palette has, or `variant` has for its own. */
+        const inPalette = (c: string | undefined, variant?: string) => {
+          const k = known(c);
+          const owner = ownerOf(n, k);
+          if (owner && !(variant && k in (n.variants?.[variant] ?? {})))
+            fail(`${k} is a colour of ${owner} alone, not in ${label}'s palette`);
+          return k;
+        };
+        if (a.op === "add" && a.variant !== undefined) {
+          const colour = checkHex(a.hex);
+          const own = n.variants?.[a.variant];
+          if (own) checkVariant(n, label, a.variant);
+          if (a.ch === undefined) {
+            const next = changedOr(
+              n,
+              addOwnColour(n, a.variant, colour),
+              `${label}'s palette has every key in use`,
+            );
+            const ch = Object.keys(next.variants![a.variant]).find((c) => !(c in (own ?? {})));
+            notes.push(`the new colour's key is ${ch}, in ${a.variant} alone`);
+            return next;
+          }
+          if (!isPaletteKey(a.ch))
+            fail(
+              `${JSON.stringify(a.ch)} cannot be a palette key: one printable ASCII character, not .`,
+            );
+          if (a.ch in n.palette || a.ch in (own ?? {}))
+            fail(`${label} already has ${a.ch}; use op set to recolour it in ${a.variant}`);
+          return { ...n, variants: { ...n.variants, [a.variant]: { ...own, [a.ch]: colour } } };
+        }
         if (a.op === "add") {
           const colour = checkHex(a.hex);
           if (a.ch === undefined) {
@@ -189,10 +228,12 @@ export function registerEdit(server: McpServer, store: Store) {
             );
           if (a.ch in n.palette)
             fail(`${label} already has ${a.ch} (${n.palette[a.ch]}); use op set to recolour it`);
+          const owner = ownerOf(n, a.ch);
+          if (owner) fail(`${a.ch} is a colour of ${owner} alone; take another key`);
           return setColour(n, a.ch, colour);
         }
         if (a.op === "set") {
-          const k = known(a.ch);
+          const k = inPalette(a.ch, a.variant);
           const colour = checkHex(a.hex);
           if (!a.variant) return refreshCycles(setColour(n, k, colour));
           const variants = {
@@ -201,19 +242,20 @@ export function registerEdit(server: McpServer, store: Store) {
           };
           return { ...n, variants };
         }
-        if (a.op === "remove") {
-          const k = known(a.ch);
-          if (a.variant) {
-            const v = n.variants?.[a.variant];
-            if (!v || !(k in v)) fail(`variant ${a.variant} of ${label} does not recolour ${k}`);
-            const { [k]: _, ...rest } = v;
-            const variants = { ...n.variants };
-            if (Object.keys(rest).length) variants[a.variant] = rest;
-            else delete variants[a.variant];
-            return { ...n, variants: Object.keys(variants).length ? variants : undefined };
+        if (a.op === "remove" && a.variant !== undefined) {
+          const { variant } = a;
+          if (a.ch === undefined) {
+            checkVariant(n, label, variant);
+            return removeVariant(n, variant);
           }
-          return refreshCycles(removeColour(n, k), cyclesOf(n));
+          const k = known(a.ch);
+          if (!(k in (n.variants?.[variant] ?? {})))
+            fail(`variant ${variant} of ${label} does not recolour ${k}`);
+          const next = dropVariantColour(n, variant, k);
+          const empty = !Object.keys(next.variants![variant]).length && !decalCount(next, variant);
+          return empty ? removeVariant(next, variant) : next;
         }
+        if (a.op === "remove") return refreshCycles(removeColour(n, inPalette(a.ch)), cyclesOf(n));
         if (a.op === "rename") {
           const k = known(a.ch);
           const to = need(a.to, "to");
@@ -221,7 +263,7 @@ export function registerEdit(server: McpServer, store: Store) {
             fail(
               `${JSON.stringify(to)} cannot be a palette key: one printable ASCII character, not .`,
             );
-          if (to in n.palette) fail(`${label} already has ${to}; rename it away first`);
+          if (allChars(n).has(to)) fail(`${label} already has ${to}; rename it away first`);
           return renameChar(n, k, to);
         }
         if (a.op === "material") {
@@ -233,7 +275,7 @@ export function registerEdit(server: McpServer, store: Store) {
             );
           return setMaterial(n, k, name);
         }
-        return movePaletteChar(n, known(a.ch), need(a.index, "index"));
+        return movePaletteChar(n, inPalette(a.ch), need(a.index, "index"));
       },
     }),
   );
@@ -365,14 +407,14 @@ export function registerEdit(server: McpServer, store: Store) {
       },
     },
     (a) => ({
-      fn: (s, { label }) => {
+      fn: (s, { label, resolve }) => {
         const count = s.slices?.length ?? 0;
         if (a.op === "add") return addSlice(s, a.after ?? count);
         if (a.op === "stack") return stackSlices(s, need(a.stack, "stack"));
         if (a.op === "recut") {
           const way = need(a.stack, "stack");
-          const why = uncuttable(s) ?? `its slices go ${way} already`;
-          return changedOr(s, recutSlices(s, way), `cannot recut ${label}: ${why}`);
+          const why = uncuttable(s, resolve) ?? `its slices go ${way} already`;
+          return changedOr(s, recutSlices(s, way, resolve), `cannot recut ${label}: ${why}`);
         }
         const n = need(a.n, "n");
         const none = `${label} has no slice #${n}; ${count ? `its slices: #1–#${count}` : "it has none"}`;
@@ -430,6 +472,9 @@ export function registerEdit(server: McpServer, store: Store) {
         checkFrame(n, label, frame);
         if (n.parts?.length)
           notes.push("only this node's own grid turned; its parts stay where they are");
+        const worn = Object.keys(n.decals ?? {}).filter((v) => n.decals![v][frame]?.length);
+        if (worn.length)
+          fail(`not turned: ${worn.join(" and ")} has decals on frame ${frame} of ${label}`);
         const r = rotateRows(n.frames[frame], n.palette, need(a.degrees, "degrees"), {
           samples: a.samples,
         });
@@ -446,15 +491,20 @@ export function registerEdit(server: McpServer, store: Store) {
     "move_part",
     {
       description:
-        "Move a part on its parent: by dx/dy, or to x/y. Coordinates are the parent's pixels.",
+        "Move a part on its parent: by dx/dy, or to x/y. Coordinates are the parent's pixels. In a " +
+        "sprite in depth, dz/z is the slice of the parent that the part begins on, 0 the parent's " +
+        "own grid; its own slices go on from there. Or mirror it where it is.",
       inputSchema: {
         file: arg.file,
         version: arg.version,
         part: z.string().min(1).describe('The part\'s path, e.g. "doorL" or "doorL/handle"'),
         dx: z.number().int().optional(),
         dy: z.number().int().optional(),
+        dz: z.number().int().optional(),
         x: z.number().int().optional(),
         y: z.number().int().optional(),
+        z: z.number().int().optional(),
+        flip: flip.optional(),
       },
     },
     (a) => ({
@@ -472,7 +522,14 @@ export function registerEdit(server: McpServer, store: Store) {
         }
         const dx = a.x !== undefined ? a.x - placed.x : (a.dx ?? 0);
         const dy = a.y !== undefined ? a.y - placed.y : (a.dy ?? 0);
-        return moveParts(s, [p], dx, dy);
+        const dz = a.z !== undefined ? a.z - (placed.z ?? 0) : (a.dz ?? 0);
+        const moved = moveParts(s, [p], dx, dy, dz);
+        if (a.flip === undefined) return moved;
+        const mirrored = a.flip || undefined;
+        return withNode(moved, p.slice(0, -1), (n) => ({
+          ...n,
+          parts: n.parts!.map((q) => (q.name === name ? { ...q, flip: mirrored } : q)),
+        }));
       },
     }),
   );
@@ -519,13 +576,14 @@ export function registerEdit(server: McpServer, store: Store) {
     {
       description:
         "Make or remove parts of the node named. add: a blank w × h grid at x,y with the " +
-        "node's palette, or `use` another sprite there. lift: cut what is drawn in the " +
+        "node's palette, or `use` another sprite there, whichever way its slices go. lift: cut what is drawn in the " +
         "rectangle x,y,w,h out of the node into a new part, placed where it was — frame by " +
         "frame, so a piece that moves is taken from wherever it is in each. `chars` takes only " +
         "cells of those characters, `attach` adds cells of others touching the piece (a leg's " +
         "hooves), `keep` leaves them in the node too. The part gets the node's animations. A " +
         "piece that moves on its own (a leg, a door, a hull section that falls) is drawn in " +
-        "place with the rest and then lifted. remove: take away the part the node names.",
+        'place with the rest and then lifted. On a slice, node "#n", either makes a part of the ' +
+        "sprite that begins on that slice. remove: take away the part the node names.",
       inputSchema: {
         file: arg.file,
         version: arg.version,
@@ -537,6 +595,7 @@ export function registerEdit(server: McpServer, store: Store) {
         w: z.number().int().min(1).optional(),
         h: z.number().int().min(1).optional(),
         use: z.string().optional().describe("add: draw this sprite from the folder instead"),
+        flip: flip.optional(),
         chars: z.string().optional().describe("lift: only cells of these characters"),
         attach: z
           .string()
@@ -566,12 +625,18 @@ export function registerEdit(server: McpServer, store: Store) {
         };
       }
       if (levelOf(path) !== null) fail("a level has no parts — add them to the sprite");
+      const slice = sliceOf(path);
+      const on = slice === null ? path : [];
       return {
-        node: a.node,
+        node: on.join("/"),
+        borrows: a.op === "add" && a.use !== undefined,
         fn: (n, { label, notes }) => {
+          if (slice !== null) findNode(n, label, path);
           if (a.op === "add") {
-            const made = addPart(n, { name: a.name, x: a.x, y: a.y, w: a.w, h: a.h, use: a.use });
-            notes.push(`the new part is ${[...path, made.name].join("/")}`);
+            const { name, x, y, w, h, use } = a;
+            const where = { x, y, z: slice ?? 0, flip: a.flip || undefined };
+            const made = addPart(n, { name, ...where, w, h, use });
+            notes.push(`the new part is ${[...on, made.name].join("/")}`);
             return made.node;
           }
           const x0 = need(a.x, "x");
@@ -609,10 +674,13 @@ export function registerEdit(server: McpServer, store: Store) {
             }
             return got.values();
           };
-          const made = liftPart(n, need(a.name, "name"), pick, { cut: !a.keep });
+          const opts = { cut: !a.keep, slice: slice ?? 0 };
+          const made = liftPart(n, need(a.name, "name"), pick, opts);
           if (!made)
-            fail(`nothing is drawn there in ${label} to lift${only ? ` in ${a.chars}` : ""}`);
-          notes.push(`the new part is ${[...path, made.name].join("/")}`);
+            fail(
+              `nothing is drawn there in ${where(label, slice === null ? [] : path)} to lift${only ? ` in ${a.chars}` : ""}`,
+            );
+          notes.push(`the new part is ${[...on, made.name].join("/")}`);
           return made.node;
         },
       };

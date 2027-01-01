@@ -7,7 +7,6 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import App from "../App.svelte";
 import {
   addLevel,
-  addPart,
   adoptFromDisk,
   asFiled,
   cutFileFrom,
@@ -135,10 +134,8 @@ test("a grid said to be another side turns the thing, and undone it is that side
   expect([editor.side, toJson(asFiled())]).toEqual(["front", BOX]);
 });
 
-test("what lies on the file's own grid waits for its side", () => {
+test("names and levels wait for the side the file is sliced from", () => {
   turnTo("top");
-  expect(addPart({ w: 1, h: 1 })).toBe(null);
-  expect(editor.status).toContain("turn to the front to add a part");
   expect(addLevel("far", 2, 2)).toBe(null);
   renameSlice(1, "roof");
   expect(editor.status).toContain("add a name");
@@ -360,13 +357,20 @@ test("cut open in 3D, the cell pressed is the one drawn, from any angle", async 
 });
 
 test("stepping to another slice in 3D cuts the sprite there; a press beside the cut turns it", async () => {
-  const cut = () => host.querySelector('[data-testid="depth-cut"]') as HTMLButtonElement;
-  expect(cut(), "nothing to cut square on").toBe(null);
+  const ways = '[aria-label="Cross-section"]';
+  const off = () => host.querySelector<HTMLButtonElement>(`${ways} [aria-label="Off"]`)!;
+  const cut = () => host.querySelector(`${ways} [aria-pressed="true"]`)?.ariaLabel;
+  expect(off().disabled, "nothing to cut square on").toBe(true);
   await lookFrom(0.6, 0.45);
-  expect(cut().ariaPressed).toBe("false");
+  expect([off().disabled, cut()]).toEqual([false, "Off"]);
+  const either = host.querySelector<HTMLButtonElement>('[aria-label="Slices either side"]')!;
+  expect([either.disabled, either.ariaPressed], "they show square on alone").toEqual([
+    true,
+    "false",
+  ]);
   key(">");
   await sleep(30);
-  expect([cut().ariaPressed, editor.path]).toEqual(["true", ["#1"]]);
+  expect([cut(), editor.path]).toEqual(["Front", ["#1"]]);
 
   const { yaw } = space.view!;
   const beside = middleOf(5, 5);
@@ -381,7 +385,7 @@ test("stepping to another slice in 3D cuts the sprite there; a press beside the 
   expect(history.undo, "edge on there is nothing to press").toBe(0);
 
   await lookFrom(0.6, 0.45);
-  cut().click();
+  off().click();
   await sleep(30);
   press(middleOf(1, 1));
   expect(history.undo, "whole, it is only turned").toBe(0);

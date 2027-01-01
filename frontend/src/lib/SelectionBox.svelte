@@ -1,35 +1,59 @@
 <script lang="ts">
   // What is selected, on a sprite seen turned: how far it reaches, dashed as on the flat canvas. One
-  // slice thick, or through all of them, so which of the two it takes is seen before it is moved.
-  import { depthOf, sliceOf } from "dab-core";
+  // slice thick, or through all of them, so which of the two it takes is seen before it is moved. And
+  // a part in hand, whole.
+  import { sliceOf } from "dab-core";
 
   import {
     editor,
     gridsNow,
     hasSelection,
+    isHidden,
+    partBox,
     pasteFloating,
-    pathKey,
     selection,
     sliceNow,
+    stageBox,
   } from "./editor.svelte";
-  import { SQUARE } from "./space.svelte";
-  import { edgesOf, type Look, type Orbit, WHOLE } from "./voxels";
+  import { reachNow, SQUARE } from "./space.svelte";
+  import { type Block, edgesOf, type Look, type Orbit, WHOLE } from "./voxels";
 
   type Props = { orbit: Orbit; at?: Look["at"]; scale: number };
   let { orbit, at = WHOLE.at, scale }: Props = $props();
 
-  const edges = $derived.by(() => {
-    if (!hasSelection() || sliceNow() === null || editor.playing) return null;
+  /** In the sprite's own cells and slices. */
+  const block = $derived.by((): Block | null => {
+    if (editor.playing) return null;
+    const part = partBox(editor.path);
+    if (part) {
+      const { x, y, z, w, h, deep } = part;
+      return { x: [x, x + w], y: [y, y + h], slices: [z, z + deep] };
+    }
+    if (!hasSelection() || sliceNow() === null) return null;
     const on = gridsNow()
-      .filter(({ path }) => !editor.hidden[pathKey(path)])
-      .map(({ path }) => (path.length ? (sliceOf(path) ?? 0) : 0));
+      .filter(({ path }) => !isHidden(path))
+      .map(({ path }) => sliceOf(path) ?? 0);
     if (!on.length) return null;
-    const { w, h } = editor.sprite;
-    const size = { w, h, d: depthOf(editor.sprite) };
-    return edgesOf(size, orbit, at, SQUARE[editor.side], {
+    return {
       x: [selection.x0, selection.x1 + 1],
       y: [selection.y0, selection.y1 + 1],
       slices: [Math.min(...on), Math.max(...on) + 1],
+    };
+  });
+  const isPart = $derived(!!partBox(editor.path));
+
+  const edges = $derived.by(() => {
+    if (!block) return null;
+    const { x, y, w, h } = stageBox();
+    const { deep, before } = reachNow();
+    const by = ([from, to]: [number, number], off: number): [number, number] => [
+      from + off,
+      to + off,
+    ];
+    return edgesOf({ w, h, d: deep }, orbit, at, SQUARE[editor.side], {
+      x: by(block.x, -x),
+      y: by(block.y, -y),
+      slices: by(block.slices, before),
     });
   });
   const lines = (list: [number, number][][]) =>
@@ -38,7 +62,7 @@
 
 {#if edges}
   {@const before = lines(edges.before)}
-  <g class:floating={pasteFloating()} data-testid="selection-box">
+  <g class:floating={pasteFloating()} class:part={isPart} data-testid="selection-box">
     <path class="behind" d={lines(edges.behind)} />
     <path class="under" d={before} />
     <path class="ants" d={before} />
@@ -68,6 +92,14 @@
   }
   .behind {
     opacity: 0.4;
+  }
+  /* A part in hand, outlined as on the flat canvas. */
+  .part {
+    --ant: rgb(var(--aid));
+  }
+  .part .ants {
+    animation: none;
+    stroke-dasharray: none;
   }
   .ants {
     animation: crawl 0.5s linear infinite;

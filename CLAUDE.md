@@ -40,8 +40,8 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
 
 - **The format is the contract, and core reads it.** A cell's colour is
   `variant?.[ch] ?? palette[ch]`, with `.` transparent; an assembly is the walk
-  in core's `layers` (behind-parts, own grid, the rest; a `use` or flipped part
-  a leaf). The editor, `flattenSprite` and a game all draw through that walk:
+  in core's `standing` (behind-parts, own grid, the rest; a `use` or flipped part
+  a leaf), which `layers` reads a slice of and `solidsOf` all of. The editor, `flattenSprite` and a game all draw through that walk:
   a game takes `@anarkisti/dab/core` (pure, no DOM, no dependencies of its own)
   rather than writing a reader, so a format change ships with the reader that
   draws it. 0.x: core's surface may change between minor versions.
@@ -56,6 +56,13 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   living in a general format. A key is one printable ASCII character: a row is
   counted in characters, and outside ASCII one character is two code units or
   two tokens.
+- **What one variant alone has is its decals** (`decals.ts`): grids of the variant's own, in the palette's
+  characters and colours that only the variant names, laid on the drawing by `rowsIn`. Before them the
+  drawing held a character per rust spot that every other variant had to paint as the body round it, and
+  anyone drawing with the wrong one of two equal swatches broke a variant they were not looking at. A decal
+  over `.` is not drawn, so the shape is the same in every variant and nothing that reads shape asks for one.
+  Whatever rewrites a grid goes through `mapGrids`, which takes the decals along; `decals.test.ts` holds each
+  operation to giving the same result whether decals are baked in before it or after (`inVariant`).
 - **A colour may carry alpha**: `#rrggbb` or `#rrggbbaa`. Eight digits rather
   than a parallel alpha map, so `variant?.[ch] ?? palette[ch]` stays the whole
   rule — a canvas takes that string as it is. Opaque is written the short way,
@@ -106,7 +113,7 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   everywhere, and a model can move. Nested frames (`frames[f][z]`) said the same
   thing and would have changed the type of `frames` in every module that reads
   it; slices beside the frames are the level pattern again. Unlike a level, a
-  slice is only frames (and perhaps a name): its size, palette, variants and
+  slice is only frames and their decals (and perhaps a name): its size, palette, variants and
   animations are the sprite's, because it is the same grid further back — one
   palette colours the whole thing, and a cell's colour is still the one-line
   rule. So the colour
@@ -121,14 +128,21 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
 - **One solid, three ways to cut a file.** `recutSlices` cuts the slices anew along another axis
   without moving a voxel; `stackSlices` only says which way the slices as drawn go. Where a cut's
   cells lie in the box is `cuts.ts` alone, which `voxelsOf` reads too. A slice's name goes with the
-  slice it named, and a sprite with parts or levels is not cut: both lie on the grid as it is.
+  slice it named. Parts go with the cut, which needs the sprites they borrow to be there
+  (`uncuttable`, `resolve`); a sprite with levels is not cut, as they are of the grid as it is.
+- **A part in depth begins on a slice of its parent** (`z`, any integer) and its own slices go on
+  from there. One with pixels of its own is sliced the way its parent is; a borrowed one is cut to go
+  that way as it is read (`spanOf`, `gridIn`), so a seat drawn from above stands in a car drawn from
+  its side. A slice has no parts: what is put on one is the sprite's, at that `z` (`partHost`). The
+  canvas shows what stands on the slice in hand, and a part in hand whole (`shownOn`), on the slice it
+  begins on (`stageSlice`).
 - **Turning is the editor's, the cut is the file's.** `editor.sprite` is the sprite as drawn from
   `editor.side`, any of six (`drawnFrom`, `core/src/sides.ts`), so every tool draws on it unchanged;
   `editor.cut` is the side its file has it from, and the slices' names. Turned (`turnTo`), nothing is
   committed, dirty or saved. **What leaves the editor is `asFiled()`, what comes in goes through
   `loadSprite` or `putBack`**: `editor.sprite` written as it is would turn every row of a file.
   Undo keeps the side of each step and shows it from the side looked at now. What needs the file's
-  own grid (a part, a level, a slice's name) asks `turnedAway`. Cutting the file another way is an
+  own grid (a level, a slice's name) asks `turnedAway`; parts are placed from any side. Cutting the file another way is an
   edit of its own (`cutFileFrom`, the MCP's `recut`).
 - **A sprite in depth turns on the stage** (`space.svelte.ts`, `Turned.svelte`): from one side to the
   next, or held between them to look at. Let go near a side, it turns to that (`letGo`).
@@ -138,12 +152,29 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   (`layNow`, `gridOn`) puts the stage on the plane of the slice in hand, with all that is drawn over
   the art, and `spotAt` in `Canvas.svelte` goes back through it. A tool never asks how the sprite is
   turned: it gets a cell. The pane has every press, on the cut for the tool and beside it to turn;
-  `Turned.svelte` is only the picture, and the outline that moves the cut. Taking another slice in
-  hand cuts there (`space.cut`). `zoomView` and `panView` move whichever is in sight.
-- **What a sprite in depth adds to set is in words, in a row above the canvas** (`DepthBar.svelte`):
-  the slice in hand (`<` `>`), the slices either side, select through, the mirror, the marks. Not in
-  the header, which is full, nor in the 3D panel, which starts folded; and a row, not a bar over the
-  canvas as a mode has, because it is there all the time and would hide the cells under it.
+  `Turned.svelte` is only the picture, and the outline that moves the cut. Going to another slice
+  cuts there (`space.cut`). `zoomView` and `panView` move whichever is in sight.
+- **The slice looked at and the part in hand are two things.** `stageSlice` is the one the canvas and
+  the cut are at, and `lookAtSlice` alone goes to another: `<` `>` and the outline (`CutLine.svelte`)
+  end there, and a part in hand stays in hand and in place (`editor.looked`). What moves a part in
+  depth (⌥↑ ⌥↓, its `z`) has the slice stay (`holdSlice`). A part is drawn on only at the slice its own
+  grid is on (`offSlice`).
+- **There is one cut** (`space.cut`, `sectionNow`), at the slice the canvas is at and from the side it is
+  drawn from. The canvas in 3D and the 3D panel both show it, so what sets it (`cutFrom`) is above the
+  canvas, and the panel has only its picture and the same outline. Its choices are states, Off among
+  them, as in the header: a button that says what it would do reads as an action. Front, Top and Side are
+  not the axes' over again: in 3D an end of the axes turns the view square on to a side, and these
+  leave the view where it is.
+- **What is set for the canvas is in words, in a row above it** (`DepthBar.svelte`): the marks and the
+  mirror for any sprite; for one in depth the slice looked at (`<` `>`) and the cross-section, then what the
+  thing in hand has: a part its slices (⌥↑ ⌥↓) and transparency, anything else the slices either side and
+  select through. Not in the header, which is full, nor in the 3D panel, which
+  starts folded; and a row, not a bar over the canvas as a mode has, because it is there all the time
+  and would hide the cells under it.
+- **Nothing that is picked moves the canvas.** The row above it is always there, one line of one height:
+  what has no use now is greyed, and in a narrow window words give way to icons (`data-tight`). The frames
+  below are as high as their edge was dragged to (`panels.dock`, `DockEdge.svelte`) and scroll within that,
+  as what is in them goes by what is in hand.
 - **A tool's other keys are listed with it** (`TOOLS`, `more`), and said in three places: its
   tooltip, the help, and one line under the canvas while it is in hand (`toolMore`).
 - **The rail goes by groups** (`TOOL_GROUPS`): Move and Select first, as in `../nib`, then what
@@ -153,6 +184,10 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
 - **What is selected shows from any side** (`SelectionBox.svelte`, `edgesOf`): its extent as a dashed box, as
   thick as the slices it takes. On a cut the flat stage has the outline, so the box is drawn there only
   when it goes through.
+- **The part in hand is seen through what is before it** in both 3D pictures (`partNow`, `throughTo`): the
+  same picture of the part alone, mixed over the whole's by `panels.clear`, the slider in
+  `DepthBar.svelte`. Where nothing covers it the two are
+  alike, so its colours stay, and a tint says that something does.
 - **Mirroring is of the thing, not of a tool.** One switch (X, `editor/halves.ts`), by node, over the
   thing's own halves (`Halves`, `core/src/mirror.ts`) however it is cut, kept beside the file as marks
   are. Only the cells an edit touches go over, so what differs stays, and the file has both halves as
@@ -177,6 +212,10 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   (`peek.svelte.ts`). A second list of colours for the variant put the ring of the colour in hand on one the
   canvas was not painting. What is about the characters themselves (add, remove, rename, order, material,
   sending to parts) stays the palette's, and so does a cycle on screen, whose colours are worked out.
+- **With decals in hand the tools draw on them without knowing** (`editor.decals`, D): `rowsNow`, `drawnOn`
+  and `putOn` in `tree.svelte.ts` give and take the shown variant's decals as if they were the drawing
+  (`decalsOf`, `withDecals`), and MCP's `variant` does the same in `applyPlan`. What a tool aims by is what
+  is seen (`rowsShown`). A turn and the perspective brush refuse, as they would resample two grids apart.
 - **Which frame a part shows is runtime state, not authored state.** Shown
   frames, visibility and the previewed variant are editor state and are never
   written; a door that has fallen off is the consumer not drawing that part.
@@ -237,6 +276,8 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   from many files; a sprite is one file and its parts are inside it. Only the
   open file unfolds — peeking into a closed one would show rows that look
   drawable and are not, which is the split again inside one list.
+- **Slices are one row in the tree**, _Slices_, folded at first: a car has dozens, and `<` `>` go
+  through them without it. Folded with a slice in hand, the row is lit and says which.
 - **Folders in the sprite folder group the list.** A file's identity is its path
   (`cars/saab.json`, `core/src/folders.ts`), and its name is what it is called.
   The top folder's files come first, then each folder under a heading, folded
@@ -415,7 +456,7 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   of it. And a stamp is matte: transparent cells are gaps, never paint, or the
   empty corners of a box selection would rub holes in whatever it was dropped on.
 - **Several parts are picked; one is selected.** `editor.picked` is the set the
-  Move tool's arrows, drag and ⌫ act on, and `editor.path` — always in it — is
+  arrows (with any tool) and Move's drag and ⌫ act on, and `editor.path` — always in it — is
   the one the tools draw on, since drawing on five grids at once means nothing.
   Shift adds and removes, a plain click goes back to one, Escape lets go of the
   set before it lets go of pixels. Removing the set does not confirm: undo puts
@@ -425,6 +466,8 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   and carries it; a double-click goes deeper (part, shape in it, colour), a press on
   nothing lets go, and a box from there picks what it touches. Select never changes
   the node in hand. The hover tint shows what Move would take before it does.
+- **The arrows move what is in hand, and only that:** the selection, else the parts picked. They never
+  step frames, which `,` and `.` do; a key that did either by what was selected was pressed wrong both ways.
 - **A selection belongs to Select and Move together.** What one boxes the other
   carries. Anything that selects arms Select unless one of them is (`setSelection`),
   and arming another tool lets go of the selection (`setTool`), baking a paste. A marquee left behind under the pencil was state nobody was

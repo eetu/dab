@@ -12,7 +12,9 @@
     addPart,
     editor,
     hasSelection,
+    inDepth,
     partFromSelection,
+    partHost,
     selection,
     selectNode,
     sheet,
@@ -31,7 +33,8 @@
   let use = $state("");
 
   const node = $derived(activeNode());
-  const where = $derived(editor.path.length ? editor.path.join("/") : editor.sprite.name);
+  const host = $derived(partHost());
+  const where = $derived(host.path.length ? host.path.join("/") : editor.sprite.name);
   const selected = $derived(hasSelection());
   const size = $derived(
     selected ? `${selection.x1 - selection.x0 + 1}×${selection.y1 - selection.y0 + 1}` : "",
@@ -56,7 +59,7 @@
 
   /** Nesting has a floor in the format (MAX_PART_DEPTH); saying so here beats
    *  finding out at save time as "not saved — parts nest more than 4 deep". */
-  const tooDeep = $derived(editor.path.length >= MAX_PART_DEPTH);
+  const tooDeep = $derived(host.path.length >= MAX_PART_DEPTH);
 
   const ready = $derived(
     !tooDeep &&
@@ -69,7 +72,7 @@
 
   function add() {
     if (!ready) return;
-    const at = editor.path;
+    const at = host.path;
     const key =
       how === "borrow"
         ? addPart({ use })
@@ -77,12 +80,19 @@
           ? addPart({ w, h, name: name.trim() })
           : partFromSelection(name.trim(), how === "move");
     onclose();
-    // A borrowed part is not yours to draw on, so it does not steal the cursor.
-    if (key && how !== "borrow") selectNode([...at, key]);
+    // A borrowed part is not yours to draw on, so it does not steal the cursor; in depth it is in hand,
+    // as it has still to be put where it goes.
+    if (key && (how !== "borrow" || inDepth())) selectNode([...at, key]);
   }
 </script>
 
-<Modal {open} title="New part" subject={`in ${where}`} {onclose} onconfirm={add}>
+<Modal
+  {open}
+  title="New part"
+  subject={`in ${where}${inDepth() && !host.path.length ? `, on slice ${host.z ? `#${host.z}` : "0"}` : ""}`}
+  {onclose}
+  onconfirm={add}
+>
   <fieldset>
     <legend>Pixels</legend>
 

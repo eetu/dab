@@ -2,16 +2,26 @@ import {
   encodeGif,
   encodePng,
   flattenSprite,
+  gridAt,
   levelOf,
   picture,
   type Pose,
-  sliceOf,
+  rowsIn,
 } from "dab-core";
 
 import { animationRun, playLength } from "./animations.svelte";
 import { cycleShowing } from "./cycles.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, frameOf, pathKey, resolvePart, stageNode } from "./tree.svelte";
+import {
+  activeNode,
+  frameOf,
+  isHidden,
+  partAt,
+  resolvePart,
+  stageNode,
+  stagePath,
+  stageSlice,
+} from "./tree.svelte";
 
 // Images to hand to something that is not dab (core's image.ts writes them).
 // What is exported is what the canvas shows: the assembly with every part where
@@ -22,16 +32,24 @@ import { activeNode, frameOf, pathKey, resolvePart, stageNode } from "./tree.sve
  *  `variant`: one flat body, one frame. */
 function pose(index: number, variant: string | null): Pose {
   const node = stageNode();
-  const base = levelOf(editor.path) !== null || sliceOf(editor.path) !== null ? editor.path : [];
+  const slice = stageSlice();
+  const grid = gridAt(node, slice) ?? node;
+  const base = stagePath();
   // The node being flattened shows its own frame — the active one's index if it
   // is the one being drawn, otherwise where it sits — and the rest are asked.
-  const own = base.length || !editor.path.length ? index : frameOf([], node, index);
+  const own = partAt(editor.path) ? frameOf([], node, index) : index;
   const flat = flattenSprite(
-    { ...node, frames: [node.frames[Math.min(own, node.frames.length - 1)]] },
+    {
+      ...node,
+      frames: [rowsIn(grid, Math.min(own, node.frames.length - 1), variant)],
+      decals: undefined,
+      slices: undefined,
+      parts: node.parts?.map((p) => ({ ...p, z: (p.z ?? 0) - slice })),
+    },
     {
       resolve: resolvePart,
-      frameOf: (path, n) => frameOf([...base, ...path], n, index),
-      hidden: (path) => !!editor.hidden[pathKey([...base, ...path])],
+      frameOf: (path, n) => frameOf(path.length ? path : base, n, index),
+      hidden: (path) => isHidden(path.length ? path : base),
       variant,
     },
   );

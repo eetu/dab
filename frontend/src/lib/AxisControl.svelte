@@ -3,9 +3,9 @@
   // or its top is shows at a glance. An end pressed turns the thing to that side to be drawn on, the
   // one toward you to its opposite. Dragged, it turns freely, until it is let go near a side.
   import Rotate3d from "@lucide/svelte/icons/rotate-3d";
-  import { opposite, type Side, SIDES, uncuttable } from "dab-core";
+  import { opposite, type Side, SIDES } from "dab-core";
 
-  import { editor, inDepth, nextSide, perspective, turning } from "./editor.svelte";
+  import { editor, inDepth, nextSide, perspective, turning, unturnable } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import {
     face,
@@ -29,7 +29,7 @@
   const SOLID: readonly Side[] = ["front", "top", "right"];
   const nameOf = (side: Side) => side[0].toUpperCase() + side.slice(1);
 
-  const why = $derived(uncuttable(editor.sprite));
+  const why = $derived(unturnable());
   const ends = $derived.by(() => {
     const { e, r, u } = axesOf(orbitNow());
     const along = (d: readonly number[], a: readonly number[]) =>

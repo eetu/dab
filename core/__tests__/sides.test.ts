@@ -99,13 +99,10 @@ describe("drawn from a side", () => {
     }
   });
 
-  test("a flat one, or one with parts, stays as it is", () => {
+  test("a flat one has a back, and no other side", () => {
     const { slices: _, ...flat } = box();
     expect(drawnFrom(flat, "top")).toBe(flat);
-    const parted = { ...box(), parts: [{ name: "p", x: 0, y: 0, use: "q" }] };
-    expect(drawnFrom(parted, "back")).toBe(parted);
     expect(drawnFrom(flat, "back").frames[0]).toEqual(["BA", "DC"]);
-    expect(drawnFrom(parted, "right")).toBe(parted);
     expect(sliceFrom(box(), "back", 0)).toBe(1);
     expect(sliceFrom(box(), "right", 0)).toBe(0);
   });

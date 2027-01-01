@@ -24,8 +24,16 @@ const mapBlock = <V>(o: Record<string, V>, ind: string, fmt: (v: V) => string): 
 
 const framesBlock = (frames: string[][], ind: string): string =>
   `[\n${frames
-    .map((f) => `${ind}  [\n${f.map((row) => `${ind}    ${q(row)}`).join(",\n")}\n${ind}  ]`)
+    .map((f) =>
+      f.length
+        ? `${ind}  [\n${f.map((row) => `${ind}    ${q(row)}`).join(",\n")}\n${ind}  ]`
+        : `${ind}  []`,
+    )
     .join(",\n")}\n${ind}]`;
+
+/** Each variant's decals, written as the frames they lie on are. */
+const decalsBlock = (decals: NonNullable<SpriteBody["decals"]>, ind: string): string =>
+  mapBlock(decals, ind, (frames) => framesBlock(frames, `${ind}  `));
 
 /**
  * A node's keys, in a fixed order, with `ind` the indent its key lines sit at.
@@ -50,12 +58,20 @@ function bodyEntries(n: SpriteBody, ind: string): [string, string][] {
   if (n.animations && Object.keys(n.animations).length)
     out.push(["animations", mapBlock(n.animations, ind, q)]);
   out.push(["frames", framesBlock(n.frames, ind)]);
+  if (n.decals) out.push(["decals", decalsBlock(n.decals, ind)]);
   // Right after the front's frames, which way the slices go and what lies behind (or under)
   // them, in order.
   if (n.stack) out.push(["stack", q(n.stack)]);
   if (n.slices?.length) {
-    const block = (l: Slice, at: string) =>
-      `{\n${l.name ? `${at}  "name": ${q(l.name)},\n` : ""}${at}  "frames": ${framesBlock(l.frames, at + "  ")}\n${at}}`;
+    const block = (l: Slice, at: string) => {
+      const ind = `${at}  `;
+      const entries = [
+        ...(l.name ? [`"name": ${q(l.name)}`] : []),
+        `"frames": ${framesBlock(l.frames, ind)}`,
+        ...(l.decals ? [`"decals": ${decalsBlock(l.decals, ind)}`] : []),
+      ];
+      return `{\n${entries.map((e) => `${ind}${e}`).join(",\n")}\n${at}}`;
+    };
     out.push([
       "slices",
       `[\n${n.slices.map((l) => `${ind}  ${block(l, ind + "  ")}`).join(",\n")}\n${ind}]`,
@@ -88,9 +104,10 @@ function partBlock(p: Part, ind: string): string {
     ["x", String(p.x)],
     ["y", String(p.y)],
   ];
+  if (p.z) head.push(["z", String(p.z)]);
   if (p.behind) head.push(["behind", "true"]);
   if (p.flip) head.push(["flip", q(p.flip)]);
-  // A reference is four short values; on one line a moved wheel is one changed
+  // A reference is a few short values; on one line a moved wheel is one changed
   // line, which is the same thing the frame rows are after.
   if (isPartRef(p)) {
     return `{ ${[...head, ["use", q(p.use)]].map(([k, v]) => `${q(k)}: ${v}`).join(", ")} }`;

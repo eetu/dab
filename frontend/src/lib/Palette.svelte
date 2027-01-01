@@ -12,10 +12,10 @@
     COLOUR,
     type Cycle,
     cyclesOf,
+    decalCount,
     PALETTE_CHARS,
     readPaletteFile,
     TRANSPARENT,
-    unusedChars,
     variantNames,
     writePaletteFile,
   } from "dab-core";
@@ -26,28 +26,37 @@
     activeNode,
     addColour,
     addCycle,
+    addOwnColour,
     addVariant,
     adoptFromBundle,
     allNodes,
     cellsOf,
     changedChars,
     clashingChars,
+    clearDecals,
     clearVariantColour,
     cycleShowing,
+    decalsIn,
+    decalsNow,
+    drawDecals,
     dropMatching,
     duplicateVariant,
     editor,
     handVariant,
     importColours,
+    looksApart,
     matchingChars,
     movePaletteChar,
+    ownColours,
     paletteElsewhere,
+    pickOwn,
     pushColour,
     pushPalette,
     pushTargets,
     recolour,
     removeColour,
     removeCycle,
+    removeOwnColour,
     removeUnusedColours,
     removeVariant,
     renameChar,
@@ -58,6 +67,7 @@
     setColour,
     setMaterial,
     setPlaying,
+    unusedNow,
   } from "./editor.svelte";
   import { downloadBytes } from "./files";
   import IconButton from "./IconButton.svelte";
@@ -70,7 +80,7 @@
   // parent the consumer may not have.
   const node = $derived(activeNode());
   const entries = $derived(Object.entries(node.palette));
-  const unused = $derived(new Set(unusedChars(node)));
+  const unused = $derived(new Set(unusedNow()));
   const variants = $derived(variantNames(node));
 
   // While a variant is on screen the panel IS that variant: what a swatch shows is what the
@@ -80,6 +90,8 @@
   const shown = (ch: string) => cellColour(node, ch, look) ?? node.palette[ch];
   const changed = $derived(new Set(changedChars()));
   const own = (ch: string) => !!look && ch in (node.variants?.[look] ?? {});
+  /** The colours the variant alone has, for its decals. */
+  const extra = $derived(ownColours());
 
   /** What the panel's colours are of: the part in hand, and the variant shown. */
   const subject = $derived([editor.path.join("/"), look].filter(Boolean).join(" · "));
@@ -247,6 +259,7 @@
    *  about a colourway instead of a colour. */
   function variantMenu(e: MouseEvent, name: string) {
     const matching = matchingChars(name).length;
+    const decals = decalCount(node, name);
     openMenu(e, name, [
       {
         label: editor.variant === name ? "Show the palette instead" : "Show",
@@ -261,12 +274,23 @@
         run: () => dropMatching(name),
       },
       { kind: "separator" },
+      {
+        label: "Remove the decals",
+        hint: decals ? `${decals} pixels` : "none",
+        disabled: !decals,
+        danger: true,
+        run: () => clearDecals(name),
+      },
       { label: "Remove", danger: true, run: () => removeVariant(name) },
     ]);
   }
 
   /** The entry the detail strip is about: whatever the ink is set to. */
-  const current = $derived(entries.find(([ch]) => ch === editor.ink) ?? null);
+  const current = $derived(
+    entries.find(([ch]) => ch === editor.ink) ??
+      extra.filter(({ ch }) => ch === editor.ink).map(({ ch, hex }) => [ch, hex])[0] ??
+      null,
+  );
 
   /** Whether a colour is light enough that its character needs dark ink. Also
    *  true of a very see-through one, which sits on the pale checker. */
@@ -285,6 +309,13 @@
   function pick(ch: string, el: Element, variant: string | null = look) {
     picking = { ch, variant };
     at = el.getBoundingClientRect();
+  }
+
+  /** The same from a menu: the picker opens at the colour's swatch. */
+  function pickAtSwatch(of: "swatch" | "own", ch: string, variant: string | null = look) {
+    const cells = list?.parentElement?.querySelectorAll<HTMLElement>(`[data-${of}]`) ?? [];
+    const cell = [...cells].find((el) => el.dataset[of] === ch);
+    if (cell) pick(ch, cell, variant);
   }
 
   // Reordering, by dragging a swatch.
@@ -375,6 +406,10 @@
     const send = sendable.get(ch) ?? [];
     const clash = clashes.get(ch);
     return [
+      {
+        label: look ? `Edit the colour in ${look}…` : "Edit the colour…",
+        run: () => pickAtSwatch("swatch", ch),
+      },
       ...(look
         ? [
             {
@@ -386,15 +421,11 @@
             } satisfies MenuItem,
             {
               label: "Edit the palette's colour…",
-              run: () => {
-                const cells = [...(list?.querySelectorAll<HTMLElement>("[data-swatch]") ?? [])];
-                const cell = cells.find((el) => el.dataset.swatch === ch);
-                if (cell) pick(ch, cell, null);
-              },
+              run: () => pickAtSwatch("swatch", ch, null),
             } satisfies MenuItem,
-            { kind: "separator" as const },
           ]
         : []),
+      { kind: "separator" as const },
       { label: "Rename character…", hint: ch, run: () => (renaming = ch) },
       { label: "Material…", hint: node.materials?.[ch] ?? "none", run: () => editMaterial(ch) },
       {
@@ -434,6 +465,37 @@
     ];
   }
 
+  /** The same of a colour the variant alone has. */
+  function ownItems(ch: string): MenuItem[] {
+    const here = decalsIn(ch);
+    return [
+      {
+        label: "Edit the colour…",
+        run: () => pickAtSwatch("own", ch),
+      },
+      { kind: "separator" },
+      { label: "Rename character…", hint: ch, run: () => (pickOwn(ch), (renaming = ch)) },
+      {
+        label: "Material…",
+        hint: node.materials?.[ch] ?? "none",
+        run: () => (pickOwn(ch), editMaterial(ch)),
+      },
+      {
+        label: "Select the pixels",
+        hint: here ? String(here) : "none on this frame",
+        disabled: !here,
+        run: () => (pickOwn(ch), selectColour(ch)),
+      },
+      { kind: "separator" },
+      {
+        label: "Remove",
+        hint: "erases its decals",
+        danger: true,
+        run: () => removeOwnColour(ch),
+      },
+    ];
+  }
+
   /** What can move between this node and the rest of the subject. */
   function bundleItems(): MenuItem[] {
     return [
@@ -461,7 +523,7 @@
 
 <Panel id="palette" title="Palette" badge={subject || undefined}>
   {#snippet actions()}
-    {#if changed.size}
+    {#if looksApart()}
       <IconButton
         size="sm"
         label="Compare with the palette"
@@ -591,6 +653,56 @@
     {/each}
   </div>
 
+  {#if look}
+    <!-- What the variant alone has: whether it is drawn on, and the colours only it knows. -->
+    <div class="alone" class:on={decalsNow()}>
+      <label title="Draw decals, such as rust or lettering, that only this variant has (D)">
+        <input
+          type="checkbox"
+          checked={!!decalsNow()}
+          onchange={(e) => {
+            drawDecals(e.currentTarget.checked);
+            e.currentTarget.checked = !!decalsNow();
+          }}
+        />
+        Draw only in {look}
+      </label>
+      <IconButton
+        size="sm"
+        ghost
+        label={`Add a colour only ${look} has`}
+        onclick={() => addOwnColour("#ffffff")}
+      >
+        <Plus size={13} />
+      </IconButton>
+    </div>
+    {#if extra.length}
+      <div class="grid" role="listbox" aria-label={`Colours only ${look} has`} tabindex="-1">
+        {#each extra as { ch, hex } (ch)}
+          <button
+            class="cell"
+            class:on={editor.ink === ch}
+            class:sheer={alphaOf(hex) < 255}
+            role="option"
+            aria-selected={editor.ink === ch}
+            style:--fill={hex}
+            onclick={() => {
+              pickOwn(ch);
+              runTo = null;
+            }}
+            ondblclick={(e) => pick(ch, e.currentTarget)}
+            oncontextmenu={(e) => openMenu(e, `Colour ${ch}, only in ${look}`, ownItems(ch))}
+            title={`${ch} — ${hex}, only in ${look}${node.materials?.[ch] ? ` · ${node.materials[ch]}` : ""}`}
+            aria-label={`Colour ${ch}, ${hex}, only in ${look}`}
+            data-own={ch}
+          >
+            <span class="tag" class:dark={light(hex)}>{ch}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+  {/if}
+
   {#if run.length > 1}
     <div class="run">
       <span>{run.length} colours, {run[0]} to {run[run.length - 1]}</span>
@@ -640,7 +752,7 @@
         aria-label={`Edit colour ${ch}`}
         onclick={(e) => pick(ch, e.currentTarget)}
       >
-        {#if changed.has(ch)}{@render under(base)}{/if}
+        {#if changed.has(ch) && ch in node.palette}{@render under(base)}{/if}
       </button>
       <!-- The same trigger the parts rows use: one glyph for "actions",
            everywhere it is said. -->
@@ -648,12 +760,13 @@
         size="sm"
         ghost
         label={`Actions for ${ch}`}
-        onclick={(e) => openMenu(e, `Colour ${ch}`, itemsFor(ch, base))}
+        onclick={(e) =>
+          openMenu(e, `Colour ${ch}`, ch in node.palette ? itemsFor(ch, base) : ownItems(ch))}
       >
         <Ellipsis size={13} />
       </IconButton>
     </div>
-    {#if look}
+    {#if look && ch in node.palette}
       <label class="own" title={`Off: the palette's colour, ${base}`}>
         <input
           type="checkbox"
@@ -1019,6 +1132,31 @@
   }
   .edit:hover {
     border-color: var(--halo-text-light);
+  }
+  .alone {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.15rem 0.2rem 0.15rem 0.35rem;
+    border: 1px solid var(--halo-border);
+    border-radius: 4px;
+    font-size: 0.72rem;
+    color: var(--halo-text-muted);
+  }
+  .alone.on {
+    border-color: var(--halo-accent);
+    background: var(--halo-accent-soft);
+    color: var(--halo-text-main);
+  }
+  .alone label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.35rem;
+    cursor: pointer;
+  }
+  .alone input {
+    margin: 0;
   }
   .own {
     display: flex;

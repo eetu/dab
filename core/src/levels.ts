@@ -1,3 +1,4 @@
+import { mapGrids } from "./decals.ts";
 import { type Level, type SpriteBody } from "./format.ts";
 import { patch } from "./patch.ts";
 import { resample } from "./sample.ts";
@@ -96,9 +97,16 @@ export function scaleRows(
   }).rows;
 }
 
-/** A new level at `w × h` from a body that exists: every frame scaled, the
- *  palette, variants and materials as they are, since the characters are the same ones. */
+/** A new level at `w × h` from a body that exists: every frame scaled, and the decals on it,
+ *  the palette, variants and materials as they are, since the characters are the same ones. */
 export function deriveLevel(from: SpriteBody, name: string, w: number, h: number): Level {
+  const { frames, decals } = mapGrids(
+    { frames: from.frames, ...(from.decals && { decals: from.decals }) },
+    (all, variant) => {
+      const colours = { ...from.palette, ...(variant && from.variants?.[variant]) };
+      return all.map((f) => (f.length ? scaleRows(f, colours, w, h) : f));
+    },
+  );
   return {
     name,
     w,
@@ -112,7 +120,8 @@ export function deriveLevel(from: SpriteBody, name: string, w: number, h: number
         }
       : {}),
     ...(from.materials ? { materials: { ...from.materials } } : {}),
-    frames: from.frames.map((f) => scaleRows(f, from.palette, w, h)),
+    frames,
+    ...(decals && { decals }),
   };
 }
 

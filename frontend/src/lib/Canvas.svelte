@@ -15,12 +15,15 @@
   // the art, and every tool, is at that angle too. A press beside the cut turns the sprite.
   import {
     cellColour,
-    isPartRef,
-    levelOf,
+    cutAs,
+    depthOf,
+    gridAt,
+    rowsIn,
     shapePoints,
-    sliceOf,
     type SpriteBody,
+    standing,
     TRANSPARENT,
+    wayOf,
   } from "dab-core";
   import { untrack } from "svelte";
 
@@ -34,7 +37,6 @@
     blocked,
     boxOn,
     brush,
-    canPlay,
     cellsNow,
     cellsOf,
     clearMarks,
@@ -42,6 +44,7 @@
     clipboard,
     copySelection,
     cutSelection,
+    decalsNow,
     deleteSelection,
     editor,
     endPerspective,
@@ -54,7 +57,9 @@
     hasSelection,
     imagesHere,
     inDepth,
+    isHidden,
     isSelected,
+    lookAtSlice,
     markAt,
     markLine,
     marks,
@@ -63,11 +68,15 @@
     moveParts,
     neighbourSlices,
     nodeOrigin,
+    noPlay,
     noThrough,
     nudgeSelection,
+    offSlice,
     ONE_SLICE,
     paint,
+    partAside,
     partAt,
+    partBox,
     pasteClipboard,
     pasteFloating,
     pathKey,
@@ -97,6 +106,8 @@
     sizeOf,
     stageBox,
     stageNode,
+    stagePath,
+    stageSlice,
     stampPerspective,
     strokePoints,
     toggleThrough,
@@ -117,7 +128,7 @@
   import PerspectiveBar from "./PerspectiveBar.svelte";
   import PlaneHandles from "./PlaneHandles.svelte";
   import PlayBar from "./PlayBar.svelte";
-  import { paintAssembly, paintRows } from "./render";
+  import { type NodeStyle, paintRows, paintShown, type Shown, shownOn } from "./render";
   import RotateBar from "./RotateBar.svelte";
   import {
     fitView,
@@ -185,13 +196,13 @@
     return () => clearTimeout(t);
   });
 
-  /** What the stage draws: the sprite and its parts, or the level being drawn,
-   *  alone. `base` is that level's path, so the paths the painter hands back —
-   *  relative to what it was given — still name the node the panels mean. */
+  /** What the stage draws: the sprite at a slice, what its parts have there with it, or the
+   *  level being drawn, alone. `base` is the path of that level or slice, which the painter
+   *  has as `[]`; a part's path is the same for both. */
   const sprite = $derived(stageNode());
-  const base = $derived(
-    levelOf(editor.path) !== null || sliceOf(editor.path) !== null ? editor.path : [],
-  );
+  const slice = $derived(stageSlice());
+  const base = $derived(stagePath());
+  const pathOf = (path: string[]) => (path.length ? path : base);
   /** Where the grid lies on a sprite cut open in 3D. */
   const lay = $derived(layNow());
   const px = $derived(zoomNow());
@@ -229,19 +240,44 @@
     if (editor.picked.length < 2) return [];
     return pickedPaths().flatMap((path) => {
       const key = pathKey(path);
-      const part = partAt(path);
-      const body = part && (isPartRef(part) ? resolvePart(part.use) : part);
-      if (!body || key === pathKey(editor.path)) return [];
-      const at = nodeOrigin(path);
-      return [
-        { key, x: at.x - box.x, y: at.y - box.y, w: body.w, h: body.h, borrowed: isPartRef(part) },
-      ];
+      const at = partBox(path);
+      if (!at || key === pathKey(editor.path)) return [];
+      return [{ ...at, key, x: at.x - box.x, y: at.y - box.y }];
     });
   });
 
   /** The frame the surface draws: the play head while playing, otherwise the
    *  frame being edited. */
   const surfaceFrame = $derived(shownFrame(activeNode()));
+
+  /** The whole of what there is to draw, where it stands. */
+  const stand = $derived(
+    standing(sprite, 0, {
+      // The active node walks the run while playing; every other part sits on the
+      // frame it was put on, or follows this one — the same rule as when stopped.
+      frameOf: (path: string[], n: SpriteBody) => frameOf(pathOf(path), n, surfaceFrame),
+      resolve: resolvePart,
+      // With a part in hand, a body put away stays so at whichever slice the part is on.
+      hidden: (path: string[]) => isHidden(pathOf(path)),
+    }),
+  );
+  /** What of it the stage shows: what is on the slice, and a part in hand whole, so a seat is seen as
+   *  the seat it is and not as the first sliver of it. Laid on a cut in 3D, where the rest of the seat
+   *  is seen where it is, it has of that too only what is on the slice. */
+  const shown = $derived(
+    shownOn(
+      stand,
+      slice,
+      shownVariant(),
+      (path) => !lay && path.length > 0 && pathKey(path) === pathKey(editor.path),
+    ),
+  );
+  /** A part in hand that is on no part of the slice has the tint of the slices on its side. */
+  const held = $derived.by((): NodeStyle => {
+    const aside = lay ? null : partAside();
+    if (!aside) return "full";
+    return aside === "before" ? "ghost" : "ghostNext";
+  });
 
   /** The whole assembly's box, in the sprite's coordinates. The canvas covers
    *  this rather than the sprite's own grid, so a part hanging off an edge is
@@ -259,16 +295,17 @@
    * what you are about to move — but none of the pixel furniture, because it has
    * no pixels of its own to select.
    */
-  const nodeHidden = $derived(!!editor.hidden[pathKey(editor.path)]);
+  const nodeHidden = $derived(isHidden(editor.path));
   /** Selected, but borrowed: there is a box to show and nothing to draw in it. */
   const borrowed = $derived(!!activeRef());
   /** Whether the canvas should draw the furniture that is about PIXELS — the
    *  onion skin, the ants, the selection tint. A borrowed part has none, and
    *  neither has a sprite that is playing: what is on screen then is what the
    *  game draws, which is the whole reason to watch it. */
-  const drawable = $derived(!nodeHidden && !borrowed && !editor.playing);
-  /** The node being edited, and where its top-left sits on that canvas. */
-  const node = $derived(activeNode());
+  const drawable = $derived(!nodeHidden && !borrowed && !editor.playing && !offSlice());
+  /** The node being edited, a borrowed one as it is sliced here, and where its top-left sits on
+   *  that canvas. */
+  const node = $derived(borrowed ? cutAs(activeNode(), wayOf(editor.sprite)) : activeNode());
   const origin = $derived.by(() => {
     const o = nodeOrigin(editor.path);
     return { x: o.x - box.x, y: o.y - box.y };
@@ -296,7 +333,7 @@
         (p.x - viewport.paneW / 2 - lay.tx) / lay.scale,
         (p.y - viewport.paneH / 2 - lay.ty) / lay.scale,
       );
-      return { x: Math.floor(x) - box.x, y: Math.floor(y) - box.y };
+      return { x: Math.floor(x), y: Math.floor(y) };
     }
     const r = canvas?.getBoundingClientRect();
     if (!r) return { x: -1, y: -1 };
@@ -342,38 +379,24 @@
    *  It does swallow clicks on whatever is under it, which is the trade: that
    *  lasts exactly until you draw the first pixel in it. */
   function nodeUnder(at: { x: number; y: number }): string[] | null {
-    let best: string[] | null = null;
-    const walk = (n: SpriteBody, ox: number, oy: number, path: string[]) => {
-      const rows = (!isPart(path) && seen) || (n.frames[frameOf(path, n)] ?? []);
-      const x = at.x - ox;
-      const y = at.y - oy;
-      const inside = x >= 0 && y >= 0 && x < n.w && y < n.h;
-      // You cannot click what is not drawn — but its children are still there.
-      if (inside && !editor.hidden[pathKey(path)]) {
-        if (isBlank(rows) ? isPart(path) : rows[y]?.[x] !== TRANSPARENT) best = path;
-      }
-      for (const p of n.parts ?? []) {
-        const sub = [...path, p.name];
-        const child = isPartRef(p) ? resolvePart(p.use) : p;
-        if (!child) continue;
-        // A borrowed part is a leaf, so it is hit-tested but not descended into.
-        if (isPartRef(p)) {
-          if (editor.hidden[pathKey(sub)]) continue;
-          const rows = child.frames[frameOf(sub, child)] ?? [];
-          const cx = at.x - ox - p.x;
-          const cy = at.y - oy - p.y;
-          if (cx >= 0 && cy >= 0 && cx < child.w && cy < child.h) {
-            if (isBlank(rows) || rows[cy]?.[cx] !== TRANSPARENT) best = sub;
-          }
-          continue;
-        }
-        walk(p, ox + p.x, oy + p.y, sub);
-      }
-    };
-    walk(sprite, -box.x, -box.y, base);
-    return best;
+    const { x, y } = onSprite(at);
+    for (const it of [...shown].reverse()) {
+      const rows = (!it.path.length && seen) || it.rows;
+      const ch = rows[y - it.y]?.[x - it.x];
+      // You cannot click what is not drawn.
+      if (ch && (ch !== TRANSPARENT || isEmpty(it))) return pathOf(it.path);
+    }
+    return null;
   }
-  const isPart = (path: string[]) => path.length > base.length;
+  const isPart = (path: string[]) => !!partAt(path);
+
+  /** Whether a part has nothing in it at the frame it shows, on any of its slices. */
+  const isEmpty = ({ path, rows, body, frame }: Shown) =>
+    path.length > 0 &&
+    isBlank(rows) &&
+    Array.from({ length: depthOf(body) }, (_, n) => gridAt(body, n)).every((grid) =>
+      isBlank(grid?.frames[frame] ?? []),
+    );
 
   /**
    * Parts showing an empty frame, as boxes on the stage.
@@ -382,23 +405,11 @@
    * so there is nothing to see and nothing to aim at. The box says where it is
    * and how big it is, which is what you need before the first pixel goes in.
    */
-  const ghosts = $derived.by(() => {
-    const out: { key: string; x: number; y: number; w: number; h: number }[] = [];
-    const walk = (n: SpriteBody, ox: number, oy: number, path: string[]) => {
-      for (const p of n.parts ?? []) {
-        const sub = [...path, p.name];
-        const key = pathKey(sub);
-        const child = isPartRef(p) ? resolvePart(p.use) : p;
-        if (!child) continue;
-        if (!editor.hidden[key] && isBlank(child.frames[frameOf(sub, child)] ?? [])) {
-          out.push({ key, x: ox + p.x, y: oy + p.y, w: child.w, h: child.h });
-        }
-        if (!isPartRef(p)) walk(p, ox + p.x, oy + p.y, sub);
-      }
-    };
-    walk(sprite, -box.x, -box.y, []);
-    return out;
-  });
+  const ghosts = $derived(
+    shown.filter(isEmpty).map(({ path, x, y, body }) => {
+      return { key: pathKey(path), x: x - box.x, y: y - box.y, w: body.w, h: body.h };
+    }),
+  );
 
   const isShape = (t: string) => t === "line" || t === "rect" || t === "ellipse";
 
@@ -458,6 +469,12 @@
       gesture.abort = abortGesture;
       return;
     }
+    const off = offSlice();
+    if (off) {
+      editor.status = off;
+      editor.statusBad = true;
+      return;
+    }
     // Select is about the active node's pixels, and only those: a press inside the
     // selection carries it, one anywhere else, on the grid or off it, starts a box.
     if (editor.tool === "select") {
@@ -513,9 +530,10 @@
       return;
     }
     if (isPart(found)) {
-      if (shift) return pickNode(found);
+      if (shift) return staying(() => pickNode(found));
       // One already picked with others carries them all; any other is picked alone.
-      if (!(editor.picked.length > 1 && editor.picked.includes(pathKey(found)))) selectNode(found);
+      if (!(editor.picked.length > 1 && editor.picked.includes(pathKey(found))))
+        staying(() => selectNode(found));
       placing = { at: { x: s.x + box.x, y: s.y + box.y }, fresh: true };
       return;
     }
@@ -523,6 +541,13 @@
     const p = nodeSpot(e);
     selectShapeAt(p.x, p.y, shift);
     if (!shift) carry(p);
+  }
+
+  /** Take parts in hand and stay on the slice they were pressed on. */
+  function staying(pick: () => void) {
+    const at = slice;
+    pick();
+    lookAtSlice(at);
   }
 
   const carry = (from: Cell) => (moving = { from, last: from, again: afloat() });
@@ -543,7 +568,7 @@
         else if (!parts.includes(key)) parts.push(key);
       }
     }
-    if (parts.length) return pickParts([...(add ? editor.picked : []), ...parts]);
+    if (parts.length) return staying(() => pickParts([...(add ? editor.picked : []), ...parts]));
     if (!cells.length) return;
     if (pathKey(base) !== pathKey(editor.path)) selectNode(base);
     selectShapes(cells, add);
@@ -714,7 +739,7 @@
     const items: MenuItem[] = [
       {
         label: `Rotate ${name}…`,
-        hint: parted ? "parts do not turn — flatten first" : "grows to fit",
+        hint: parted ? "parts do not turn — flatten first" : undefined,
         disabled: !!why || parted,
         run: () => beginTurn(true),
       },
@@ -729,15 +754,14 @@
    *  with the reason on a single frame rather than missing. */
   const playItem = (): MenuItem => ({
     label: "Play",
-    hint: canPlay() ? "P" : "only one frame",
-    disabled: !canPlay(),
+    hint: noPlay() ?? "P",
+    disabled: !!noPlay(),
     run: () => setPlaying(true),
   });
 
   /** The window that says how the art reads at the size it will be drawn at. */
   const loupeItem = (): MenuItem => ({
     label: panels.loupe.on ? "Hide the loupe" : "Show the loupe",
-    hint: panels.loupe.on ? undefined : "the sprite at ×1, over the canvas",
     run: () => toggleLoupe(),
   });
 
@@ -794,7 +818,7 @@
     editor.sprite.slices?.length
       ? [
           {
-            label: goesThrough() ? "Select this slice only" : "Select through every slice",
+            label: goesThrough() ? "Select on this slice only" : "Select through",
             hint: noThrough() ?? "⇧M",
             disabled: !!noThrough(),
             run: toggleThrough,
@@ -872,16 +896,17 @@
       { label: `Cut${noun}`, hint: why ? undefined : size, disabled: !!why, run: cutSelection },
       { label: `Copy${noun}`, hint: size, run: copySelection },
     );
-    if (clipboard.stamp?.cells.length) {
-      items.push({
-        label: "Paste here",
-        hint: why
-          ? undefined
-          : sizeOf(clipboard.stamp.w, clipboard.stamp.h, !!clipboard.deep && goesThrough()),
-        disabled: !!why || !inside,
-        run: () => pasteClipboard(inside ? p : undefined),
-      });
-    }
+    const stamp = clipboard.stamp?.cells.length ? clipboard.stamp : null;
+    items.push({
+      label: "Paste here",
+      hint: why
+        ? undefined
+        : stamp
+          ? sizeOf(stamp.w, stamp.h, !!clipboard.deep && goesThrough())
+          : "nothing copied",
+      disabled: !!why || !inside || !stamp,
+      run: () => pasteClipboard(inside ? p : undefined),
+    });
     items.push(perspectiveItem(why));
     if (hasSelection()) {
       items.push({
@@ -1014,7 +1039,7 @@
     // the neighbour is the same art.
     const prev =
       editor.onion && editor.frame > 0 && drawable && !turning.on
-        ? node.frames[editor.frame - 1]
+        ? rowsIn(node, editor.frame - 1, shownVariant())
         : null;
     // Selecting through the slices, all that would come along is in sight.
     const rest = drawable && !turning.on ? seen : null;
@@ -1048,7 +1073,9 @@
       paintRows(g, beside.before, node, origin.x, origin.y, variant, "ghost", 0.45);
     if (beside.after)
       paintRows(g, beside.after, node, origin.x, origin.y, variant, "ghostNext", 0.45);
-    paintAssembly(g, sprite, -box.x, -box.y, paintOpts);
+    paintShown(g, shown, -box.x, -box.y, variant, (path) =>
+      pathKey(pathOf(path)) === pathKey(editor.path) ? held : panels.underlay,
+    );
     // The brush as it would land, in the colours it would land in, clipped to
     // the node it can write to: the stamp a click is about to make.
     const stamp = perspective.on && hover && drawable ? perspectiveAt(hover) : null;
@@ -1130,14 +1157,14 @@
     el.height = box.h * 3;
     const g = el.getContext("2d");
     if (!g) return;
-    const opts = { ...paintOpts, style: () => "full" as const };
+    const art = shownOn(stand, slice, shownVariant());
     g.clearRect(0, 0, el.width, el.height);
     // Not the middle: the stage is drawn there, and a copy under it would show
     // through every see-through colour and every dimmed part.
     for (let j = 0; j < 3; j++) {
       for (let i = 0; i < 3; i++) {
         if (i !== 1 || j !== 1)
-          paintAssembly(g, sprite, i * box.w - box.x, j * box.h - box.y, opts);
+          paintShown(g, art, i * box.w - box.x, j * box.h - box.y, shownVariant());
       }
     }
   });
@@ -1178,15 +1205,12 @@
     const path = nodeUnder(over);
     if (!path || editor.picked.includes(pathKey(path))) return null;
     if (!isPart(path)) {
-      const rows = seen ?? sprite.frames[frameOf(base, sprite)] ?? [];
+      const drawn = gridAt(sprite, slice)?.frames[frameOf(base, sprite)];
+      const rows = seen ?? (decalsNow() ? rowsInSight() : drawn) ?? [];
       return { shape: shapePoints(rows, over.x + box.x, over.y + box.y), part: null };
     }
-    const part = partAt(path);
-    const body = part && (isPartRef(part) ? resolvePart(part.use) : part);
-    const o = nodeOrigin(path);
-    return body
-      ? { shape: [], part: { x: o.x - box.x, y: o.y - box.y, w: body.w, h: body.h } }
-      : null;
+    const at = partBox(path);
+    return at && { shape: [], part: { ...at, x: at.x - box.x, y: at.y - box.y } };
   });
 
   /** What the Mark tool would lay: lines through the cell under the pointer, or the line dragged. */
@@ -1212,20 +1236,6 @@
   const carries = $derived.by(
     () => editor.tool === "select" && !!hover && !marquee && isSelected(hover.x, hover.y),
   );
-
-  /** How the assembly is drawn while a node is being edited: the node full, the
-   *  rest by the chosen underlay, so the first thing the view says is which
-   *  pixels are yours. */
-  const paintOpts = $derived({
-    // The active node walks the run while playing; every other part sits on the
-    // frame it was put on, or follows this one — the same rule as when stopped.
-    frameOf: (path: string[], n: SpriteBody) => frameOf([...base, ...path], n, surfaceFrame),
-    resolve: resolvePart,
-    variant: shownVariant(),
-    hidden: (path: string[]) => !!editor.hidden[pathKey([...base, ...path])],
-    style: (path: string[]) =>
-      pathKey([...base, ...path]) === pathKey(editor.path) ? ("full" as const) : panels.underlay,
-  });
 </script>
 
 <svelte:window onkeydown={keydown} onkeyup={keyup} onblur={blur} />
@@ -1259,7 +1269,7 @@
     style:width={`${box.w * px}px`}
     style:height={`${box.h * px}px`}
     style:transform={lay
-      ? `translate(${lay.tx}px, ${lay.ty}px) matrix(${lay.a}, ${lay.b}, ${lay.c}, ${lay.d}, ${lay.e * px}, ${lay.f * px}) translate(${box.x * px}px, ${box.y * px}px)`
+      ? `translate(${lay.tx}px, ${lay.ty}px) matrix(${lay.a}, ${lay.b}, ${lay.c}, ${lay.d}, ${lay.e * px}, ${lay.f * px})`
       : `translate(-50%, -50%) translate(${viewport.tx}px, ${viewport.ty}px)`}
     style:--cell={`${px}px`}
     class:grid={editor.grid && px >= 6 && !editor.playing}
@@ -1282,10 +1292,11 @@
         style:height={`${g.h * px}px`}
       ></div>
     {/each}
-    {#if editor.path.length && !nodeHidden && !editor.playing}
+    {#if editor.path.length && !nodeHidden && !editor.playing && !(lay && partAt(editor.path))}
       <!-- Where painting is possible — or, for a borrowed part, simply what is
            selected. Only for a part: when the sprite itself is what you are
-           drawing, its box IS the canvas and outlining it says nothing. -->
+           drawing, its box IS the canvas and outlining it says nothing. In 3D a part
+           has its box in depth. -->
       <div
         class="node"
         class:borrowed
@@ -1355,11 +1366,13 @@
     <!-- What else the tool in hand does, which only its tooltip would say otherwise. -->
     {#if isTurned()}
       <p class="more" data-testid="more">
-        3D: {lay
-          ? "draw on the cut · drag beside it to turn the sprite"
-          : space.cut
-            ? "drag to turn the cut toward you, to draw on it"
-            : "drag to turn the sprite · < and > cut it at a slice, to draw there"}
+        3D: {partAt(editor.path)
+          ? "< and > move the cut · arrows move the part, ⌥↑ and ⌥↓ in depth · drag to turn the sprite"
+          : lay
+            ? "draw on the cut · drag beside it to turn the sprite"
+            : space.cut
+              ? "drag to turn the cut toward you, to draw on it"
+              : "drag to turn the sprite · < and > cut it at a slice, to draw there"}
       </p>
     {:else if more.length && !editor.playing && !turning.on && !perspective.on}
       <p class="more" data-testid="more">
@@ -1382,9 +1395,6 @@
     position: relative;
     overflow: hidden;
     touch-action: none; /* the gestures are ours */
-    /* A box dragged from the surround must not select the page's text. */
-    -webkit-user-select: none;
-    user-select: none;
     background: var(--around);
   }
   .pane.orbits {

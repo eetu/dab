@@ -20,7 +20,7 @@
   import Plus from "@lucide/svelte/icons/plus";
   import SkipBack from "@lucide/svelte/icons/skip-back";
   import Trash from "@lucide/svelte/icons/trash-2";
-  import { isPartRef, type SpriteBody } from "dab-core";
+  import { isPartRef, sliceOf, type SpriteBody } from "dab-core";
 
   import { ask } from "./dialog.svelte";
   import {
@@ -29,12 +29,12 @@
     addFrame,
     appendToAnimation,
     beginTurn,
-    canPlay,
     duplicateFrame,
     editor,
     frameOf,
     moveAnimation,
     moveFrame,
+    noPlay,
     pathKey,
     perspective,
     readOnly,
@@ -55,7 +55,10 @@
   import { type MenuItem, openMenu } from "./menu.svelte";
   import Panel from "./Panel.svelte";
   import { panels, toggleFold } from "./panels.svelte";
+  import { type PartFiles, partItems } from "./partmenu.svelte";
   import Thumbnail from "./Thumbnail.svelte";
+
+  let files: PartFiles = $props();
 
   // The strip belongs to the node being edited: a part has its own frames, which
   // is the whole reason a door can be open while the body is dented.
@@ -85,7 +88,9 @@
         if (!borrowed) walk(p, sub, depth + 1);
       }
     };
-    walk(node, editor.path, 0);
+    // The parts are the sprite's whichever of its slices is drawn on.
+    if (sliceOf(editor.path) === null) walk(node, editor.path, 0);
+    else walk(editor.sprite, [], 0);
     return out;
   });
   const FOLD = "frames-parts";
@@ -470,6 +475,8 @@
     <!-- The gutter's ground, down every row: what scrolls under it is hidden,
          including the rows with no name of their own. -->
     <div class="ground" style:grid-row={`1 / ${afterLanes + 1}`} aria-hidden="true"></div>
+    <!-- And the frames' ground, along their row: what scrolls up under them is hidden. -->
+    <div class="top" aria-hidden="true"></div>
     <!-- The frame verbs, in the gutter beside the strip they act on. Not in the
          panel header: the dock is the width of the window, and `margin-left:auto`
          parked them a screen away from the thumbnails. -->
@@ -482,9 +489,9 @@
       <IconButton
         size="sm"
         active={editor.playing}
-        disabled={!canPlay(node)}
+        disabled={!!noPlay(node)}
         label={editor.playing ? "Stop" : "Play"}
-        hint={canPlay(node) ? "Play on the canvas (P)" : "Only one frame"}
+        hint={noPlay(node) ? `Nothing to play: ${noPlay(node)}` : "Play on the canvas (P)"}
         onclick={() => setPlaying(!editor.playing)}
       >
         {#if editor.playing}<Pause size={13} />{:else}<Play size={13} />{/if}
@@ -586,6 +593,8 @@
             style:grid-row={row}
             style:padding-left={`${0.4 + t.depth * 0.6}rem`}
             title={t.path.join("/")}
+            oncontextmenu={(e) => openMenu(e, t.path.join("/"), partItems(t.path, files))}
+            role="presentation"
           >
             <span class="label">{name}</span>
           </div>
@@ -605,6 +614,7 @@
               onpointerenter={() => (linked = i)}
               onpointerleave={() => (linked === i ? (linked = null) : null)}
               onclick={() => drawCel(t, f)}
+              oncontextmenu={(e) => openMenu(e, t.path.join("/"), partItems(t.path, files))}
             >
               {#if t.node}
                 <Thumbnail
@@ -750,14 +760,25 @@
     align-items: stretch;
     gap: 0.2rem 0.35rem;
     padding-bottom: 0.2rem;
-    overflow-x: auto;
+    align-content: start;
+    overflow: auto;
     min-width: 0;
     scrollbar-width: thin;
     scrollbar-color: var(--halo-border) transparent;
   }
-  .frame {
-    position: relative;
+  /* The frames stay in sight over their parts and lanes, which are read against them. */
+  .frame,
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     grid-row: 1;
+  }
+  .top {
+    grid-column: 2 / -1;
+    background: var(--halo-bg-light);
+  }
+  .frame {
     display: grid;
     padding: 0.2rem;
     border: 1px solid var(--halo-border);
@@ -814,12 +835,6 @@
     border-style: dashed;
     border-color: var(--halo-accent);
   }
-  /* Nothing here is text to select: a press is either a click or the start of a
-     drag, and a half-selected number is neither. */
-  .frame,
-  .step {
-    user-select: none;
-  }
   .pick {
     display: block;
     padding: 0;
@@ -837,7 +852,7 @@
     grid-column: 1;
     position: sticky;
     left: 0;
-    z-index: 2;
+    z-index: 3;
     background: var(--halo-bg-light);
   }
   /* What hides the strip as it scrolls under the gutter, as one opaque column
@@ -849,13 +864,15 @@
     grid-column: 1;
     position: sticky;
     left: 0;
-    z-index: 1;
+    z-index: 2;
     width: calc(100% + 0.35rem);
     background: var(--halo-bg-light);
   }
   /* Two rows of three in the gutter's 9rem, beside the thumbnails they act on. */
   .tools {
     grid-row: 1;
+    top: 0;
+    z-index: 4;
     display: flex;
     flex-wrap: wrap;
     align-content: center;
@@ -1008,7 +1025,6 @@
     cursor: grab;
     /* Same reason as the frame grip: a press-and-move on a button is a native
        element drag in Safari unless it is told not to be. */
-    user-select: none;
     -webkit-user-drag: none;
     touch-action: none;
   }

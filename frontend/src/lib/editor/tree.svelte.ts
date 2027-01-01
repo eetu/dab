@@ -1,17 +1,26 @@
 import {
   animationFrames,
+  decalRows,
+  decalsOf,
+  depthOf,
   groupBox,
   isPartRef,
   levelOf,
   levelPath,
+  mirrors,
   nodeAt,
   type Part,
   type Placement,
   seenThrough,
   sliceOf,
   slicePath,
+  spanOf,
   type SpriteBody,
   type SpriteFile,
+  uncuttable,
+  wayOf,
+  withDecalRows,
+  withDecals,
   withNode,
 } from "dab-core";
 
@@ -51,10 +60,58 @@ export function activeNode(): SpriteBody {
 export const onWhole = (): boolean =>
   levelOf(editor.path) !== null || sliceOf(editor.path) !== null;
 
-/** What the canvas draws: the level or slice being drawn, alone, or the sprite with
- *  its parts. */
+/** What the canvas draws: the level in hand, alone, or the sprite with its parts, at a slice. */
 export const stageNode = (): SpriteBody =>
-  onWhole() ? (nodeAt(editor.sprite, editor.path) ?? editor.sprite) : editor.sprite;
+  levelOf(editor.path) === null
+    ? editor.sprite
+    : (nodeAt(editor.sprite, editor.path) ?? editor.sprite);
+
+/** The slice the canvas is at: the one in hand, or with a part in hand the one looked at, which is
+ *  where the part begins until `<`, `>` or the cut goes elsewhere. */
+export function stageSlice(): number {
+  const n = sliceOf(editor.path);
+  if (n !== null || !partAt(editor.path)) return n ?? 0;
+  const { looked, side } = editor;
+  const held = looked?.part === pathKey(editor.path) && looked.side === side;
+  const at = held ? looked.n : nodeOrigin(editor.path).z;
+  return ownSlice(at);
+}
+
+/** Look at slice `n` and leave the part in hand where it is. */
+export function holdSlice(n: number) {
+  editor.looked = { part: pathKey(editor.path), side: editor.side, n };
+}
+
+/** The sprite's own slice nearest to `n`, where what reaches out of the sprite is seen. */
+const ownSlice = (n: number): number => Math.max(0, Math.min(n, depthOf(editor.sprite) - 1));
+
+/** Which side of the slice looked at the part in hand is, or null where it is on it. */
+export function partAside(): "before" | "after" | null {
+  const part = partBox(editor.path);
+  const at = stageSlice();
+  if (!part) return null;
+  if (at < ownSlice(part.z)) return "after";
+  return at > ownSlice(part.z + part.deep - 1) ? "before" : null;
+}
+
+/** Why the part in hand cannot be drawn on where the canvas is, or null: its grid is on one slice. */
+export function offSlice(): string | null {
+  const part = partBox(editor.path);
+  if (!part || part.borrowed) return null;
+  // Turned front for back, its own grid is the last of its slices.
+  const on = part.z + (mirrors(partAt(editor.path)?.flip).d ? part.deep - 1 : 0);
+  const at = stageSlice();
+  const name = (n: number) => (n ? `#${n}` : "the front");
+  if (at === ownSlice(on)) return null;
+  return `${editor.path.join("/")} is drawn on ${name(ownSlice(on))}, and this is ${name(at)}`;
+}
+
+/** The path of the grid that the canvas has under the parts: a level's, a slice's or the sprite's. */
+export const stagePath = (): string[] => {
+  if (levelOf(editor.path) !== null) return editor.path;
+  const n = stageSlice();
+  return n ? slicePath(n) : [];
+};
 
 /** Where frame and animation edits land: the sprite itself when a level or a slice
  *  is being drawn, because every one steps with it. */
@@ -65,22 +122,32 @@ export const sharedPath = (): string[] => (onWhole() ? [] : editor.path);
  *  leave the front drawn in a colour that is gone. */
 export const colourPath = (): string[] => (sliceOf(editor.path) !== null ? [] : editor.path);
 
-/** Where a node's top-left sits in the sprite's own coordinates. */
-export function nodeOrigin(path: readonly string[]): { x: number; y: number } {
+/** Where a node's top-left sits in the sprite's own coordinates, and `z`, the slice it begins on. */
+export function nodeOrigin(path: readonly string[]): { x: number; y: number; z: number } {
   let node: SpriteBody = editor.sprite;
   let x = 0;
   let y = 0;
+  let z = 0;
   for (const name of path) {
     const part = (node.parts ?? []).find((p) => p.name === name);
     if (!part) break;
     x += part.x;
     y += part.y;
+    z += part.z ?? 0;
     // A borrowed part is a leaf: it sits somewhere, but there is nothing under
     // it to walk into.
     if (isPartRef(part)) break;
     node = part;
   }
-  return { x, y };
+  return { x, y, z };
+}
+
+/** The box a part fills as the sprite is sliced, and how many slices it is `deep`; null for no part,
+ *  or one that borrows a sprite the folder has not got. */
+export function partBox(path: readonly string[]) {
+  const part = partAt(path);
+  const span = part && spanOf(part, wayOf(editor.sprite), resolvePart);
+  return span && { ...nodeOrigin(path), ...span, borrowed: isPartRef(part) };
 }
 
 /** The part at a path, and the parent that holds it. */
@@ -95,6 +162,19 @@ export function partAt(path: readonly string[]): Part | null {
 export const sheet = $state({ byName: {} as Record<string, SpriteFile> });
 export const resolvePart = (name: string): SpriteFile | null => sheet.byName[name] ?? null;
 
+const met: Record<string, SpriteFile> = {};
+/** The same, or as it last was of one that has gone from the folder since: a sprite turned to another
+ *  side while it was there is turned back by where its parts are, before it is saved. */
+export const knownPart = (name: string): SpriteFile | null => {
+  const sprite = resolvePart(name);
+  if (sprite) met[name] = sprite;
+  return sprite ?? met[name] ?? null;
+};
+
+/** Why a sprite, the open one unless said, cannot be drawn on from another side, or null. */
+export const unturnable = (sprite: SpriteFile = editor.sprite): string | null =>
+  uncuttable(sprite, knownPart);
+
 /** The frame a node shows: the active one follows the frame strip, the rest sit
  *  where they were put. Clamped, because a part's strip is its own length. */
 export function frameOf(
@@ -106,7 +186,8 @@ export function frameOf(
   const clamp = (i: number) => Math.max(0, Math.min(i, node.frames.length - 1));
   const key = pathKey(path);
   if (key === pathKey(editor.path)) return clamp(active);
-  const want = editor.shown[key];
+  // A slice is at the frame its sprite is.
+  const want = editor.shown[sliceOf(path) === null ? key : ""];
   if (typeof want === "number") return clamp(want);
   // A part plays an animation: the one chosen for it, or — nothing chosen — the
   // one being played, if it has one by that name. Several animations on one
@@ -163,11 +244,39 @@ export function usedBy(name: string): string[] {
 
 /** The frame of the ACTIVE node the tools are working on. */
 export const frameNow = (): number => frameOf(editor.path, activeNode());
-export const rowsNow = (): string[] => activeNode().frames[frameNow()];
+
+/** The variant whose decals the tools draw, while it is the one shown; or null, and they draw what
+ *  every variant shares. */
+export const decalsNow = (): string | null =>
+  editor.decals !== null && editor.decals === editor.variant ? editor.decals : null;
+
+/** One frame of what the tools draw on. */
+const rowsAt = (node: SpriteBody, frame: number): string[] => {
+  const variant = decalsNow();
+  return variant === null ? node.frames[frame] : decalRows(node, variant, frame);
+};
+
+/** A node as the tools have it: with decals in hand, those for its drawing. */
+export const drawnOn = (node: SpriteBody): SpriteBody => {
+  const variant = decalsNow();
+  return variant === null ? node : decalsOf(node, variant);
+};
+
+/** `node` with what was `drawnOn` it. */
+export const putOn = (node: SpriteBody, drawn: SpriteBody): SpriteBody => {
+  const variant = decalsNow();
+  return variant === null ? drawn : withDecals(node, variant, drawn);
+};
+
+export const rowsNow = (): string[] => rowsAt(activeNode(), frameNow());
 
 /** Whether the node the tools point at is one of the hidden ones. Nothing may
  *  write to it: a change you cannot see is a change you did not make on purpose. */
-export const activeHidden = (): boolean => !!editor.hidden[pathKey(editor.path)];
+export const activeHidden = (): boolean => isHidden(editor.path);
+
+/** Whether a node's own grid is out of sight. The sprite's own hides its slices too. */
+export const isHidden = (path: readonly string[]): boolean =>
+  !!editor.hidden[pathKey(path)] || (sliceOf(path) !== null && !!editor.hidden[""]);
 
 /**
  * Whether this node can be drawn on at all, and why not when it cannot.
@@ -213,17 +322,15 @@ export type Grid = { path: string[]; rows: string[] };
 /** What a selection's verbs work on: the grid in hand, or that of every slice, the front first. */
 export function gridsNow(through = goesThrough()): Grid[] {
   if (!through) return [{ path: [...editor.path], rows: rowsNow() }];
-  const at = frameNow();
   const slices = editor.sprite.slices ?? [];
-  return [
-    { path: [], rows: editor.sprite.frames[at] },
-    ...slices.map((s, i) => ({ path: slicePath(i + 1), rows: s.frames[at] })),
-  ].filter(({ path }) => !editor.hidden[pathKey(path)]);
+  return [[], ...slices.map((_, i) => slicePath(i + 1))]
+    .filter((path) => !isHidden(path))
+    .map(gridAt);
 }
 
 export const gridAt = (path: string[]): Grid => ({
   path,
-  rows: (nodeAt(editor.sprite, path) ?? editor.sprite).frames[frameNow()],
+  rows: rowsAt(nodeAt(editor.sprite, path) ?? editor.sprite, frameNow()),
 });
 
 /** What there is to select by looking: the frame in hand, or every slice looked through. */
@@ -233,12 +340,14 @@ export const rowsInSight = (): string[] =>
 /** The sprite, or `from`, with the frame in hand of these nodes replaced. */
 export const withGrids = (grids: readonly Grid[], from: SpriteFile = editor.sprite): SpriteFile => {
   const at = frameNow();
+  const variant = decalsNow();
   return grids.reduce(
     (sprite, { path, rows }) =>
-      withNode(sprite, path, (n) => ({
-        ...n,
-        frames: n.frames.map((f, i) => (i === at ? rows : f)),
-      })),
+      withNode(sprite, path, (n) =>
+        variant === null
+          ? { ...n, frames: n.frames.map((f, i) => (i === at ? rows : f)) }
+          : withDecalRows(n, variant, at, rows),
+      ),
     from,
   );
 };

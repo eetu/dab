@@ -35,6 +35,7 @@ The format may change. Every consumer is in-house, and is moved with it.
 | `palette`    | yes      | character → colour                                     |
 | `frames`     | yes      | at least one; each is `h` strings of `w` characters    |
 | `variants`   |          | name → { character → colour }: alternate colourways    |
+| `decals`     |          | variant → frames that it alone has — see Decals        |
 | `materials`  |          | character → what it is made of — see Materials         |
 | `animations` |          | name → frame indices, in playing order                 |
 | `parts`      |          | child grids placed on this one — see Parts             |
@@ -48,7 +49,8 @@ Unknown keys are ignored. A key once called `clips` is read as `animations`.
 - A palette key is one printable ASCII character (`!` to `~`), any but `.`.
 - A colour is `#rrggbb`, or `#rrggbbaa` for one you can see through. A colour that
   ends in `00` is invisible but still drawn, while `.` means nothing is there.
-- Every character in a frame is `.` or a key of that node's palette.
+- Every character in a frame is `.` or a key of that node's palette. In a variant's
+  decals it may be one of that variant's own colours too.
 
 A cell's colour is the whole rule:
 
@@ -59,14 +61,32 @@ ch === "." ? null : (variant?.[ch] ?? palette[ch]);
 ## Variants
 
 A variant names alternate colours for some of the palette's characters and
-inherits the rest; it may only name characters the palette has. A consumer
-picks one by name.
+inherits the rest. A character that the palette does not have is a colour of the
+variant's own, for its decals. A consumer picks a variant by name.
 
 **Colour cycles** are variants too: a run of palette entries rotated, written
 as one variant per phase — `water 1`, `water 2` … `water n` — each naming only
 the characters it turns. Phase 1 is the palette as drawn. A consumer cycles by
 drawing `water k` on its own clock, counting phases up to the first missing
 number.
+
+## Decals
+
+```json
+"variants": { "rusted": { "A": "#8a8a8a", "r": "#aa5500" } },
+"frames": [["AAAA", "A..A"], ["AAAA", "AAAA"]],
+"decals": { "rusted": [["r...", "...."], []] }
+```
+
+What one variant alone has on it, such as rust, lettering or a stripe: cells laid
+on the drawing when it is shown in that variant. The drawing and every other
+variant know nothing of them. `decals` names a variant of the same node and has a
+grid for each of its frames, of the frame's size, or `[]` where the frame has none.
+
+A decal's `.` shows the drawing under it, and a decal over a `.` of the drawing is
+not drawn. Decals therefore recolour what is there and never change its shape, so
+whatever a reader works out from the shape holds in every variant. A part, a level
+and a slice each have their own.
 
 ## Materials
 
@@ -91,15 +111,16 @@ parent's own grid (or before it, with `behind`), in list order.
 
 | key      | what it is                                                             |
 | -------- | ---------------------------------------------------------------------- |
-| `name`   | unique among its siblings; may not start with `@`                      |
+| `name`   | unique among its siblings; may not start with `@` or `#`               |
 | `x`, `y` | whole pixels, in the parent's coordinates; may be negative             |
+| `z`      | the parent's slice that the part begins on, 0 (the front) unless given |
 | `behind` | `true` draws it before the parent's grid                               |
-| `flip`   | `"h"`, `"v"` or `"hv"` mirrors it; a flipped part carries no parts     |
+| `flip`   | mirrors it: `"h"`, `"v"`, `"d"` or any of them together, in that order |
 | `use`    | the name of another sprite to draw here — a leaf, never its own sprite |
 
 A part has **either** its own body (`w`, `h`, `palette`, `frames`, and
-optionally `variants`, `animations` and `parts` — a part is a sprite) **or** a
-`use`, never both. Give a part its own body when it belongs to this subject alone,
+optionally `variants`, `animations`, `slices` and `parts` — a part is a sprite)
+**or** a `use`, never both. Give a part its own body when it belongs to this subject alone,
 such as a trunk lid, and `use` when several sprites share it, such as a wheel.
 Where sprites are kept in folders, `use` draws the one in the same folder, or
 else one by that name in any other.
@@ -109,6 +130,23 @@ whether it is drawn, is the consumer's state, not the file's.
 To draw a node: its `behind` parts, then its own grid, then the rest — each at
 its parent's offset plus its own, each showing whichever frame the consumer
 says.
+
+### In depth
+
+```json
+"parts": [{ "name": "seat_l", "x": 41, "y": 9, "z": 6, "use": "seat" }]
+```
+
+A part with slices of its own stands in its parent's: its front on slice `z`, and
+the rest a slice further on each. `z` is a whole number and may be negative, as
+may `x` and `y`: a mirror sticks out of a door. Flat, a part is a voxel thick.
+
+- A part's own slices go the way the sprite's do, so a part has no `stack`.
+- A `use` part is the same thing in any sprite, whichever way either file is
+  sliced: a seat sliced from the front stands the right way up in a car sliced
+  from the side. `x`, `y`, `z` and `flip` are in the parent's terms.
+- `"d"` in `flip` mirrors along the slices, the first for the last. A flipped
+  part carries no parts.
 
 ## Levels
 
@@ -139,11 +177,11 @@ front to back, every one as seen from in front. The sprite's own grid is the
 front, so a reader that draws it flat draws the face it shows; a reader that
 takes it as a thing in three dimensions stacks the slices behind it, one pixel
 to a voxel. A tyre standing up is a grid and three slices: a sidewall, the tread
-twice, a sidewall. Only the sprite itself has slices. A slice is frames and
-perhaps a `name` — its size, palette, variants and animations are the sprite's,
+twice, a sidewall. The sprite and its parts have slices, a level has none. A slice is frames and
+perhaps `decals` and a `name` — its size, palette, variants and animations are the sprite's,
 so one palette colours the whole thing — and it has **exactly as many frames as
 the sprite**: a frame is still a moment, and a model that moves moves every
-slice together. A path names one by its place, `["#1"]` the slice right behind
+slice together. What is said here of a sprite goes for a part with slices. A path names one by its place, `["#1"]` the slice right behind
 the front, whatever it is called, so a part's name cannot start with `#`. The
 name is a label for whoever draws it.
 
@@ -173,7 +211,9 @@ alone — a file can satisfy the schema and still break one:
 
 - each frame has `h` rows of exactly `w` characters;
 - every character in a frame is `.` or in the palette;
-- a variant names only characters the palette has, and so do materials;
+- a material is of a character that the palette or a variant has;
+- decals are of a variant the node has, with as many frames as the node, each `[]`
+  or of the frame's size, in the palette's characters and that variant's own;
 - an animation's indices are less than the number of frames;
 - part names are unique among siblings, and level names among levels;
 - a part does not `use` the sprite it belongs to;
@@ -196,6 +236,7 @@ type Body = {
   h: number;
   palette: Record<string, string>;
   variants?: Record<string, Record<string, string>>;
+  decals?: Record<string, string[][]>;
   frames: string[][];
 };
 
@@ -205,11 +246,14 @@ function draw(
   frame: number,
   x: number,
   y: number,
-  variant?: string,
+  variant = "",
 ) {
+  const decals = s.decals?.[variant]?.[frame];
   s.frames[frame].forEach((row, dy) => {
-    [...row].forEach((ch, dx) => {
-      const colour = ch === "." ? null : (s.variants?.[variant ?? ""]?.[ch] ?? s.palette[ch]);
+    [...row].forEach((under, dx) => {
+      const over = decals?.[dy]?.[dx] ?? ".";
+      const ch = under === "." || over === "." ? under : over;
+      const colour = ch === "." ? null : (s.variants?.[variant]?.[ch] ?? s.palette[ch]);
       if (colour) {
         ctx.fillStyle = colour;
         ctx.fillRect(x + dx, y + dy, 1, 1);

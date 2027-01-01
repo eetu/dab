@@ -8,12 +8,23 @@ import {
   TRANSPARENT,
 } from "dab-core";
 
+import { drawDecals, isUnderDecal, rowsShown, strange } from "./decals.svelte";
 import { onBothHalves } from "./halves";
 import { commit } from "./history.svelte";
 import { perspective } from "./perspective.svelte";
 import { clearSelection, dropFloat, setThrough, takeUpSelect } from "./selection.svelte";
 import { editor, type More, SELECTING, type Tool, type ToolEntry } from "./state.svelte";
-import { blocked, goesThrough, noThrough, onSlices, rowsNow, withFrame } from "./tree.svelte";
+import {
+  activeNode,
+  blocked,
+  decalsNow,
+  frameNow,
+  goesThrough,
+  noThrough,
+  onSlices,
+  rowsNow,
+  withFrame,
+} from "./tree.svelte";
 import { turning } from "./turn.svelte";
 
 /** What a tool paints with — the eraser is a pencil loaded with transparent. */
@@ -44,7 +55,8 @@ let begun = false;
 /**
  * Paint a stroke. `fresh` starts a new undo step; the rest of a drag folds into
  * it, so dragging the pencil across the sprite is one undo and not two hundred. With the
- * mirror on it goes on the other half too, but not where `onto` says no to what is there.
+ * mirror on it goes on the other half too, but not where `onto` says no to what is there. Decals
+ * go only on what is drawn.
  */
 export function paint(
   points: Iterable<readonly [number, number]>,
@@ -59,8 +71,21 @@ export function paint(
     dropFloat();
     begun = true;
   }
+  const why = strange(inkFor(editor.tool));
+  if (why) {
+    editor.status = why;
+    editor.statusBad = true;
+    return;
+  }
   const rows = rowsNow();
-  const cells = [...points];
+  const under = decalsNow() === null ? null : activeNode().frames[frameNow()];
+  const has = (x: number, y: number) => (under?.[y]?.[x] ?? TRANSPARENT) !== TRANSPARENT;
+  const asked = [...points];
+  const cells = asked.filter(([x, y]) => !under || has(x, y));
+  if (fresh && asked.length && !cells.length) {
+    editor.status = "decals go only on what is drawn";
+    editor.statusBad = true;
+  }
   const drawn = setPixels(rows, cells, inkFor(editor.tool));
   const next = onBothHalves(drawn === rows ? editor.sprite : withFrame(drawn), cells, onto);
   if (next === editor.sprite) return;
@@ -70,17 +95,24 @@ export function paint(
     editor.dirty = true;
   }
   begun = false;
+  if (cells.some(([x, y]) => isUnderDecal(x, y)))
+    editor.status = `${editor.variant} has a decal over this: D draws on the decals`;
 }
 
+/** Fill what is connected and of one colour: as it is seen where decals are drawn, so that they fill
+ *  a panel of what is under them. */
 export function fillAt(x: number, y: number) {
-  const rows = rowsNow();
+  const rows = decalsNow() === null ? rowsNow() : rowsShown();
   const was = rows[y]?.[x];
   paint(floodPoints(rows, x, y), true, (ch) => ch === was);
 }
 
+/** Paint with the colour seen there. One of a variant's own paints its decals alone. */
 export function pickAt(x: number, y: number) {
-  const ch = rowsNow()?.[y]?.[x];
-  if (ch) editor.ink = ch;
+  const ch = rowsShown()[y]?.[x];
+  if (!ch) return;
+  editor.ink = ch;
+  if (ch !== TRANSPARENT && !(ch in activeNode().palette)) drawDecals(true);
 }
 
 /**
@@ -105,7 +137,7 @@ export const toolMore = ({ id, more = [] }: ToolEntry): More[] =>
     ? [
         goesThrough()
           ? [id === "select" ? "M" : "⇧M", "this slice only"]
-          : ["⇧M", "through every slice"],
+          : ["⇧M", "selects through"],
         ...more,
       ]
     : more;

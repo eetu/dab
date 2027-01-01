@@ -1,6 +1,15 @@
-import { blankFrame, cloneSprite, type Part, type SpriteBody, TRANSPARENT } from "./format.ts";
+import { mapGrids } from "./decals.ts";
+import {
+  blankFrame,
+  cloneSprite,
+  type Flip,
+  type Part,
+  type SpriteBody,
+  TRANSPARENT,
+} from "./format.ts";
 import { getPixel, setPixels } from "./geometry.ts";
 import { patch } from "./patch.ts";
+import { gridAt } from "./slices.ts";
 
 // Making parts: a blank one, a borrowed one, or one lifted out of what is
 // already drawn. The last is how a subject usually becomes an assembly — a door
@@ -19,6 +28,9 @@ export type NewPart = {
   name?: string;
   x?: number;
   y?: number;
+  /** The slice it begins on. */
+  z?: number;
+  flip?: Flip;
   /** A blank grid this size — or `use` another sprite instead. */
   w?: number;
   h?: number;
@@ -26,8 +38,8 @@ export type NewPart = {
 };
 
 /**
- * A new part on `node`: a blank grid at (x, y), or a reference to another
- * sprite. A blank one gets the parent's palette, copied in: a lamp on a car is
+ * A new part on `node`: a blank grid at (x, y) on a slice, or a reference to
+ * another sprite. A blank one gets the parent's palette, copied in: a lamp on a car is
  * painted in the car's colours far more often than not. Copied rather than
  * inherited, so a cell's colour stays `variant?.[ch] ?? palette[ch]` on one
  * node — the rule the format rests on.
@@ -35,7 +47,11 @@ export type NewPart = {
 export function addPart<T extends SpriteBody>(node: T, spec: NewPart): { node: T; name: string } {
   const parts = node.parts ?? [];
   const name = freePartName(parts, spec.name?.trim() || spec.use || "part");
-  const at = { name, x: spec.x ?? 0, y: spec.y ?? 0 };
+  const at = {
+    ...{ name, x: spec.x ?? 0, y: spec.y ?? 0 },
+    ...(spec.z && { z: spec.z }),
+    ...(spec.flip && { flip: spec.flip }),
+  };
   const w = Math.max(1, spec.w ?? Math.min(8, node.w));
   const h = Math.max(1, spec.h ?? Math.min(8, node.h));
   const part: Part = spec.use
@@ -60,23 +76,26 @@ export type Pick = Cells | ((frame: number, rows: readonly string[]) => Cells);
 /**
  * Lift cells of `node` out into a new part, placed where they were: every
  * frame comes along, cropped to one box round all of them, with whatever is
- * not one of that frame's cells left transparent. The part gets the parent's
- * palette, variants and animations — the drawing and its frames came from
- * there, so the same runs play it. `cut` clears the cells from the parent —
+ * not one of that frame's cells left transparent, and the decals on those cells.
+ * The part gets the parent's palette, variants and animations — the drawing and
+ * its frames came from there, so the same runs play it. `cut` clears the cells from the parent —
  * a piece that is to fall away, or to move on its own, must not leave its
  * pixels behind; without it the parent keeps them, which is what trimming a
- * part afterwards wants.
+ * part afterwards wants. The cells are those on `slice`, which the part begins on.
  */
 export function liftPart<T extends SpriteBody>(
   node: T,
   name: string,
   pick: Pick,
-  opts: { cut?: boolean } = {},
+  opts: { cut?: boolean; slice?: number } = {},
 ): { node: T; name: string } | null {
+  const slice = opts.slice ?? 0;
+  const grid = gridAt(node, slice);
+  if (!grid) return null;
   const fixed = typeof pick === "function" ? null : [...pick];
   const onGrid = ([x, y]: readonly [number, number]) =>
     x >= 0 && y >= 0 && x < node.w && y < node.h;
-  const per = node.frames.map((rows, f) =>
+  const per = grid.frames.map((rows, f) =>
     [...(typeof pick === "function" ? pick(f, rows) : fixed!)].filter(onGrid),
   );
   const all = per.flat();
@@ -87,14 +106,18 @@ export function liftPart<T extends SpriteBody>(
   const y0 = Math.min(...ys);
   const w = Math.max(...xs) - x0 + 1;
   const h = Math.max(...ys) - y0 + 1;
-  const frames = node.frames.map((f, i) => {
-    const inside = new Set(per[i].map(([x, y]) => `${x},${y}`));
-    return Array.from({ length: h }, (_, y) =>
-      Array.from({ length: w }, (_, x) =>
-        inside.has(`${x0 + x},${y0 + y}`) ? getPixel(f, x0 + x, y0 + y) : TRANSPARENT,
-      ).join(""),
-    );
-  });
+  const inside = per.map((cells) => new Set(cells.map(([x, y]) => `${x},${y}`)));
+  const { frames, decals } = mapGrids(
+    { frames: grid.frames, ...(grid.decals && { decals: grid.decals }) },
+    (all) =>
+      all.map((f, i) =>
+        Array.from({ length: h }, (_, y) =>
+          Array.from({ length: w }, (_, x) =>
+            inside[i].has(`${x0 + x},${y0 + y}`) ? getPixel(f, x0 + x, y0 + y) : TRANSPARENT,
+          ).join(""),
+        ),
+      ),
+  );
   const parts = node.parts ?? [];
   const key = freePartName(parts, name.trim() || "part");
   const copy = cloneSprite(node);
@@ -102,6 +125,7 @@ export function liftPart<T extends SpriteBody>(
     name: key,
     x: x0,
     y: y0,
+    ...(slice && { z: slice }),
     w,
     h,
     palette: { ...node.palette },
@@ -109,12 +133,14 @@ export function liftPart<T extends SpriteBody>(
     ...(copy.materials ? { materials: copy.materials } : {}),
     ...(copy.animations ? { animations: copy.animations } : {}),
     frames,
+    ...(decals && { decals }),
   };
-  return {
-    node: patch(node, {
-      frames: opts.cut ? node.frames.map((f, i) => setPixels(f, per[i], TRANSPARENT)) : node.frames,
-      parts: [...parts, part],
-    }),
-    name: key,
-  };
+  const without = <G extends { frames: string[][]; decals?: SpriteBody["decals"] }>(g: G): G =>
+    mapGrids(g, (all) => all.map((f, i) => setPixels(f, per[i], TRANSPARENT)));
+  const left = !opts.cut
+    ? node
+    : slice
+      ? patch(node, { slices: node.slices?.map((l, i) => (i === slice - 1 ? without(l) : l)) })
+      : without(node);
+  return { node: patch(left, { parts: [...parts, part] }), name: key };
 }

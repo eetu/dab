@@ -1,4 +1,5 @@
 import { channels } from "./colour.ts";
+import { rowsIn } from "./decals.ts";
 import {
   alphaOf,
   cellColour,
@@ -33,6 +34,8 @@ export type FlattenView = {
   /** The colourway to bake in, matched by name at every node as the renderer
    *  does. Default: the palettes themselves. */
   variant?: string | null;
+  /** Which slice to bake, its own grid unless said. */
+  slice?: number;
   tolerance?: number;
 };
 
@@ -96,9 +99,10 @@ export function flattenSprite(node: SpriteBody, view: FlattenView = {}): Flatten
       resolve: view.resolve,
       frameOf: view.frameOf,
       hidden: view.hidden,
+      slice: view.slice,
     });
     for (const l of walk) {
-      const rows = l.body.frames[l.frame] ?? [];
+      const rows = rowsIn(l.body, l.frame, view.variant);
       stamp(l.body, l.flip ? flipRows(rows, l.flip) : rows, l.x - box.x, l.y - box.y);
     }
     return grid.map((cells) => cells.map((hex) => (hex ? charFor(hex) : TRANSPARENT)).join(""));

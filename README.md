@@ -24,11 +24,12 @@ you can point at. A game can also draw it without an image decoder.
   play on the canvas.
 - **Build from parts.** A car's doors and wheels have frames of their own, so
   opening a door doesn't mean redrawing the car. One wheel can serve every car in
-  the folder.
+  the folder, and a seat can stand inside a car drawn in slices.
 - **Turn things.** Rotate the art, or swing it on a hinge like a car door, and dab
   writes the frames in between.
 - **Recolour.** A variant changes palette colours without redrawing anything, and
-  cycling colours make water flow.
+  rust or lettering drawn on one variant stays out of the others. Cycling colours
+  make water flow.
 - **Draw at several sizes.** The near and far versions of a sprite stay in step
   frame by frame.
 - **Export.** Save a frame as an indexed PNG or an animation as a GIF.

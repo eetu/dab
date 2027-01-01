@@ -1,7 +1,20 @@
-import { depthOf, type SpriteBody, type Way } from "./format.ts";
+import {
+  depthOf,
+  type Flip,
+  flipOf,
+  isPartRef,
+  mirrors,
+  type Part,
+  type SpriteBody,
+  type Way,
+} from "./format.ts";
 
 // How a sprite's slices lie in the thing they make: one table, read by `voxelsOf` and by
 // `recutSlices`, so what is shown and what is cut agree.
+
+/** What a `use` part draws: the sprite of that name, or null for none. */
+export type Resolve = (name: string) => SpriteBody | null;
+export const NOTHING: Resolve = () => null;
 
 /** The ways slices can go from the grid, in the order an editor offers them. */
 export const WAYS: readonly Way[] = ["back", "down", "left"];
@@ -35,11 +48,33 @@ export function cutOf(way: Way, gw: number, gh: number, deep: number): Cut {
 export const gridOf = (way: Way, { w, h, d }: Pick<Cut, "w" | "h" | "d">) =>
   way === "down" ? { w, h: d, deep: h } : way === "left" ? { w: d, h, deep: w } : { w, h, deep: d };
 
-/** Why `s` cannot be cut another way (`recutSlices`); null if it can. */
-export const uncuttable = (s: SpriteBody): string | null => {
+/** A part's grid and how many slices with it, as it lies in a parent cut `way`: one with pixels of
+ *  its own goes that way, and a borrowed sprite is cut so. Null if that is not here. */
+export function spanOf(p: Part, way: Way, resolve: Resolve = NOTHING): Span | null {
+  if (!isPartRef(p)) return { w: p.w, h: p.h, deep: depthOf(p) };
+  const s = resolve(p.use);
+  return s && gridOf(way, cutOf(wayOf(s), s.w, s.h, depthOf(s)));
+}
+export type Span = { w: number; h: number; deep: number };
+
+/** The first part that borrows a sprite that is not here, and that sprite's name. */
+export const missing = (s: SpriteBody, resolve: Resolve): { name: string; use: string } | null => {
+  for (const p of s.parts ?? []) {
+    if (!isPartRef(p)) {
+      const inner = missing(p, resolve);
+      if (inner) return inner;
+    } else if (!resolve(p.use)) return p;
+  }
+  return null;
+};
+
+/** Why `s` cannot be cut another way (`recutSlices`); null if it can. Its parts go with it, so each
+ *  borrowed one has to be here to be measured. */
+export const uncuttable = (s: SpriteBody, resolve: Resolve = NOTHING): string | null => {
   if (depthOf(s) === 1 && !s.stack) return "it has no slices";
-  if (s.parts?.length) return "its parts lie on this grid";
-  return s.levels?.length ? "its levels are of this grid" : null;
+  if (s.levels?.length) return "its levels are of this grid";
+  const gone = missing(s, resolve);
+  return gone && `its part ${gone.name} draws ${gone.use}, which is not in the folder`;
 };
 
 /** A cell of a slice: which slice (0 the grid), its column and its row. */
@@ -57,4 +92,41 @@ export function spotIn(from: Way, to: Way, box: Pick<Cut, "w" | "h" | "d">, p: S
         : [p.x, p.y, back - p.slice];
   if (to === "down") return { slice: y, x, y: z };
   return to === "left" ? { slice: right - x, x: back - z, y } : { slice: back - z, x, y };
+}
+
+/** Where a block of `span` with its first cell at `p`, in a `box` cut `from`, has its first cell once
+ *  the box is cut `to`. */
+export function blockIn(from: Way, to: Way, box: Pick<Cut, "w" | "h" | "d">, p: Spot, span: Span) {
+  const far = { slice: p.slice + span.deep - 1, x: p.x + span.w - 1, y: p.y + span.h - 1 };
+  const [a, b] = [spotIn(from, to, box, p), spotIn(from, to, box, far)];
+  return {
+    slice: Math.min(a.slice, b.slice),
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+  };
+}
+
+/** The same block in the thing itself: voxels right of the box's left, down from its top and toward the
+ *  front from its back, and its size. */
+export function solidIn(way: Way, box: Pick<Cut, "w" | "h" | "d">, p: Spot, span: Span) {
+  const { w, h, d } = cutOf(way, span.w, span.h, span.deep);
+  const { slice, x, y } = blockIn(way, "back", box, p, span);
+  return { x, y, z: box.d - slice - d, w, h, d };
+}
+
+/** What a flip mirrors along in the thing itself, by the way the grid it is of is cut. */
+const ALONG: Record<Way, { h: "x" | "z"; v: "y" | "z"; d: "x" | "y" | "z" }> = {
+  back: { h: "x", v: "y", d: "z" },
+  down: { h: "x", v: "z", d: "y" },
+  left: { h: "z", v: "y", d: "x" },
+};
+
+/** The same mirroring, of a grid cut `to`. */
+export function flipIn(from: Way, to: Way, flip?: Flip): Flip | undefined {
+  const by = mirrors(flip);
+  const was = ALONG[from];
+  const over = { x: false, y: false, z: false };
+  for (const k of ["h", "v", "d"] as const) if (by[k]) over[was[k]] = true;
+  const is = ALONG[to];
+  return flipOf({ h: over[is.h], v: over[is.v], d: over[is.d] });
 }

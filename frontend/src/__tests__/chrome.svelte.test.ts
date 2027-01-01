@@ -1,10 +1,10 @@
 // The app's own chrome: the theme switch, the help, and the first visit.
 import { mount, unmount } from "svelte";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test } from "vitest";
 
 import App from "../App.svelte";
 import { editor, loadSprite } from "../lib/editor.svelte";
-import { panels, toggleFold } from "../lib/panels.svelte";
+import { panels, setDock, toggleFold } from "../lib/panels.svelte";
 import { recallPrefs } from "../lib/persist";
 import { setBackdrop, setTheme, theme } from "../lib/theme.svelte";
 
@@ -136,6 +136,18 @@ test("a restored draft of the example keeps its wheels", async () => {
   app = { host, stop: () => {} };
 });
 
+test("a drag over the editor selects no text, but what is there to be copied", async () => {
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true }));
+  editor.statusBad = true;
+  await sleep(60);
+  const selects = (q: string) => getComputedStyle(document.querySelector(q)!).userSelect;
+  for (const q of ["canvas", "header.bar button", ".tree li .name", '[role="dialog"] h2'])
+    expect(selects(q), q).toBe("none");
+  for (const q of ["input", '[role="dialog"] .cols p', "footer .msg"])
+    expect(selects(q), q).toBe("text");
+  editor.statusBad = false;
+});
+
 test("the header's controls are all one height", async () => {
   const frames = [["A"]];
   loadSprite(
@@ -148,6 +160,27 @@ test("the header's controls are all one height", async () => {
   );
   expect(all.length).toBeGreaterThan(8);
   expect(new Set(all.map((el) => el.getBoundingClientRect().height)).size).toBe(1);
+});
+
+test("the frames are as high as their edge is dragged to, and reset by a double-click", async () => {
+  onTestFinished(() => setDock());
+  const edge = app.host.querySelector<HTMLElement>('[aria-label="Height of the frames"]')!;
+  const high = () => Math.round(edge.parentElement!.getBoundingClientRect().height);
+  const at = (type: string, clientY: number) =>
+    edge.dispatchEvent(new PointerEvent(type, { clientY, pointerId: 1, bubbles: true }));
+  const usual = high();
+  at("pointerdown", 500);
+  at("pointermove", 460);
+  at("pointerup", 460);
+  await sleep(20);
+  expect(high()).toBe(usual + 40);
+  expect(JSON.parse(localStorage.getItem("dab.chrome")!).dock).toBe(usual + 40);
+  edge.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+  await sleep(20);
+  expect(high()).toBe(usual + 56);
+  edge.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  await sleep(20);
+  expect(high()).toBe(usual);
 });
 
 test("the backdrop goes by the theme, until one is picked", async () => {

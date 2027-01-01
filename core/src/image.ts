@@ -1,3 +1,4 @@
+import { rowsIn } from "./decals.ts";
 import { alphaOf, cellColour, type SpriteBody, TRANSPARENT } from "./format.ts";
 
 // Images for things that are not dab: an indexed PNG of a frame, a GIF of a
@@ -89,7 +90,7 @@ function blit(
   k: number,
   of: (pose: Pose, ch: string) => number,
 ) {
-  const rows = pose.body.frames[pose.frame] ?? pose.body.frames[0];
+  const rows = rowsIn(pose.body, pose.frame, pose.variant);
   rows.forEach((row, cy) => {
     for (let cx = 0; cx < row.length; cx++) {
       const ch = row[cx];

@@ -1,7 +1,7 @@
 import {
   allCells,
   depthOf,
-  type Flip,
+  type FlatFlip,
   flipBody,
   flipRows,
   readStamp,
@@ -9,6 +9,7 @@ import {
   TRANSPARENT,
 } from "dab-core";
 
+import { strange } from "./decals.svelte";
 import { commit, commitNode, undoEdit } from "./history.svelte";
 import { cornerOf, lift, putDown, stampOf, under, withImages } from "./lift";
 import {
@@ -34,6 +35,7 @@ import {
   goesThrough,
   gridAt,
   gridsNow,
+  offSlice,
   pathKey,
   rowsNow,
   withGrids,
@@ -191,7 +193,14 @@ export function cutSelection() {
 export function pasteClipboard(at?: { x: number; y: number }) {
   const stamp = clipboard.stamp;
   if (!stamp?.cells.length || blocked()) return;
+  const why = stamp.cells.map(({ ch }) => strange(ch)).find(Boolean);
+  if (why) {
+    editor.status = why;
+    editor.statusBad = true;
+    return;
+  }
   dropFloat();
+  if (offSlice()) editor.looked = null;
   takeUpSelect();
   const x = at?.x ?? (hasSelection() ? selection.x0 : clipboard.x);
   const y = at?.y ?? (hasSelection() ? selection.y0 : clipboard.y);
@@ -226,7 +235,7 @@ export function pasteClipboard(at?: { x: number; y: number }) {
  * draw-time only (a part's `flip`), so the editor could MIRROR a wheel forever
  * and never flip the drawing of one.
  */
-export function flipSelection(dir: Flip) {
+export function flipSelection(dir: FlatFlip) {
   if (!hasSelection() || blocked()) return;
   dropFloat();
   const picks = picked();
@@ -257,7 +266,7 @@ export function flipSelection(dir: Flip) {
  * the pixels under them mirrored, which is the subtree arithmetic this repo
  * keeps out of scope — the parts are flipped one by one instead.
  */
-export function flipNode(dir: Flip): boolean {
+export function flipNode(dir: FlatFlip): boolean {
   const node = activeNode();
   if (node.parts?.length) return false;
   commitNode((n) => flipBody(n, dir));

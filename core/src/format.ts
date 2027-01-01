@@ -1,7 +1,10 @@
 import { patch } from "./patch.ts";
 
-/** Mirror a part's own grid. Free in this format: reverse rows, reverse each. */
-export type Flip = "h" | "v" | "hv";
+/** Mirror one grid. Free in this format: reverse rows, reverse each. */
+export type FlatFlip = "h" | "v" | "hv";
+/** Mirror a part: its grid left for right (`h`) and upside down (`v`), and its slices front for
+ *  back (`d`), all as its parent's grid and slices lie. */
+export type Flip = FlatFlip | "d" | "hd" | "vd" | "hvd";
 
 /**
  * A grid and everything that colours it — the shape a sprite and a part share.
@@ -19,7 +22,8 @@ export type SpriteBody = {
   /**
    * Named alternate colours, each overriding a subset of `palette`. A consumer
    * picks one by name; nothing here is required, and a sprite with no variants
-   * is simply drawn in its palette.
+   * is simply drawn in its palette. A character the palette has not got is a
+   * colour of that variant alone, for its `decals`.
    */
   variants?: Record<string, Record<string, string>>;
   /**
@@ -37,15 +41,23 @@ export type SpriteBody = {
   animations?: Record<string, number[]>;
   /** One entry per animation frame; each is `h` rows of `w` characters. */
   frames: string[][];
+  /**
+   * What a variant has drawn on it that the others have not, by the variant's name: as many frames
+   * as the grid has, each its size, or no rows where there is nothing. A cell lies over the drawing
+   * in that variant alone, and only where something is drawn, so the shape is the same in all
+   * (`rowsIn`).
+   */
+  decals?: Record<string, string[][]>;
   /** Children, drawn in list order after this grid — see `Part`. */
   parts?: Part[];
   /** The same subject drawn at other sizes — see `Level`. The sprite itself
    *  carries them; a part or a level does not. */
   levels?: Level[];
   /** What lies behind its own grid, a voxel deep each, front to back — see
-   *  `Slice`. The sprite itself carries them; a part or a level does not. */
+   *  `Slice`. The sprite itself carries them, and a part; a level does not. */
   slices?: Slice[];
-  /** Which way its slices go from its grid (`Way`), `back` unless given. The sprite itself says. */
+  /** Which way its slices go from its grid (`Way`), `back` unless given. The sprite itself says,
+   *  and a part with pixels of its own goes the way its parent does. */
   stack?: Way;
 };
 
@@ -62,13 +74,13 @@ export type Way = "back" | "down" | "left";
  * flat reader draws is the face it shows; the slices are what a game reading it as
  * a thing in three dimensions puts behind (`voxelsOf`). A frame is still a moment:
  * each slice has the sprite's frames, in STEP as a level's are, so a model can
- * move. Only frames: a slice is the same grid further back, so its size, palette,
- * variants and animations are the sprite's — one palette colours the whole thing,
- * and a cell's colour is still `variant?.[ch] ?? palette[ch]`. A `name` is a label
- * for whoever draws it ("tread"); its path is still its place, `#n`. Slices may go
+ * move. Only frames, and the decals on them: a slice is the same grid further back, so
+ * its size, palette, variants and animations are the sprite's — one palette colours the
+ * whole thing, and a cell's colour is still `variant?.[ch] ?? palette[ch]`. A `name` is a
+ * label for whoever draws it ("tread"); its path is still its place, `#n`. Slices may go
  * another way than back (`Way`): a duck drawn a floor at a time, the top of its head first.
  */
-export type Slice = { name?: string; frames: string[][] };
+export type Slice = { name?: string; frames: string[][]; decals?: SpriteBody["decals"] };
 
 /**
  * One of a sprite's other sizes: the deer across the field, where the sprite
@@ -110,20 +122,24 @@ export const sliceOf = (path: readonly string[]): number | null => {
 export const depthOf = (s: SpriteBody): number => 1 + (s.slices?.length ?? 0);
 
 /** Slice `n` (1 behind the front) as a body: the sprite's grid, palette, variants, materials
- *  and animations, with the slice's frames — what a tool draws on, unchanged. */
+ *  and animations, with the slice's frames and decals — what a tool draws on, unchanged. */
 export const sliceBody = (s: SpriteBody, n: number): SpriteBody | null => {
   const slice = s.slices?.[n - 1];
   if (!slice) return null;
   const { w, h, palette, variants, materials, animations } = s;
-  return { w, h, palette, variants, materials, animations, frames: slice.frames };
+  const own = { frames: slice.frames, ...(slice.decals && { decals: slice.decals }) };
+  return { w, h, palette, variants, materials, animations, ...own };
 };
 
-/** Where a part sits on its parent, in the parent's own pixel coordinates. */
+/** Where a part sits on its parent, in the parent's own pixel coordinates and slices. */
 export type Placement = {
   /** Unique among its siblings: the key a consumer holds this part's state under. */
   name: string;
   x: number;
   y: number;
+  /** The slice of its parent that its own front is on, 0 (the parent's grid) unless given; less is
+   *  nearer than that. What it has in a slice is drawn with the parent's there. */
+  z?: number;
   /** Draw before the parent's own grid rather than after — a seat behind a body,
    *  showing through the windows. Godot spells this `show_behind_parent`. */
   behind?: boolean;
@@ -162,7 +178,8 @@ export const isPartBody = (p: Part): p is Placement & SpriteBody => !("use" in p
 
 /**
  * What a cell paints as: the variant's colour for that character if the named
- * variant has one, otherwise the palette's.
+ * variant has one, otherwise the palette's. Which character a cell has in a
+ * variant with decals is `rowsIn`'s to say.
  *
  * This is the whole rule a consumer needs — the reason the format is the contract
  * and there is no library to depend on.
@@ -210,14 +227,31 @@ export function withAlpha(hex: string, alpha: number): string {
 export const variantNames = (s: SpriteBody): string[] => Object.keys(s.variants ?? {});
 
 /**
- * A part's grid, mirrored. Shared with consumers rather than left to each,
- * because a flipped part has to look the same in the editor as in the game.
+ * A grid, mirrored; front for back is its slices' to be. Shared with consumers rather than left to
+ * each, because a flipped part has to look the same in the editor as in the game.
  */
 export function flipRows(rows: string[], flip?: Flip): string[] {
-  if (!flip) return rows;
-  const v = flip === "v" || flip === "hv" ? [...rows].reverse() : rows;
-  return flip === "h" || flip === "hv" ? v.map((r) => [...r].reverse().join("")) : v;
+  const { h, v } = mirrors(flip);
+  const over = v ? [...rows].reverse() : rows;
+  return h ? over.map((r) => [...r].reverse().join("")) : over;
 }
+
+/** What a `flip` turns over: left for right, upside down, and front for back. */
+export const mirrors = (flip?: Flip) => ({
+  h: flip?.includes("h") ?? false,
+  v: flip?.includes("v") ?? false,
+  d: flip?.includes("d") ?? false,
+});
+
+/** The `flip` that does those, or undefined for none. */
+export const flipOf = (by: { h?: boolean; v?: boolean; d?: boolean }): Flip | undefined =>
+  (`${by.h ? "h" : ""}${by.v ? "v" : ""}${by.d ? "d" : ""}` || undefined) as Flip | undefined;
+
+/** Two mirrorings in a row: an axis mirrored twice is not mirrored. */
+export const composeFlips = (a?: Flip, b?: Flip): Flip | undefined => {
+  const [one, two] = [mirrors(a), mirrors(b)];
+  return flipOf({ h: one.h !== two.h, v: one.v !== two.v, d: one.d !== two.d });
+};
 
 export const blankFrame = (w: number, h: number): string[] =>
   Array.from({ length: h }, () => TRANSPARENT.repeat(w));
@@ -225,6 +259,9 @@ export const blankFrame = (w: number, h: number): string[] =>
 export function blankSprite(name: string, w: number, h: number): SpriteFile {
   return { name, w, h, palette: {}, frames: [blankFrame(w, h)] };
 }
+
+const cloneDecals = (decals: NonNullable<SpriteBody["decals"]>) =>
+  Object.fromEntries(Object.entries(decals).map(([k, v]) => [k, v.map((f) => [...f])]));
 
 /** Deep copy. Rows are strings, so only the arrays need cloning. */
 export function cloneSprite<T extends SpriteBody>(s: T): T {
@@ -237,8 +274,13 @@ export function cloneSprite<T extends SpriteBody>(s: T): T {
       ? Object.fromEntries(Object.entries(s.animations).map(([k, v]) => [k, [...v]]))
       : undefined,
     frames: s.frames.map((f) => [...f]),
+    ...(s.decals && { decals: cloneDecals(s.decals) }),
     parts: s.parts?.map((p) => (isPartRef(p) ? { ...p } : cloneSprite(p))),
     levels: s.levels?.map((l) => cloneSprite(l)),
-    slices: s.slices?.map((l) => ({ ...l, frames: l.frames.map((f) => [...f]) })),
+    slices: s.slices?.map((l) => ({
+      ...l,
+      frames: l.frames.map((f) => [...f]),
+      ...(l.decals && { decals: cloneDecals(l.decals) }),
+    })),
   });
 }

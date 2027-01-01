@@ -1,5 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { animationFrames, isPartRef, levelOf, type SpriteBody } from "dab-core";
+import {
+  animationFrames,
+  isPartRef,
+  levelOf,
+  type Resolve,
+  sliceOf,
+  type SpriteBody,
+} from "dab-core";
 import { z } from "zod";
 
 import { assembled, backdrop, columns, crop, GUTTER, type Placed, png, solid } from "../render";
@@ -25,7 +32,7 @@ const look = {
 };
 
 /** Variant names anywhere in a node's assembly, as the renderer matches them. */
-function variantsIn(n: SpriteBody, resolve: (name: string) => SpriteBody | null): Set<string> {
+function variantsIn(n: SpriteBody, resolve: Resolve): Set<string> {
   const out = new Set(Object.keys(n.variants ?? {}));
   for (const p of n.parts ?? []) {
     const child = isPartRef(p) ? resolve(p.use) : p;
@@ -82,13 +89,15 @@ export function registerLook(server: McpServer, store: Store) {
       }
       for (const f of frames) checkFrame(node, label, f);
       const resolve = await store.resolver(loaded);
-      if (a.variant && !variantsIn(node, resolve).has(a.variant)) {
-        const names = [...variantsIn(node, resolve)];
+      // On a slice stands what the sprite's parts have there.
+      const whole = sliceOf(path) === null ? node : loaded.sprite;
+      if (a.variant && !variantsIn(whole, resolve).has(a.variant)) {
+        const names = [...variantsIn(whole, resolve)];
         fail(
           `nothing in ${label} has a variant ${a.variant}; ${names.length ? `there is: ${names.join(", ")}` : "there are none"}`,
         );
       }
-      const { body, box } = assembled(node, resolve, a.variant);
+      const { body, box } = assembled(whole, resolve, a.variant, sliceOf(path) ?? 0);
       const rx = a.x ?? box.x;
       const ry = a.y ?? box.y;
       const rw = a.w ?? box.x + box.w - rx;
@@ -169,7 +178,9 @@ export function registerLook(server: McpServer, store: Store) {
           const node = findNode(loaded.sprite, loaded.file, path);
           const frame = s.frame ?? 0;
           checkFrame(node, label, frame);
-          const { body } = assembled(node, await store.resolver(loaded), s.variant);
+          const resolve = await store.resolver(loaded);
+          const whole = sliceOf(path) === null ? node : loaded.sprite;
+          const { body } = assembled(whole, resolve, s.variant, sliceOf(path) ?? 0);
           return { label, frame, body };
         }),
       );

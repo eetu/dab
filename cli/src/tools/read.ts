@@ -1,10 +1,15 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   cyclesOf,
+  decalCount,
+  decalsOf,
+  depthOf,
   drawOrder,
   groupBox,
   isPartRef,
   phaseName,
+  type Resolve,
+  spanOf,
   type SpriteBody,
   type Way,
   wayOf,
@@ -12,7 +17,7 @@ import {
 import { z } from "zod";
 
 import { fail, type Loaded, type Store } from "../store";
-import { checkFrame, findNode, legend, parseNode, ruled, where } from "../text";
+import { checkFrame, checkVariant, findNode, legend, parseNode, ruled, where } from "../text";
 import { arg, guard, say } from "./common";
 
 export function registerRead(server: McpServer, store: Store) {
@@ -69,7 +74,8 @@ export function registerRead(server: McpServer, store: Store) {
         "Rows of one or more frames of a node, as text. Ruled by default: columns split into tens " +
         "with a space and labelled, rows numbered — coordinates are zero-based, x right and y down, " +
         "in the node's own pixels. Pass x/y/w/h for a region. `plain` gives the rows exactly as " +
-        "the file holds them.",
+        "the file holds them. `variant` gives that variant's decals alone, as the tools that draw " +
+        "them take them; `render` shows them on the drawing.",
       inputSchema: {
         file: arg.file,
         node: arg.node,
@@ -78,14 +84,18 @@ export function registerRead(server: McpServer, store: Store) {
         y: z.number().int().optional(),
         w: z.number().int().min(1).optional(),
         h: z.number().int().min(1).optional(),
+        variant: z.string().optional().describe("Whose decals to read, in place of the drawing"),
         plain: z.boolean().optional(),
       },
     },
     guard(async (a) => {
       const loaded = await store.load(a.file);
       const path = parseNode(a.node);
-      const label = where(loaded.file, path);
-      const node = findNode(loaded.sprite, loaded.file, path);
+      const named = where(loaded.file, path);
+      const drawing = findNode(loaded.sprite, loaded.file, path);
+      if (a.variant !== undefined) checkVariant(drawing, named, a.variant);
+      const label = a.variant === undefined ? named : `${named}, the decals of ${a.variant}`;
+      const node = a.variant === undefined ? drawing : decalsOf(drawing, a.variant);
       for (const f of a.frames) checkFrame(node, label, f);
       const x0 = Math.max(0, a.x ?? 0);
       const y0 = Math.max(0, a.y ?? 0);
@@ -117,7 +127,7 @@ export function registerRead(server: McpServer, store: Store) {
 }
 
 /** The sprite as an indented outline — the cheap way to see what is there. */
-function outline(loaded: Loaded, resolve: (name: string) => SpriteBody | null): string {
+function outline(loaded: Loaded, resolve: Resolve): string {
   const s = loaded.sprite;
   const lines = [
     `${loaded.file}  version ${loaded.version}`,
@@ -131,8 +141,9 @@ function outline(loaded: Loaded, resolve: (name: string) => SpriteBody | null): 
     );
   }
   if (s.parts?.length) {
-    lines.push("parts, in drawing order (x,y in the parent's pixels):");
-    lines.push(...parts(s, "  ", resolve));
+    const sliced = depthOf(s) > 1 && ", the slices they take counted from its own grid, 0";
+    lines.push(`parts, in drawing order (x,y in the parent's pixels${sliced || ""}):`);
+    lines.push(...parts(s, "  ", resolve, wayOf(s), !!sliced));
   }
   for (const l of s.levels ?? []) {
     lines.push(`level @${l.name}: ${l.w}×${l.h}`, ...body(l, "  "));
@@ -178,11 +189,18 @@ function body(n: SpriteBody, indent: string): string[] {
   }
   for (const [name, v] of Object.entries(n.variants ?? {})) {
     if (phases.has(name)) continue;
-    out.push(
-      `${indent}variant ${name}: ${Object.entries(v)
+    const list = (own: boolean) =>
+      Object.entries(v)
+        .filter(([c]) => own !== c in n.palette)
         .map(([c, h]) => `${c} ${h}`)
-        .join("  ")}`,
-    );
+        .join("  ");
+    const decals = decalCount(n, name);
+    const said = [
+      list(false),
+      list(true) && `its own ${list(true)}`,
+      decals && `${decals} cells of decals`,
+    ];
+    out.push(`${indent}variant ${name}: ${said.filter(Boolean).join("; ") || "as the palette"}`);
   }
   for (const [name, f] of Object.entries(n.animations ?? {})) {
     out.push(`${indent}animation ${name}: [${f.join(" ")}]`);
@@ -190,26 +208,30 @@ function body(n: SpriteBody, indent: string): string[] {
   return out;
 }
 
-/** A node's parts in the order they draw; with any behind it, its own grid among them. */
+/** A node's parts in the order they draw; with any behind it, its own grid among them. In a sprite
+ *  in depth, with the slices each takes. */
 function parts(
   node: SpriteBody,
   indent: string,
-  resolve: (name: string) => SpriteBody | null,
+  resolve: Resolve,
+  way: Way,
+  deep: boolean,
 ): string[] {
   const order = drawOrder(node);
   return order.flatMap((p) => {
     if (!p) return order[0] ? [`${indent}(its own grid)`] : [];
     const flags = [p.behind && "behind", p.flip && `flip ${p.flip}`].filter(Boolean).join(", ");
     const tail = flags ? `  (${flags})` : "";
-    if (isPartRef(p)) {
-      const used = resolve(p.use);
-      const size = used ? `${used.w}×${used.h}` : "missing from the folder";
-      return [`${indent}${p.name} at ${p.x},${p.y}: borrows ${p.use}.json, ${size}${tail}`];
-    }
+    const span = spanOf(p, way, resolve);
+    const size = span ? `${span.w}×${span.h}` : "missing from the folder";
+    const z = p.z ?? 0;
+    const on = deep && span ? ` on ${z}${span.deep > 1 ? `–${z + span.deep - 1}` : ""}` : "";
+    const head = `${indent}${p.name} at ${p.x},${p.y}${on}:`;
+    if (isPartRef(p)) return [`${head} borrows ${p.use}.json, ${size}${tail}`];
     return [
-      `${indent}${p.name} at ${p.x},${p.y}: ${p.w}×${p.h}, ${p.frames.length} frame${p.frames.length === 1 ? "" : "s"}${tail}`,
+      `${head} ${size}, ${p.frames.length} frame${p.frames.length === 1 ? "" : "s"}${tail}`,
       ...body(p, `${indent}  `),
-      ...parts(p, `${indent}  `, resolve),
+      ...parts(p, `${indent}  `, resolve, way, deep),
     ];
   });
 }

@@ -9,6 +9,7 @@ import {
   type SpriteBody,
 } from "dab-core";
 
+import { peek } from "../peek.svelte";
 import { commitColours } from "./history.svelte";
 import { editor } from "./state.svelte";
 import { activeNode, allNodes, blocked } from "./tree.svelte";
@@ -52,10 +53,11 @@ export function handVariant(): string | null {
   return phase ? null : v;
 }
 
-/** The variant on screen: while playing, the showing cycle's phase under the
- *  play head, counted from the one picked — so stopping puts back the phase you
- *  were looking at, as it puts back the frame you were drawing. */
+/** The variant on screen: none while it is compared with the palette, and while playing, the
+ *  showing cycle's phase under the play head, counted from the one picked — so stopping puts
+ *  back the phase you were looking at, as it puts back the frame you were drawing. */
 export function shownVariant(): string | null {
+  if (peek.on) return null;
   const c = editor.playing ? cycleShowing() : null;
   if (!c || !editor.variant) return editor.variant;
   const from = c.phases.indexOf(editor.variant);

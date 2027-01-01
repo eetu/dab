@@ -450,6 +450,82 @@ describe("the dab MCP server", () => {
     expect(text).not.toContain("#1");
   });
 
+  describe("parts in depth", () => {
+    /** Two across, one high and two deep, the near half red. */
+    const SEAT: SpriteFile = {
+      ...{ name: "seat", w: 2, h: 1, palette: PAL, frames: [["A."]] },
+      slices: [{ frames: [["BB"]] }],
+    };
+    const empty = [".....", "....."];
+    const CAR: SpriteFile = {
+      ...{ name: "car", w: 5, h: 2, palette: { C: "#00ff00" }, frames: [empty] },
+      slices: Array.from({ length: 3 }, () => ({ frames: [["C....", "CCCCC"]] })),
+    };
+    let v: string;
+    const edit = async (tool: string, args: Record<string, unknown>) => {
+      const done = await call(tool, { file: "car", version: v, ...args });
+      if (!done.error) v = versionIn(done.text);
+      return done;
+    };
+    beforeEach(async () => {
+      await put("seat", SEAT);
+      await put("car", CAR);
+      v = versionIn((await call("read_sprite", { file: "car" })).text);
+    });
+
+    test("one put on a slice begins there, and is moved deeper and mirrored", async () => {
+      const add = { op: "add", use: "seat", name: "seat_l", x: 2, y: 0 };
+      expect((await edit("part", { ...add, node: "#1" })).text).toContain("new part is seat_l");
+      expect((await disk("car")).parts).toEqual([
+        { name: "seat_l", x: 2, y: 0, z: 1, use: "seat" },
+      ]);
+      expect((await call("read_sprite", { file: "car" })).text).toContain(
+        "seat_l at 2,0 on 1–2: borrows seat.json, 2×1",
+      );
+      const moved = await edit("move_part", { part: "seat_l", dz: 1, flip: "d" });
+      expect(moved.text).toContain("seat_l moved to 2,0 on slice 2");
+      expect(moved.text).toContain("seat_l flip d");
+      await edit("move_part", { part: "seat_l", z: 0, flip: "" });
+      expect((await disk("car")).parts).toEqual([{ name: "seat_l", x: 2, y: 0, use: "seat" }]);
+      expect((await edit("part", { ...add, node: "#9" })).text).toContain("no slice #9");
+    });
+
+    test("one lifted from a slice leaves it and begins there", async () => {
+      await edit("part", { op: "lift", name: "sill", node: "#2", x: 1, y: 1, w: 2, h: 1 });
+      const car = await disk("car");
+      expect(car.parts).toMatchObject([
+        { name: "sill", x: 1, y: 1, z: 2, w: 2, h: 1, frames: [["CC"]] },
+      ]);
+      expect(car.slices!.map((l) => l.frames[0][1])).toEqual(["CCCCC", "C..CC", "CCCCC"]);
+    });
+
+    test("the sprite is cut another way with its parts, in a batch that adds them too", async () => {
+      const ops = [
+        { tool: "part", args: { op: "add", use: "seat", x: 2, y: 0, node: "#1" } },
+        { tool: "slice", args: { op: "recut", stack: "down" } },
+      ];
+      const before = v;
+      expect((await edit("batch", { ops })).error).toBe(false);
+      const car = await disk("car");
+      // From above its first row is the back: the seat's far slice is a row before its near one.
+      expect([car.stack, car.parts]).toEqual(["down", [{ name: "seat", x: 2, y: 1, use: "seat" }]]);
+      const diff = await call("diff", { file: "car", from: before });
+      expect(diff.text).toContain("cut back → down; compared as it is cut now");
+    });
+
+    test("a slice is rendered with what the parts have there", async () => {
+      await edit("part", { op: "add", use: "seat", x: 2, y: 0, node: "#1" });
+      const shown = [];
+      for (const node of [undefined, "#1", "#2", "#3"]) {
+        const at = { file: "car", node, x: 2, y: 0, w: 1, h: 1, size: 64, backdrop: "none" };
+        const { content } = await call("render", at);
+        shown.push(content.find((c) => c.type === "image")!.data);
+      }
+      const [none, red, blue, behind] = shown;
+      expect([none === behind, new Set([none, red, blue]).size]).toEqual([true, 3]);
+    });
+  });
+
   test("a diff can be from what git has, which no server need have seen", async () => {
     await put("block", BLOCK);
     expect((await call("diff", { file: "block", from: "committed" })).text).toContain(
@@ -631,6 +707,101 @@ describe("the dab MCP server", () => {
     const s = await disk("sign");
     expect(s.frames[0]).toEqual([".B"]);
     expect(s.variants).toEqual({ night: {} });
+  });
+
+  describe("decals", () => {
+    /** A hull two slices deep with a hole in it, and a variant that is to rust. */
+    const hull = (): SpriteFile => ({
+      ...{ name: "hull", w: 4, h: 2, palette: PAL, variants: { rusted: { A: "#777777" } } },
+      frames: [["AAAA", "AB.A"]],
+      slices: [{ frames: [["AAAA", "AAAA"]] }],
+    });
+    const at = { file: "hull", frame: 0, variant: "rusted" };
+    let v: string;
+    const write = async (name: string, args: Record<string, unknown>) => {
+      const r = await call(name, { ...at, version: v, ...args });
+      if (!r.error) v = versionIn(r.text);
+      return r;
+    };
+    beforeEach(async () => {
+      await put("hull", hull());
+      v = versionIn((await call("read_sprite", { file: "hull" })).text);
+    });
+
+    test("are drawn in a colour of the variant's own, on it alone", async () => {
+      const added = await write("palette", { op: "add", ch: "r", hex: "#aa5500" });
+      expect(added.error).toBe(false);
+      const drawn = await write("set_pixels", {
+        pixels: [
+          [0, 0, "r"],
+          [2, 1, "r"],
+        ],
+      });
+      expect(drawn.text).toContain("hull.json in rusted: version");
+      expect(drawn.text).toContain("1 cell was where nothing is drawn, and skipped");
+      expect(drawn.text).toContain("decals: 1 cells in rusted");
+      const hole = await write("set_pixels", { pixels: [[2, 1, "r"]] });
+      expect(hole.error).toBe(true);
+      expect(hole.text).toContain("decals go only on what is");
+      await write("put_rows", { node: "#1", rows: ["..rr"], matte: true });
+      const s = await disk("hull");
+      expect(s.palette).toEqual(PAL);
+      expect(s.variants).toEqual({ rusted: { A: "#777777", r: "#aa5500" } });
+      expect([s.frames, s.slices![0].frames]).toEqual([hull().frames, hull().slices![0].frames]);
+      expect(s.decals).toEqual({ rusted: [["r...", "...."]] });
+      expect(s.slices![0].decals).toEqual({ rusted: [["..rr", "...."]] });
+
+      const outline = await call("read_sprite", { file: "hull" });
+      expect(outline.text).toContain(
+        "variant rusted: A #777777; its own r #aa5500; 3 cells of decals",
+      );
+      const read = { file: "hull", node: "#1", frames: [0], plain: true };
+      const own = await call("read_frame", { ...read, variant: "rusted" });
+      expect(own.text).toContain("..rr\n....");
+      expect(own.text).toContain("r #aa5500");
+      expect((await call("read_frame", read)).text).toContain("AAAA\nAAAA");
+    });
+
+    test("fill what is seen, on both halves, and come off with `.`", async () => {
+      await write("set_pixels", { pixels: [[1, 0, "B"]] });
+      await write("draw", { shape: "fill", x0: 2, y0: 0, ch: "B", mirror: ["left-right"] });
+      // Three cells round the corner; of their mirror images, the one under a decal stays.
+      expect((await disk("hull")).decals).toEqual({ rusted: [["BBBB", "B..B"]] });
+      const off = await write("put_rows", { rows: ["....", "...."] });
+      expect(off.text).toContain("decals: none");
+      expect(await disk("hull")).toEqual(hull());
+    });
+
+    test("go with their colour and their variant, and are told of in a diff", async () => {
+      await write("palette", { op: "add", hex: "#aa5500" });
+      const since = v;
+      const key = Object.keys((await disk("hull")).variants!.rusted).at(-1)!;
+      await write("set_pixels", { pixels: [[0, 0, key]] });
+      const told = await call("diff", { file: "hull", from: since });
+      expect(told.text).toContain("decals: 1 cells in rusted");
+      expect(told.text).toContain(`decals of rusted, frame 0: 1 cell, x 0–1, y 0–1 (.→${key} 1)`);
+
+      const { variant: _, ...drawing } = at;
+      const stray = await call("set_pixels", { ...drawing, version: v, pixels: [[1, 0, key]] });
+      expect(stray.error).toBe(true);
+      expect(stray.text).toContain(`${key} is a colour of rusted alone`);
+      const turned = await call("transform", {
+        ...{ file: "hull", version: v, op: "turn", frame: 0, degrees: 180 },
+      });
+      expect(turned.text).toContain("not turned: rusted has decals on frame 0");
+
+      await write("palette", { op: "remove", ch: key });
+      expect(await disk("hull")).toEqual(hull());
+      await write("set_pixels", { pixels: [[0, 0, "B"]] });
+      // Its last colour gone, the variant is there for its decals alone.
+      await write("palette", { op: "remove", ch: "A" });
+      expect((await disk("hull")).variants).toEqual({ rusted: {} });
+      await write("palette", { op: "remove" });
+      const s = await disk("hull");
+      expect([s.variants, s.decals]).toEqual([undefined, undefined]);
+      const gone = await write("set_pixels", { pixels: [[0, 0, "B"]] });
+      expect(gone.text).toContain("hull.json has no variant rusted; it has none");
+    });
   });
 
   test("a material is set, listed and refused when it is not a word", async () => {

@@ -97,4 +97,33 @@ describe("making parts", () => {
   test("nothing to lift is no part at all", () => {
     expect(liftPart(body(), "x", [[9, 9]])).toBeNull();
   });
+
+  test("lifted from a slice, a part begins there, and only that slice is cut", () => {
+    const deep = (): SpriteBody => ({
+      ...body(),
+      slices: [
+        {
+          frames: body().frames,
+          decals: {
+            night: [
+              ["A...", "...."],
+              ["....", "...."],
+            ],
+          },
+        },
+        { frames: body().frames },
+      ],
+    });
+    const { node } = liftPart(deep(), "nose", [[0, 0]], { cut: true, slice: 1 })!;
+    expect(node.parts).toMatchObject([
+      { name: "nose", x: 0, y: 0, z: 1, w: 1, h: 1, frames: [["A"], ["B"]] },
+    ]);
+    expect(node.parts![0]).toHaveProperty("decals", { night: [["A"], []] });
+    expect([node.frames, node.slices![1]]).toEqual([deep().frames, deep().slices![1]]);
+    expect(node.slices![0].frames).toEqual([
+      [".ABB", "AB.B"],
+      [".BAA", "B.BA"],
+    ]);
+    expect(liftPart(deep(), "nose", [[0, 0]], { slice: 3 })).toBeNull();
+  });
 });

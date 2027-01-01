@@ -572,6 +572,8 @@
     color: var(--halo-text-light);
   }
   .bad {
+    -webkit-user-select: text;
+    user-select: text;
     margin: 0;
     font-size: 0.7rem;
     line-height: 1.4;

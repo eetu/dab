@@ -227,14 +227,23 @@ test("a hidden slice stays as it is", () => {
 test("the row above the canvas counts what differs, and picks it slice by slice", async () => {
   open(car());
   await sleep(20);
-  expect(host.querySelector('[aria-label="Mirrored halves"]')).toBeNull();
+  const bar = host.querySelector('[aria-label="Mirrored halves"]')!;
+  const said = () => bar.textContent!.replace(/\s+/g, " ").trim();
+  const over = () =>
+    [...bar.querySelectorAll("[aria-pressed]")].map((b) => [b.ariaLabel, b.ariaPressed]);
+  expect([said(), over()]).toEqual([
+    "Mirror",
+    [
+      ["Left and right", "false"],
+      ["Top and bottom", "false"],
+      ["Front and back", "false"],
+    ],
+  ]);
   (host.querySelector('nav [aria-label="Mirror"]') as HTMLElement).click();
   await sleep(20);
-  const bar = host.querySelector('[aria-label="Mirrored halves"]')!;
-  const press = (label: string) =>
-    [...bar.querySelectorAll("button")].find((b) => b.textContent!.trim() === label)!.click();
-  expect(bar.textContent).toContain("1 cell differs");
-  press("1 cell differs");
+  expect(said()).toBe("1 cell differs Copy a half… Mirror");
+  expect(over()[2]).toEqual(["Front and back", "true"]);
+  bar.querySelector<HTMLElement>('[title^="Select the cells"]')!.click();
   await sleep(20);
   expect([...selection.cells.keys()]).toEqual(["3,1"]);
   expect(editor.path).toEqual([]);
@@ -245,9 +254,13 @@ test("the row above the canvas counts what differs, and picks it slice by slice"
   mirrorFrom("front", true);
   expect(rows(3)[1]).toBe(".RRGR.");
   await sleep(20);
-  expect(bar.textContent).toContain("alike");
+  expect(said()).toBe("alike Mirror");
+  const press = (label: string) =>
+    bar.querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click();
   press("Front and back");
   expect(halvesNow()).toEqual([]);
+  press("Top and bottom");
+  expect(halvesNow(), "on from here too").toEqual(["top-bottom"]);
 });
 
 test("its line is drawn where it is mirrored, and X turns it on and off", async () => {

@@ -20,7 +20,6 @@
     opposite,
     type SpriteFile,
     toJson,
-    uncuttable,
     usedFile,
     validateSprite,
   } from "dab-core";
@@ -32,6 +31,7 @@
   import ContextMenu from "./lib/ContextMenu.svelte";
   import DepthBar from "./lib/DepthBar.svelte";
   import { ask, confirmed, dialog } from "./lib/dialog.svelte";
+  import DockEdge from "./lib/DockEdge.svelte";
   import {
     beginDraft,
     draftChanged,
@@ -50,12 +50,13 @@
     asFiled,
     cancelPaste,
     cancelTurn,
-    changedChars,
     clearMarks,
     clearSelection,
     copySelection,
     cutSelection,
+    decalsNow,
     deleteSelection,
+    drawDecals,
     dropPaste,
     editor,
     endPerspective,
@@ -66,11 +67,12 @@
     history,
     holdingWork,
     inDepth,
+    letGoOfDecals,
     loadSprite,
+    looksApart,
     marks,
     newSprite,
     nextSide,
-    noNeighbours,
     nudgePart,
     nudgeSelection,
     pasteClipboard,
@@ -98,6 +100,7 @@
     turning,
     turnTo,
     undoEdit,
+    unturnable,
     usedBy,
     usePartInstead,
   } from "./lib/editor.svelte";
@@ -169,7 +172,7 @@
   import ResizeDialog from "./lib/ResizeDialog.svelte";
   import SegmentedControl from "./lib/SegmentedControl.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
-  import { face, fitView, isTurned, layNow, zoomIn, zoomOut } from "./lib/space.svelte";
+  import { face, fitView, isTurned, layNow, noBeside, zoomIn, zoomOut } from "./lib/space.svelte";
   import { backdrop, BACKDROPS, setBackdrop, type Theme, watchTheme } from "./lib/theme.svelte";
   import ToolRail from "./lib/ToolRail.svelte";
   import Voxels from "./lib/Voxels.svelte";
@@ -815,6 +818,20 @@
     say(`reverted to ${base.file ?? "the last saved state"} — undo takes it back`);
   }
 
+  /** Open the sprite that a part borrows. */
+  function onopensprite(name: string) {
+    const file = usedFile(
+      name,
+      here(),
+      entries.map((e) => e.file),
+    );
+    const entry = entries.find((e) => e.file === file);
+    if (entry) open(entry);
+    else say(`${name} is not in this folder`);
+  }
+
+  $effect(letGoOfDecals);
+
   /**
    * Promote a part into a sprite of its own, and point the part at it.
    *
@@ -1046,7 +1063,7 @@
       return;
     }
     if (key === "N" && inDepth()) {
-      const why = noNeighbours();
+      const why = noBeside();
       if (why) sayBad(why);
       else editor.neighbours = !editor.neighbours;
       return;
@@ -1093,8 +1110,12 @@
     }
     if (key === "c" && !e.altKey) {
       const look = handVariant();
-      if (changedChars().length) startPeek(e.code);
+      if (looksApart()) startPeek(e.code);
       else if (!e.repeat) sayBad(look ? `${look} has the palette's colours` : "no variant shown");
+      return;
+    }
+    if (key === "d") {
+      drawDecals(!decalsNow());
       return;
     }
     const tool = TOOLS.find((x) => x.key === e.key.toLowerCase());
@@ -1102,10 +1123,17 @@
       setTool(tool.id);
       return;
     }
-    // The arrows move the thing in hand: a marked block of pixels, or the
-    // selected part under the Move tool. With neither, they step frames.
+    // The arrows move the thing in hand, whatever the tool: a marked block of pixels, or else
+    // the picked parts.
     if (e.key.startsWith("Arrow")) {
       const step = e.shiftKey ? 10 : 1;
+      // With ⌥, the parts in hand in depth, away and back.
+      if (e.altKey && e.key !== "ArrowLeft" && e.key !== "ArrowRight") {
+        if (!inDepth() || !pickedPaths().length) return;
+        e.preventDefault();
+        nudgePart(0, 0, e.key === "ArrowUp" ? step : -step);
+        return;
+      }
       const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
       const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
       if (hasSelection()) {
@@ -1113,15 +1141,15 @@
         nudgeSelection(dx, dy);
         return;
       }
-      if (editor.tool === "move" && pickedPaths().length) {
+      if (pickedPaths().length) {
         e.preventDefault();
         nudgePart(dx, dy);
         return;
       }
-      // Frame stepping on the arrows too, for the thumb that is already there.
-      if (e.key === "ArrowLeft") editor.frame = Math.max(0, editor.frame - 1);
-      if (e.key === "ArrowRight")
-        editor.frame = Math.min(activeNode().frames.length - 1, editor.frame + 1);
+      say(
+        "nothing selected to move" +
+          (activeNode().frames.length > 1 ? ", and frames step with , and ." : ""),
+      );
       return;
     }
     // View keys, as in nib: 0 fits, +/− step the zoom.
@@ -1345,7 +1373,7 @@
     () => (editor.side === editor.cut.side ? null : editor.side),
     keptSides,
     (side) => {
-      if (!uncuttable(editor.sprite)) turnTo(side);
+      if (!unturnable()) turnTo(side);
     },
   );
 
@@ -1461,19 +1489,20 @@
           {folder ? `Folder: ${folder.name}` : "Open folder…"}
         </button>
       {/if}
-      <!-- Only while there is something to throw away, and only when there is
-           somewhere to throw it back to. Undo is the answer within a session;
-           this is the answer after a reload, when the draft came back and the
-           undo stack did not. -->
-      {#if savedName || (editor.dirty && !saveState)}
-        <button
-          onclick={revert}
-          disabled={!savedName}
-          title={savedName ? `Back to ${savedName}` : "It has never been written"}
-        >
-          Revert
-        </button>
-      {/if}
+      <!-- Greyed while there is nothing to throw away, or nowhere to throw it back
+           to. Undo is the answer within a session; this is the answer after a
+           reload, when the draft came back and the undo stack did not. -->
+      <button
+        onclick={revert}
+        disabled={!savedName}
+        title={savedName
+          ? `Back to ${savedName}`
+          : editor.dirty && !saveState
+            ? "Never saved: nothing to go back to"
+            : "No change since it was opened"}
+      >
+        Revert
+      </button>
       <button onclick={() => (exporting = true)} title="A PNG of this frame, or a GIF of the run">
         Export…
       </button>
@@ -1531,16 +1560,7 @@
       onnew={startNew}
       onopendraft={(id) => void openDraftById(id)}
       ondiscarddraft={(id) => void discardDraft(id)}
-      onopensprite={(name) => {
-        const file = usedFile(
-          name,
-          here(),
-          entries.map((e) => e.file),
-        );
-        const entry = entries.find((e) => e.file === file);
-        if (entry) open(entry);
-        else say(`${name} is not in this folder`);
-      }}
+      {onopensprite}
     />
   {/if}
 
@@ -1552,7 +1572,11 @@
   <!-- Across, under the canvas: a timeline is horizontal and a rail is not. The
        animations are lanes inside it, under the frames they name. -->
   {#if showing("dock")}
-    <div class="dock"><Frames /></div>
+    {@const open = !panels.folded.frames}
+    <div class="dock" style:height={open ? `min(${panels.dock}px, 70dvh)` : null}>
+      {#if open}<DockEdge />{/if}
+      <Frames {onopensprite} ondetach={detach} />
+    </div>
   {/if}
 
   <!-- Subject: what you are working on — the sprite or part in hand and its
@@ -1579,6 +1603,14 @@
       <span class="afloat" data-testid="afloat">
         Floating
         <button title="Leave the paste here" onclick={dropPaste}>Drop</button>
+      </span>
+    {/if}
+    {#if decalsNow()}
+      <span class="afloat">
+        Drawing only in {decalsNow()}
+        <button title="Draw in every variant again (D)" onclick={() => drawDecals(false)}>
+          Stop
+        </button>
       </span>
     {/if}
     <span class="msg" class:bad={editor.statusBad}>{editor.status}</span>
@@ -1644,8 +1676,16 @@
 <HelpDialog open={helpOpen} onclose={closeHelp} onexample={openExample} />
 
 <style>
+  /* A drag here draws, turns or moves something, and is not to take the labels it passes over with it.
+     What is there to be copied says so itself: an input, an error, the help. */
   :global(body) {
     margin: 0;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  :global(:is(input, textarea)) {
+    -webkit-user-select: text;
+    user-select: text;
   }
   .app {
     height: 100dvh;
@@ -1759,18 +1799,24 @@
   }
   .dock {
     grid-area: dock;
+    position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
-    align-content: start;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    box-sizing: border-box;
     padding: 0.6rem 0.75rem;
     border-top: 1px solid var(--halo-border);
     background: var(--halo-bg-light);
-    /* Bounded, and its own scroller: a sprite with thirty frames must not push
-       the canvas off the top of the window. */
-    max-height: 40dvh;
-    overflow-y: auto;
     min-width: 0;
+  }
+  /* As high as the dock whatever is in it: the timeline scrolls, and its heading stays. */
+  .dock > :global(section) {
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+    min-height: 0;
+  }
+  .dock > :global(section > .body) {
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
   }
   .status {
     grid-area: status;
@@ -1794,6 +1840,8 @@
   /* Refusals and failures in the error colour — "not saved" must not read with
      the same weight as "opened car.json". */
   .msg.bad {
+    -webkit-user-select: text;
+    user-select: text;
     color: var(--halo-error);
   }
   .chrome {

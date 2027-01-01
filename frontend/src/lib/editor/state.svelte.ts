@@ -116,6 +116,9 @@ export const editor = $state({
    * edit to the sprite and the undo stack keeps holding whole sprites.
    */
   path: [] as string[],
+  /** The slice looked at with `part` in hand, `n` from `side`, once it is another than the part begins
+   *  on. Read by `stageSlice`, and only while both still hold. */
+  looked: null as { part: string; side: Side; n: number } | null,
   /**
    * Which frame every other node shows, and which are hidden while drawing.
    * Both are editor state and neither is written to the file: a part's frame is
@@ -155,6 +158,9 @@ export const editor = $state({
    *  palette itself. A recoloured sprite has to be viewable in each of its
    *  colourways, since that is what a consumer will draw. */
   variant: null as string | null,
+  /** The variant whose decals the tools draw, or null for the drawing every variant shares. It
+   *  counts only while that variant is shown (`decalsNow`). */
+  decals: null as string | null,
   /** Which named run the play head is walking, or null for the whole strip. */
   animation: null as string | null,
   status: "" as string,

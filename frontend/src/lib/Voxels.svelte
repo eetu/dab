@@ -3,49 +3,35 @@
   // voxel — turned to be looked at from any side; the question a column of slices
   // cannot answer is what they make. Only a sprite with slices has one, and it shows
   // the frame on the strip, since a frame is still a moment. A panel of the Subject column, because
-  // it is a view of the subject: the whole of it, as playing shows the whole, whatever
-  // part is in hand. It follows every stroke, variant and hidden part as it lands.
+  // it is a view of the subject: the whole of it, as playing shows the whole, with the
+  // part in hand seen through what is before it. It follows every stroke, variant and hidden part as it lands.
   // Drag in it to turn it, double-click to look square on; it zooms and pans as the
   // canvas does, and turns about what is in the middle, so a detail zoomed in on
-  // stays in sight from every side. Cut across, it shows its inside, where a hole through its
-  // skin or a wall that stops short is seen as no one slice shows it. The cut is moved by its
-  // dashed line or the slider, and unless the eye is shut it is what is drawn on: the canvas turns
-  // to the side it is cut from, and the slice it is at is the one in hand.
-  import Eye from "@lucide/svelte/icons/eye";
-  import EyeOff from "@lucide/svelte/icons/eye-off";
+  // stays in sight from every side. The slice the canvas is at is outlined in it, and dragged to go to
+  // another. Cut open there, it shows its inside, where a hole through its skin or a wall that stops
+  // short is seen as no one slice shows it. There is one cut, the canvas's, so what sets it is above the
+  // canvas (`DepthBar.svelte`) and not in here.
   import Maximize from "@lucide/svelte/icons/maximize";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
-  import {
-    depthOf,
-    sideOfWay,
-    sliceFrom,
-    sliceOf,
-    slicePath,
-    uncuttable,
-    type Way,
-  } from "dab-core";
-  import { untrack } from "svelte";
+  import { depthOf } from "dab-core";
 
-  import { editor, selectNode, turnTo } from "./editor.svelte";
+  import CutLine from "./CutLine.svelte";
+  import { editor } from "./editor.svelte";
   import { twoFingers, zoomAndPan } from "./gestures";
   import IconButton from "./IconButton.svelte";
   import Panel from "./Panel.svelte";
-  import { panels, setCutInHand, setVoxelOrbit } from "./panels.svelte";
-  import SegmentedControl from "./SegmentedControl.svelte";
+  import { panels, setVoxelOrbit } from "./panels.svelte";
   import SelectionBox from "./SelectionBox.svelte";
-  import { voxelsNow, wayNow } from "./space.svelte";
+  import { partNow, sectionNow, space, voxelsNow } from "./space.svelte";
   import { viewport } from "./viewport.svelte";
   import {
     fitOf,
-    layersOf,
     type Look,
     moved,
     type Orbit,
-    planeOf,
     renderVoxels,
-    type Section,
-    stepOf,
     surfaceAt,
+    throughTo,
     WHOLE,
     zoomed,
   } from "./voxels";
@@ -59,78 +45,20 @@
   let panning = $state(false);
   /** How closely it is looked at: the document's, so another one opens whole. */
   let look = $state.raw<Look>(WHOLE);
-  /** Where it is cut across, if it is. */
-  let cut = $state.raw<Section | null>(null);
   $effect(() => {
     void editor.opened;
-    untrack(() => {
-      look = WHOLE;
-      cut = null;
-    });
+    look = WHOLE;
   });
-
-  /** Moved, it takes the slice it is at in hand; another slice in hand, it goes there. */
-  function cutAt(at: number) {
-    if (!cut) return;
-    cut = { face: cut.face, at };
-    if (!inHand) return;
-    const n = sliceFrom(editor.sprite, editor.side, at);
-    selectNode(n ? slicePath(n) : []);
-  }
-  const way = $derived(wayNow());
-  /** The slice in hand, as the cut counts them. */
-  const drawn = $derived.by(() => {
-    const n = editor.path.length ? sliceOf(editor.path) : 0;
-    return n === null ? null : sliceFrom(editor.sprite, editor.side, n);
-  });
-  $effect(() => {
-    const at = drawn;
-    untrack(() => {
-      if (cut && inHand && at !== null) cut = { face: cut.face, at };
-    });
-  });
-  /** Drawn from another side, it is cut from there too. */
-  $effect(() => {
-    const face = way;
-    untrack(() => {
-      if (cut && panels.cutInHand) cut = { face, at: drawn ?? 0 };
-    });
-  });
-
-  function togetherOrNot() {
-    if (!section) return;
-    const { face, at } = section;
-    setCutInHand(!inHand);
-    if (!inHand && panels.cutInHand) turnTo(sideOfWay(face));
-    cutAt(at);
-  }
-
-  const CUTS: { id: Way | "whole"; label: string; hint: string }[] = [
-    { id: "whole", label: "Whole", hint: "Whole sprite" },
-    { id: "back", label: "Front", hint: "Cut from the front" },
-    { id: "down", label: "Top", hint: "Cut from the top" },
-    { id: "left", label: "Side", hint: "Cut from the side" },
-  ];
 
   /** Radians a pixel dragged; and how far over or under it may be looked at. */
   const TURN = 0.012;
   const TOP = 1.5;
-  /** The least a layer is on the picture for the cut to follow the pointer, px; nearer to straight
-   *  on, up and down move it, so many px a layer. */
-  const LEAST = 2;
-  const STRAIGHT = 8;
   /** The closest look, px a voxel. */
   const CLOSEST = 48;
 
   const voxels = $derived(voxelsNow());
-  const layers = $derived(cut ? layersOf(voxels, cut.face) : 0);
-  /** The cut, where there still is a layer: slices may have been taken out since. */
-  const section = $derived(cut && { ...cut, at: Math.min(cut.at, layers - 1) });
-  /** Whether the cut goes along the slices as they are drawn now, so its layer is one of them. */
-  const alongSlices = $derived(cut?.face === way);
-  /** Why the canvas cannot be turned to the cut, if it cannot. */
-  const stuck = $derived(alongSlices ? null : uncuttable(editor.sprite));
-  const inHand = $derived(panels.cutInHand && alongSlices);
+  /** Where it is cut across, if it is: the canvas's own cut. */
+  const section = $derived(space.cut ? sectionNow() : null);
   const orbit = $derived(turning?.now ?? panels.voxels);
   const side = $derived(Math.max(1, Math.floor(room)));
   const fit = $derived(fitOf(voxels, side));
@@ -140,7 +68,9 @@
     const el = canvas;
     if (!el) return;
     if (el.width !== side) el.width = el.height = side;
-    const picture = renderVoxels(voxels, orbit, side, scale, look.at, section);
+    const seen = (v: typeof voxels) => renderVoxels(v, orbit, side, scale, look.at, section);
+    const part = partNow();
+    const picture = part ? throughTo(seen(voxels), seen(part), panels.clear) : seen(voxels);
     el.getContext("2d")?.putImageData(picture, 0, 0);
   });
 
@@ -211,50 +141,6 @@
     turning = null;
   }
 
-  /** The way the cut goes on the picture a layer on, px. */
-  const step = $derived.by((): [number, number] => {
-    if (!cut) return [0, 0];
-    const [x, y] = stepOf(orbit, cut.face).map((c) => c * scale);
-    return Math.hypot(x, y) < LEAST ? [0, -STRAIGHT] : [x, y];
-  });
-  const CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
-  const cursor = $derived(
-    CURSORS[Math.round(Math.atan2(step[1], step[0]) / (Math.PI / 4) + 4) % 4],
-  );
-
-  let sliding = $state.raw<{ x: number; y: number; at: number; by: [number, number] } | null>(null);
-  function slide(e: PointerEvent) {
-    if (e.button !== 0 || !section) return;
-    sliding = { x: e.clientX, y: e.clientY, at: section.at, by: step };
-    try {
-      (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    } catch {
-      /* a synthetic pointer: the drag still tracks, it just isn't captured */
-    }
-  }
-  function slideOn(e: PointerEvent) {
-    if (!sliding || !section) return;
-    const { x, y, at, by } = sliding;
-    const gone = (e.clientX - x) * by[0] + (e.clientY - y) * by[1];
-    const to = Math.round(at + gone / (by[0] ** 2 + by[1] ** 2));
-    const layer = Math.max(0, Math.min(layers - 1, to));
-    if (layer !== section.at) cutAt(layer);
-  }
-
-  /** Cut from `face`: at the slice in hand if it is one of those, else through the middle. */
-  function cutFrom(face: Way | "whole") {
-    if (face === "whole") {
-      cut = null;
-      return;
-    }
-    const at = (face === way && drawn) || Math.floor(layersOf(voxels, face) / 2);
-    cut = { face, at };
-    if (panels.cutInHand && !stuck && face !== way) turnTo(sideOfWay(face));
-    cutAt(at);
-  }
-
-  const wayName = (face: Way) => CUTS.find((c) => c.id === face)?.label.toLowerCase();
-
   function squareOn() {
     pivot();
     setVoxelOrbit({ yaw: 0, pitch: 0 });
@@ -294,67 +180,8 @@
       ></canvas>
       <svg viewBox={`${-side / 2} ${-side / 2} ${side} ${side}`} width={side} aria-hidden="true">
         <SelectionBox {orbit} at={look.at} {scale} />
-        {#if section}
-          {@const points = planeOf(voxels, orbit, look.at, section)
-            .map((p) => p.map((c) => c * scale))
-            .join(" ")}
-          <polygon class="line" class:sliding {points} />
-          <!-- Wide enough to take hold of; the slider says the same to a keyboard. -->
-          <polygon
-            class="hold"
-            role="presentation"
-            data-testid="voxels-cut"
-            {points}
-            style:cursor
-            onpointerdown={slide}
-            onpointermove={slideOn}
-            onpointerup={() => (sliding = null)}
-            onpointercancel={() => (sliding = null)}
-            {...gestures}
-          >
-            <title>Drag to move the cut</title>
-          </polygon>
-        {/if}
+        <CutLine {orbit} at={look.at} {scale} {...gestures} />
       </svg>
-    </div>
-    <div class="cut">
-      <SegmentedControl
-        label="Cross-section"
-        options={CUTS}
-        value={cut?.face ?? "whole"}
-        fill
-        onchange={(id) => cutFrom(id as Way | "whole")}
-      />
-      {#if section}
-        <label>
-          <input
-            type="range"
-            min="0"
-            max={layers - 1}
-            value={section.at}
-            aria-label="Cut position"
-            oninput={(e) => cutAt(Number(e.currentTarget.value))}
-          />
-          <output title={alongSlices ? "Slice at the cut" : "Layer at the cut"}>
-            {alongSlices && section.at ? "#" : ""}{section.at}
-          </output>
-          <IconButton
-            size="sm"
-            ghost
-            label="Draw at the cut"
-            hint={stuck
-              ? `Cannot turn to the ${wayName(section.face)}: ${stuck}`
-              : alongSlices
-                ? "Draw on the slice at the cut"
-                : `Turn to the ${wayName(section.face)} and draw at the cut`}
-            active={inHand}
-            disabled={!!stuck}
-            onclick={togetherOrNot}
-          >
-            {#if inHand}<Eye size={13} />{:else}<EyeOff size={13} />{/if}
-          </IconButton>
-        </label>
-      {/if}
     </div>
   </Panel>
 {/if}
@@ -375,52 +202,11 @@
   canvas.hand {
     cursor: grab;
   }
-  /* The plane it is cut in, over the picture. */
+  /* What is outlined, over the picture. */
   .art > :global(*) {
     grid-area: 1 / 1;
   }
   svg {
     pointer-events: none;
-  }
-  polygon {
-    fill: none;
-    stroke-linejoin: round;
-  }
-  .line {
-    stroke: var(--halo-accent);
-    stroke-width: 1;
-    stroke-dasharray: 4 3;
-  }
-  .line:has(+ .hold:hover),
-  .line.sliding {
-    stroke-width: 2;
-  }
-  .hold {
-    pointer-events: stroke;
-    stroke: transparent;
-    stroke-width: 14;
-    touch-action: none;
-  }
-  .cut {
-    display: grid;
-    gap: 0.3rem;
-    margin-top: 0.4rem;
-  }
-  .cut label {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  .cut input {
-    flex: 1;
-    min-width: 0;
-    accent-color: var(--halo-accent);
-  }
-  output {
-    min-width: 1.6rem;
-    text-align: right;
-    font-size: 0.72rem;
-    font-variant-numeric: tabular-nums;
-    color: var(--halo-text-muted);
   }
 </style>
