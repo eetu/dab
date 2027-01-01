@@ -20,6 +20,8 @@
     /** The swatch this belongs to, or null when nothing is being picked. */
     at: DOMRect | null;
     value: string;
+    /** Whose colour this is, when that could be one of two. */
+    label?: string;
     /**  is true at the START of a gesture: a drag through a hundred hues
      *  is one edit, so only its first value may open an undo entry — the same
      *  rule a paint stroke follows. */
@@ -27,7 +29,7 @@
     onclose: () => void;
   };
 
-  let { at, value, onchange, onclose }: Props = $props();
+  let { at, value, label, onchange, onclose }: Props = $props();
 
   let hsv = $state<Hsv>({ h: 0, s: 0, v: 0 });
   let alpha = $state(255);
@@ -39,6 +41,8 @@
 
   const W = 232;
   const PAD = 8;
+  /** How high the popover stands, for which side of the swatch has room. */
+  const H = $derived(label ? 270 : 250);
 
   // Opening reads the colour once. After that the markers own it, so dragging
   // through grey or black does not lose the hue you were working in.
@@ -53,7 +57,7 @@
   const shown = $derived(withAlpha(rgb, alpha));
 
   const x = $derived(at ? Math.max(PAD, Math.min(at.left, vw - W - PAD)) : 0);
-  const y = $derived(at ? (at.bottom + 250 > vh ? Math.max(PAD, at.top - 250) : at.bottom + 6) : 0);
+  const y = $derived(at ? (at.bottom + H > vh ? Math.max(PAD, at.top - H) : at.bottom + 6) : 0);
 
   function emit(fresh: boolean) {
     text = shown;
@@ -103,6 +107,7 @@
       e.stopPropagation();
     }}
   >
+    {#if label}<p>{label}</p>{/if}
     <!-- Saturation across, value down, over the hue underneath. -->
     <div
       class="sv"
@@ -196,6 +201,11 @@
   }
   .pop:focus-visible {
     outline: none;
+  }
+  p {
+    margin: 0;
+    font-size: 0.72rem;
+    color: var(--halo-text-muted);
   }
   .sv {
     position: relative;

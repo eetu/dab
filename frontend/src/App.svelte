@@ -50,6 +50,7 @@
     asFiled,
     cancelPaste,
     cancelTurn,
+    changedChars,
     clearMarks,
     clearSelection,
     copySelection,
@@ -60,6 +61,7 @@
     endPerspective,
     flattenedNode,
     gesture,
+    handVariant,
     hasSelection,
     history,
     holdingWork,
@@ -143,6 +145,7 @@
     UNDERLAYS,
   } from "./lib/panels.svelte";
   import { closePartDialog, partDialog } from "./lib/partdialog.svelte";
+  import { endPeek, peekKeyUp, startPeek } from "./lib/peek.svelte";
   import {
     clearDraft,
     forgetSaved,
@@ -885,8 +888,9 @@
   }
 
   function keydown(e: KeyboardEvent) {
-    const t = e.target as HTMLElement;
-    if (t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || t?.isContentEditable) return;
+    // A Mac says nothing of a letter let go while ⌘ is down.
+    if (e.metaKey) endPeek();
+    if (typing(e.target) && (e.target as HTMLInputElement).type !== "checkbox") return;
     // A dialog owns the keyboard outright. Each handles its own Escape/Enter and
     // stops propagation from inside its box — this is the backstop for a key
     // pressed while focus has wandered to the page, so `b` cannot switch tools
@@ -1085,6 +1089,12 @@
     }
     if (key === "m") {
       selectHere();
+      return;
+    }
+    if (key === "c" && !e.altKey) {
+      const look = handVariant();
+      if (changedChars().length) startPeek(e.code);
+      else if (!e.repeat) sayBad(look ? `${look} has the palette's colours` : "no variant shown");
       return;
     }
     const tool = TOOLS.find((x) => x.key === e.key.toLowerCase());
@@ -1368,7 +1378,12 @@
   });
 </script>
 
-<svelte:window oncontextmenu={contextmenu} onkeydown={keydown} />
+<svelte:window
+  oncontextmenu={contextmenu}
+  onkeydown={keydown}
+  onkeyup={peekKeyUp}
+  onblur={endPeek}
+/>
 
 <div
   class="app"

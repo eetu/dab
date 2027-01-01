@@ -24,11 +24,19 @@ Notable changes to `@anarkisti/dab`. The format follows
   another slice cuts there, as does dragging the slice's outline; _Cut at this slice_ above the canvas
   shows the whole sprite again. A drag beside the cut turns the sprite.
 - ⇧T turns to the opposite side.
+- **Hold C to compare a variant with the palette.** The palette's own colours slide out over half of
+  each swatch that differs, for as long as C, or the button above the swatches, is held.
 - **A dashed box shows the selection in 3D**, on the canvas and in the 3D panel: one slice thick, or
   through all of them.
 
 ### Changed
 
+- **While a variant is shown, the palette shows and edits the variant's colours**, so the swatch
+  you picked is the colour you paint. A strip at a swatch's right edge is the palette's own colour,
+  and unticking _Own colour in_ under the swatches goes back to it. The second list of colours under
+  Variants is gone.
+- A new variant follows the palette until you change a colour in it, rather than starting as a copy.
+  For a variant made before, _Drop colours that match the palette_ in its ⋯ does the same.
 - **Turning a sprite no longer changes its file.** The file keeps its slices from one side, and
   their names, whichever side you draw on, so a diff shows only what was drawn. _Slice the file from
   the top_ (or the front, or the right) in the sprite's ⋯ changes that side, as `recut` does over MCP.

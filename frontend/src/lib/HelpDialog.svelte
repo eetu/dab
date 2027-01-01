@@ -21,6 +21,7 @@
     ["⇧N", "Show the slices either side"],
     ["M / ⇧M", "Select on this slice · through every slice"],
     ["X", "Mirror"],
+    ["C (hold)", "Compare the variant's colours with the palette's"],
     ["⇧K / ⌥K", "Hide the marks · clear them, or bring them back"],
     ["Space-drag / ⌘-wheel", "Pan · zoom (0 fits, + and − step)"],
     ["⌘B / ⌘⌥B / ⌘J", "Show or hide the left panel, the right panel, the frames"],
@@ -88,8 +89,13 @@
       </p>
       <h3>Colours</h3>
       <p>
-        A variant recolours the sprite without redrawing it. For colours that rotate during
-        playback, such as water or lights, Shift-click a run of swatches and choose
+        A variant recolours the sprite without redrawing it. While a variant is shown, the palette
+        shows and edits the variant's colours. A strip at a swatch's right edge is the palette's own
+        colour; hold C to compare the two.
+      </p>
+      <p>
+        For colours that rotate during playback, such as water or lights, Shift-click a run of
+        swatches and choose
         <em>Cycle these</em>. A colour can also name a material, such as rubber or steel, for the
         game to use.
       </p>

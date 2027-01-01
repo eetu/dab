@@ -171,6 +171,12 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   `refreshCycles` — and a palette edit that drops or renames a character carries
   it through every variant, or the file fails to load. The play head walks frames
   and phases together, so a single frame whose colours cycle plays.
+- **While a variant is shown, the palette panel is that variant** (`handVariant`): a swatch shows what
+  the canvas paints, and a colour changed there is the variant's (`recolour`). The palette's own colour is a
+  strip at the swatch's edge, only where the two differ (`changedChars`), and slides out while C is held
+  (`peek.svelte.ts`). A second list of colours for the variant put the ring of the colour in hand on one the
+  canvas was not painting. What is about the characters themselves (add, remove, rename, order, material,
+  sending to parts) stays the palette's, and so does a cycle on screen, whose colours are worked out.
 - **Which frame a part shows is runtime state, not authored state.** Shown
   frames, visibility and the previewed variant are editor state and are never
   written; a door that has fallen off is the consumer not drawing that part.

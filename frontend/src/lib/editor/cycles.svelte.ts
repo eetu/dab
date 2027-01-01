@@ -35,6 +35,23 @@ export function cycleShowing(): Cycle | null {
   return null;
 }
 
+/**
+ * The variant the palette shows and edits: the one on screen, when it was made by hand.
+ *
+ * Null while a cycle's phase is on screen, whose colours are worked out from the palette's, so
+ * the palette is what there is to edit. A node without a variant of that name still counts: it
+ * is drawn in its palette's colours, and gets the variant with the first one changed.
+ */
+export function handVariant(): string | null {
+  const v = editor.variant;
+  if (!v) return null;
+  const node = activeNode();
+  const phase = node.variants?.[v]
+    ? cyclesOf(node).some((c) => c.phases.includes(v))
+    : cycleShowing() !== null;
+  return phase ? null : v;
+}
+
 /** The variant on screen: while playing, the showing cycle's phase under the
  *  play head, counted from the one picked — so stopping puts back the phase you
  *  were looking at, as it puts back the frame you were drawing. */

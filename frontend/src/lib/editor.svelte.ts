@@ -30,6 +30,7 @@ export {
 export {
   addCycle,
   cycleShowing,
+  handVariant,
   removeCycle,
   renameCycle,
   reverseCycle,
@@ -221,8 +222,12 @@ export {
 export { pickUnlike } from "./editor/unlike";
 export {
   addVariant,
+  changedChars,
   clearVariantColour,
+  dropMatching,
   duplicateVariant,
+  matchingChars,
+  recolour,
   removeVariant,
   renameVariant,
   setVariantColour,
