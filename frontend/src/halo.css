@@ -15,6 +15,9 @@
  * -------------------------------------------------------------------- */
 
 :root {
+  /* `only`: a browser is not to darken the page by itself, or a sprite's colours would be off. */
+  color-scheme: only dark;
+
   /* Colors — dark (the default) */
   --halo-body: #0f0f0f;
   --halo-bg-main: #252525;
@@ -49,6 +52,8 @@
 }
 
 :root[data-theme="light"] {
+  color-scheme: only light;
+
   --halo-body: #f0f0f0;
   --halo-bg-main: #ffffff;
   --halo-bg-light: #fbfbfb;
