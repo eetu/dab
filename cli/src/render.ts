@@ -4,6 +4,7 @@ import {
   composite,
   encodePng,
   flattenSprite,
+  type FlattenView,
   groupBox,
   type Pose,
   type SpriteBody,
@@ -22,20 +23,11 @@ export const BACKDROP = "#3a3a3a";
 /** Between the cells of a strip, so art that reaches its edge stays apart. */
 export const GUTTER = "#1c1c1c";
 
-/** A node with its parts baked in, every frame, in a colourway — the picture
- *  the editor's canvas shows, at a `slice` of the sprite. `box` is where it sits in the node's coordinates
- *  (parts may reach past the node's own edges). */
-export function assembled(
-  node: SpriteBody,
-  resolve: (name: string) => SpriteBody | null,
-  variant?: string | null,
-  slice = 0,
-): { body: SpriteBody; box: Box } {
-  const flat = flattenSprite(node, { resolve, variant, slice });
-  return {
-    body: { w: flat.w, h: flat.h, palette: flat.palette, frames: flat.frames },
-    box: groupBox(node, resolve),
-  };
+/** A node with its parts baked in, as `view` has it: the picture the editor's canvas shows. `box` is
+ *  where it sits in the node's coordinates (parts may reach past the node's own edges). */
+export function assembled(node: SpriteBody, view: FlattenView): { body: SpriteBody; box: Box } {
+  const { added: _, ...body } = flattenSprite(node, view);
+  return { body, box: groupBox(node, view.resolve) };
 }
 
 /** `w × h` cells of a body from (x, y) in its own grid; what falls outside it

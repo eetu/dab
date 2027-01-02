@@ -1,8 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   animationFrames,
+  type FlattenView,
+  flipPart,
   isPartRef,
   levelOf,
+  moveParts,
   type Resolve,
   sliceOf,
   type SpriteBody,
@@ -11,8 +14,8 @@ import { z } from "zod";
 
 import { assembled, backdrop, columns, crop, GUTTER, type Placed, png, solid } from "../render";
 import { fail, type Store } from "../store";
-import { checkFrame, findNode, parseNode, where } from "../text";
-import { arg, guard, type Result } from "./common";
+import { checkFrame, findNode, findPart, parseNode, where } from "../text";
+import { arg, flip, guard, type Result } from "./common";
 
 const look = {
   variant: z.string().optional().describe("A colourway to draw in (a variant or cycle phase name)"),
@@ -41,6 +44,100 @@ function variantsIn(n: SpriteBody, resolve: Resolve): Set<string> {
   return out;
 }
 
+/** What a part is shown doing in a picture, in place of what the file says. */
+const pose = z
+  .array(
+    z.object({
+      part: z
+        .string()
+        .min(1)
+        .describe('The part\'s path from the node rendered, e.g. "doorL" or "doorL/handle"'),
+      dx: z.number().int().optional(),
+      dy: z.number().int().optional(),
+      dz: z.number().int().optional().describe("Slices further back"),
+      flip: flip.optional(),
+      frame: arg.frame.optional().describe("The frame it shows"),
+      animation: z
+        .string()
+        .optional()
+        .describe("Or the animation of its own that it plays, a step for each picture"),
+      hide: z.boolean().optional().describe("Leave it out, with the parts on it"),
+    }),
+  )
+  .optional()
+  .describe(
+    "Parts shown moved, mirrored, on another frame or not at all: for the picture only, nothing is " +
+      "written. A part not named is as in the file",
+  );
+
+/** `node` as posed, how a flatten is to see it, and what to say of it. */
+function posed(
+  node: SpriteBody,
+  label: string,
+  poses: z.infer<typeof pose>,
+  resolve: Resolve,
+): { node: SpriteBody; view: FlattenView; said: string } {
+  const shows = new Map<string, (step: number) => number>();
+  const away = new Set<string>();
+  const said: string[] = [];
+  let next = node;
+  for (const p of poses ?? []) {
+    const path = parseNode(p.part);
+    const key = path.join("/");
+    const part = findPart(node, label, path);
+    const [dx, dy, dz] = [p.dx ?? 0, p.dy ?? 0, p.dz ?? 0];
+    next = moveParts(next, [path], dx, dy, dz);
+    if (p.flip !== undefined) next = flipPart(next, path, p.flip || undefined);
+    if (p.hide) away.add(key);
+    const body = isPartRef(part) ? resolve(part.use) : part;
+    const named = where(label, path);
+    if (p.frame !== undefined && p.animation !== undefined)
+      fail(`${named} shows a \`frame\` or plays an \`animation\`, not both`);
+    if (body && p.frame !== undefined) {
+      const { frame } = p;
+      checkFrame(body, named, frame);
+      shows.set(key, () => frame);
+    }
+    if (body && p.animation !== undefined) {
+      const run = runOf(body, named, p.animation);
+      shows.set(key, (step) => run[step % run.length]);
+    }
+    said.push(
+      `${key} ${
+        [
+          p.hide && "left out",
+          (dx || dy || dz) && `moved ${dx},${dy}${dz ? ` and ${dz} slices` : ""}`,
+          p.flip !== undefined && (p.flip ? `flip ${p.flip}` : "as it is drawn"),
+          p.frame !== undefined && `on frame ${p.frame}`,
+          p.animation !== undefined && `playing ${p.animation}`,
+        ]
+          .filter(Boolean)
+          .join(", ") || "as it is"
+      }`,
+    );
+  }
+  return {
+    node: next,
+    view: {
+      resolve,
+      frameOf: (path, _, frame, step) => shows.get(path.join("/"))?.(step) ?? frame,
+      hidden: (path) => path.some((_, i) => away.has(path.slice(0, i + 1).join("/"))),
+    },
+    said: said.length ? `posed for the picture: ${said.join("; ")}` : "",
+  };
+}
+
+/** The frames of an animation, or a refusal that says which there are. */
+function runOf(owner: SpriteBody, label: string, name: string): number[] {
+  const names = Object.keys(owner.animations ?? {});
+  return (
+    animationFrames(owner, name) ??
+    fail(
+      `${label} has no animation ${name}; ${names.length ? `it has: ${names.join(", ")}` : "it has none"}`,
+    )
+  );
+}
+
 const image = (data: string, caption: string): Result => ({
   content: [
     { type: "image", data, mimeType: "image/png" },
@@ -55,7 +152,9 @@ export function registerLook(server: McpServer, store: Store) {
       description:
         "Look at a node as the editor draws it — parts baked in — as a PNG. One frame, several, or " +
         "an animation's run laid out as a strip (left to right, then down). x/y/w/h crop to a " +
-        "region in the node's pixels. For checking shape and colour; read_frame is for coordinates.",
+        "region in the node's pixels. `pose` shows its parts moved, on other frames or left out without " +
+        "writing it: to look at a door open or the pieces flying apart before moving anything. For " +
+        "checking shape and colour; read_frame is for coordinates.",
       inputSchema: {
         file: arg.file,
         node: arg.node,
@@ -68,6 +167,7 @@ export function registerLook(server: McpServer, store: Store) {
         y: z.number().int().optional(),
         w: z.number().int().min(1).optional(),
         h: z.number().int().min(1).optional(),
+        pose,
         ...look,
       },
     },
@@ -79,13 +179,7 @@ export function registerLook(server: McpServer, store: Store) {
       let frames = a.frames ?? [0];
       if (a.animation) {
         // A level plays the sprite's animations.
-        const owner = levelOf(path) !== null ? loaded.sprite : node;
-        const names = Object.keys(owner.animations ?? {});
-        frames =
-          animationFrames(owner, a.animation) ??
-          fail(
-            `${label} has no animation ${a.animation}; ${names.length ? `it has: ${names.join(", ")}` : "it has none"}`,
-          );
+        frames = runOf(levelOf(path) !== null ? loaded.sprite : node, label, a.animation);
       }
       for (const f of frames) checkFrame(node, label, f);
       const resolve = await store.resolver(loaded);
@@ -97,7 +191,10 @@ export function registerLook(server: McpServer, store: Store) {
           `nothing in ${label} has a variant ${a.variant}; ${names.length ? `there is: ${names.join(", ")}` : "there are none"}`,
         );
       }
-      const { body, box } = assembled(whole, resolve, a.variant, sliceOf(path) ?? 0);
+      const slice = sliceOf(path) ?? 0;
+      const shown = posed(whole, slice ? loaded.file : label, a.pose, resolve);
+      const view = { ...shown.view, frames, variant: a.variant, slice };
+      const { body, box } = assembled(shown.node, view);
       const rx = a.x ?? box.x;
       const ry = a.y ?? box.y;
       const rw = a.w ?? box.x + box.w - rx;
@@ -115,11 +212,11 @@ export function registerLook(server: McpServer, store: Store) {
       const placed: Placed[] = [];
       if (back && frames.length > 1)
         placed.push({ pose: { body: solid(W, H, GUTTER), frame: 0 }, x: 0, y: 0 });
-      frames.forEach((f, i) => {
+      frames.forEach((_, i) => {
         const x = (i % cols) * (rw + 1);
         const y = Math.floor(i / cols) * (rh + 1);
         if (back) placed.push({ pose: { body: solid(rw, rh, back), frame: 0 }, x, y });
-        placed.push({ pose: { body: cell, frame: f }, x, y });
+        placed.push({ pose: { body: cell, frame: i }, x, y });
       });
       const out = await png(placed, W, H, a.size);
       const what = a.animation
@@ -131,6 +228,7 @@ export function registerLook(server: McpServer, store: Store) {
           `${label}${a.variant ? ` in ${a.variant}` : ""}: ${what}`,
           frames.length > 1 && `${cols} across, left to right then down`,
           `each ${rw}×${rh} cells from (${rx},${ry}) in the node's pixels, at ×${out.scale}: ${out.px[0]}×${out.px[1]} px`,
+          shown.said,
         ]
           .filter(Boolean)
           .join("; "),
@@ -143,8 +241,8 @@ export function registerLook(server: McpServer, store: Store) {
     {
       description:
         "Several sprites side by side at ONE scale, standing on a common baseline — to check that " +
-        "sizes agree (a deer beside a fox beside a desk). Each entry names its file, and optionally " +
-        "node, frame and variant.",
+        "sizes agree (a deer beside a fox beside a desk), or one sprite in several poses. Each entry " +
+        "names its file, and optionally node, frame, variant and pose.",
       inputSchema: {
         sprites: z
           .array(
@@ -153,6 +251,7 @@ export function registerLook(server: McpServer, store: Store) {
               node: arg.node,
               frame: arg.frame.optional(),
               variant: look.variant,
+              pose,
             }),
           )
           .min(1)
@@ -180,8 +279,10 @@ export function registerLook(server: McpServer, store: Store) {
           checkFrame(node, label, frame);
           const resolve = await store.resolver(loaded);
           const whole = sliceOf(path) === null ? node : loaded.sprite;
-          const { body } = assembled(whole, resolve, s.variant, sliceOf(path) ?? 0);
-          return { label, frame, body };
+          const slice = sliceOf(path) ?? 0;
+          const shown = posed(whole, slice ? loaded.file : label, s.pose, resolve);
+          const view = { ...shown.view, frames: [frame], variant: s.variant, slice };
+          return { label, frame, body: assembled(shown.node, view).body, said: shown.said };
         }),
       );
       const H = Math.max(...items.map((i) => i.body.h));
@@ -193,9 +294,10 @@ export function registerLook(server: McpServer, store: Store) {
       const lines: string[] = [];
       let x = 0;
       for (const [k, i] of items.entries()) {
-        placed.push({ pose: { body: i.body, frame: i.frame }, x, y: H - i.body.h });
+        placed.push({ pose: { body: i.body, frame: 0 }, x, y: H - i.body.h });
         lines.push(
-          `${k + 1}. ${i.label} frame ${i.frame}: ${i.body.w}×${i.body.h}, x ${x}–${x + i.body.w - 1}`,
+          `${k + 1}. ${i.label} frame ${i.frame}: ${i.body.w}×${i.body.h}, x ${x}–${x + i.body.w - 1}` +
+            (i.said && `, ${i.said}`),
         );
         x += i.body.w + gap;
       }

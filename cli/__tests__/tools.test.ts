@@ -140,3 +140,74 @@ describe("part lift from seeds", () => {
     expect((await lift({ x: 0, ...seed(0) })).text).toContain("a lift takes a rectangle");
   });
 });
+
+describe("posed renders", () => {
+  /** What a render's picture is of, in the sprite's own pixels, one pixel a cell. */
+  const look = async (args: object) => {
+    const { content, text, error } = await call("render", { file: "car", size: 64, ...args });
+    const png = content.find((c) => c.type === "image")?.data;
+    return { png, text, error };
+  };
+  const car = (parts: object[], frames = [["AAAA", "...."]]): SpriteFile =>
+    ({ name: "car", w: 4, h: 2, palette: PAL, frames, parts }) as SpriteFile;
+  const door = {
+    ...{ name: "door", x: 0, y: 1, w: 2, h: 1, palette: PAL },
+    frames: [["B."], ["BB"]],
+    animations: { open: [1, 0] },
+  };
+  const knob = { name: "knob", x: 0, y: 0, w: 1, h: 1, palette: PAL, frames: [["A"]] };
+
+  test("show a part moved, mirrored, on a frame or left out, and write nothing", async () => {
+    const poses = [
+      [{ dx: 2 }, { ...door, x: 2 }],
+      [{ flip: "h" }, { ...door, flip: "h" }],
+      [{ frame: 1 }, { ...door, frames: [["BB"]], animations: undefined }],
+      [{ hide: true }, { ...door, frames: [[".."]], animations: undefined }],
+    ] as const;
+    for (const [pose, same] of poses) {
+      await put("car", car([same]));
+      const wanted = await look({});
+      await put("car", car([door]));
+      const before = await look({});
+      const shown = await look({ pose: [{ part: "door", ...pose }] });
+      expect(shown.png).toBe(wanted.png);
+      expect(shown.png).not.toBe(before.png);
+      expect(shown.text).toContain("posed for the picture: door ");
+      expect(await disk("car")).toEqual(car([door]));
+    }
+  });
+
+  test("play a part's own animation, a step a picture", async () => {
+    await put("car", car([door]));
+    const played = await look({ frames: [0, 0], pose: [{ part: "door", animation: "open" }] });
+    const frames = [["AAAA", "...."], ["AAAA", "...."]]; // prettier-ignore
+    await put("car", car([{ ...door, frames: [["BB"], ["B."]] }], frames));
+    expect(played.png).toBe((await look({ frames: [0, 1] })).png);
+  });
+
+  test("leave out what is on a part that is", async () => {
+    await put("car", car([{ ...door, parts: [knob] }]));
+    const gone = await look({ pose: [{ part: "door", hide: true }] });
+    await put("car", car([]));
+    expect(gone.png).toBe((await look({})).png);
+  });
+
+  test("say what there is where a pose asks for what there is not", async () => {
+    await put("car", car([door]));
+    const refused = async (pose: object) =>
+      (await look({ pose: [{ part: "door", ...pose }] })).text;
+    expect(await refused({ part: "roof" })).toContain("has no part roof; its parts: door");
+    expect(await refused({ frame: 7 })).toContain("car.json › door has 2 frames, 0–1");
+    expect(await refused({ animation: "shut" })).toContain("no animation shut; it has: open");
+    expect(await refused({ frame: 1, animation: "open" })).toContain("not both");
+  });
+
+  test("stand side by side in a lineup", async () => {
+    await put("car", car([door]));
+    const pose = [{ part: "door", dx: 1, dy: -1 }];
+    const both = await call("render_lineup", { sprites: [{ file: "car" }, { file: "car", pose }] });
+    expect(both.text).toContain(
+      "2. car.json frame 0: 4×2, x 6–9, posed for the picture: door moved 1,-1",
+    );
+  });
+});

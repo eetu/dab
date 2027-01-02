@@ -24,6 +24,19 @@ describe("flatten", () => {
     expect(flat.frames[0]).toEqual([`AAA${y}`, "AAAA"]);
   });
 
+  test("bakes the frames asked for, in their order, a part told which of them it is", () => {
+    const lamp = { ...body(["R"], { R: "#ff0000", G: "#00ff00" }), frames: [["R"], ["G"]] };
+    const two = { ...body(["A."], { A: "#0000ff" }), frames: [["A."], [".."]] };
+    const parts = [{ name: "lamp", x: 1, y: 0, ...lamp }];
+    const frameOf = (path: string[], _: unknown, frame: number, step: number) =>
+      path.length ? step % 2 : frame;
+    const flat = flattenSprite({ ...two, parts }, { frames: [0, 0, 1], frameOf });
+    const [R, G] = ["#ff0000", "#00ff00"].map((c) =>
+      Object.keys(flat.palette).find((ch) => flat.palette[ch] === c),
+    );
+    expect(flat.frames).toEqual([[`A${R}`], [`A${G}`], [`.${R}`]]);
+  });
+
   test("draw order holds: behind parts under the grid, the rest over it", () => {
     const flat = flattenSprite(
       body(["A.."], { A: "#ff0000" }, [

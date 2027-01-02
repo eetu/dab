@@ -1,6 +1,7 @@
 import { cutOf, NOTHING, type Resolve, solidIn, spanOf, type Spot, wayOf } from "./cuts.ts";
 import {
   depthOf,
+  type Flip,
   isPartRef,
   levelOf,
   type Part,
@@ -123,6 +124,21 @@ export function moveParts<T extends SpriteBody>(
     }));
   }
   return next;
+}
+
+/** A part mirrored so where it stands, or for undefined as it is drawn. */
+export function flipPart<T extends SpriteBody>(
+  s: T,
+  path: readonly string[],
+  flip: Flip | undefined,
+): T {
+  const name = path[path.length - 1];
+  return withNode(s, path.slice(0, -1), (n) => ({
+    ...n,
+    parts: n.parts?.map((p) =>
+      p.name === name ? placed(p, { x: p.x, y: p.y, slice: p.z ?? 0 }, flip) : p,
+    ),
+  }));
 }
 
 /** Where a part goes in its parent's draw order: steps nearer the front or the back, or all

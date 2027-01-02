@@ -4,6 +4,7 @@ import {
   isPartRef,
   LEVEL,
   nodeAt,
+  type Part,
   SLICE,
   type SpriteBody,
   TRANSPARENT,
@@ -59,6 +60,18 @@ export function findNode(sprite: SpriteBody, file: string, path: readonly string
     node = part;
   }
   return node;
+}
+
+/** The part a path names, a borrowed one too, or a refusal that says what parts there are. */
+export function findPart(sprite: SpriteBody, file: string, path: readonly string[]): Part {
+  const parent = findNode(sprite, file, path.slice(0, -1));
+  const name = path[path.length - 1];
+  const part = parent.parts?.find((p) => p.name === name);
+  if (part) return part;
+  const names = (parent.parts ?? []).map((p) => p.name);
+  fail(
+    `${where(file, path.slice(0, -1))} has no part ${name}; ${names.length ? `its parts: ${names.join(", ")}` : "it has none"}`,
+  );
 }
 
 export function checkFrame(node: SpriteBody, label: string, frame: number): void {

@@ -16,6 +16,7 @@ import {
   dropVariantColour,
   duplicateFrame,
   flipBody,
+  flipPart,
   gridAt,
   isPaletteKey,
   levelOf,
@@ -52,12 +53,11 @@ import {
   stackSlices,
   TRANSPARENT,
   uncuttable,
-  withNode,
 } from "dab-core";
 import { z } from "zod";
 
 import { fail, type Store } from "../store";
-import { checkFrame, checkVariant, findNode, ownerOf, parseNode, where } from "../text";
+import { checkFrame, checkVariant, findNode, findPart, ownerOf, parseNode, where } from "../text";
 import { arg, flip, guard, type Plan, registerWrite, say } from "./common";
 
 const hex = z.string().describe("#rrggbb, or #rrggbbaa to see through it");
@@ -562,25 +562,12 @@ export function registerEdit(server: McpServer, store: Store) {
       fn: (s, { label }) => {
         const p = parseNode(a.part);
         if (levelOf(p) !== null) fail("a level has no placement to move");
-        const parent = findNode(s, label, p.slice(0, -1));
-        const name = p[p.length - 1];
-        const placed = parent.parts?.find((q) => q.name === name);
-        if (!placed) {
-          const names = (parent.parts ?? []).map((q) => q.name);
-          fail(
-            `${where(label, p.slice(0, -1))} has no part ${name}; ${names.length ? `its parts: ${names.join(", ")}` : "it has none"}`,
-          );
-        }
+        const placed = findPart(s, label, p);
         const dx = a.x !== undefined ? a.x - placed.x : (a.dx ?? 0);
         const dy = a.y !== undefined ? a.y - placed.y : (a.dy ?? 0);
         const dz = a.z !== undefined ? a.z - (placed.z ?? 0) : (a.dz ?? 0);
         const moved = moveParts(s, [p], dx, dy, dz);
-        if (a.flip === undefined) return moved;
-        const mirrored = a.flip || undefined;
-        return withNode(moved, p.slice(0, -1), (n) => ({
-          ...n,
-          parts: n.parts!.map((q) => (q.name === name ? { ...q, flip: mirrored } : q)),
-        }));
+        return a.flip === undefined ? moved : flipPart(moved, p, a.flip || undefined);
       },
     }),
   );
@@ -607,14 +594,7 @@ export function registerEdit(server: McpServer, store: Store) {
       fn: (s, { label }) => {
         const p = parseNode(a.part);
         if (levelOf(p) !== null) fail("a level has no place among parts");
-        const parent = findNode(s, label, p.slice(0, -1));
-        const name = p[p.length - 1];
-        if (!parent.parts?.some((q) => q.name === name)) {
-          const names = (parent.parts ?? []).map((q) => q.name);
-          fail(
-            `${where(label, p.slice(0, -1))} has no part ${name}; ${names.length ? `its parts: ${names.join(", ")}` : "it has none"}`,
-          );
-        }
+        findPart(s, label, p);
         return orderPart(s, p, a.to, a.steps);
       },
     }),
@@ -676,13 +656,7 @@ export function registerEdit(server: McpServer, store: Store) {
         // Taking a part away is an edit to the tree above it: planned on the sprite.
         return {
           fn: (s, { label }) => {
-            const parent = findNode(s, label, path.slice(0, -1));
-            if (!parent.parts?.some((p) => p.name === path.at(-1))) {
-              const names = (parent.parts ?? []).map((p) => p.name).join(", ") || "none";
-              fail(
-                `${where(label, path.slice(0, -1))} has no part ${path.at(-1)}; its parts: ${names}`,
-              );
-            }
+            findPart(s, label, path);
             return removeParts(s, [path]);
           },
         };
