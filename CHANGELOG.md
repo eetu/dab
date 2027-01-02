@@ -6,6 +6,11 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- The bundled `hono`, `@hono/node-server` and `fast-uri` are updated to versions without known
+  vulnerabilities.
+
 ## [0.3.0] - 2027-01-02
 
 ### Added

@@ -60,5 +60,6 @@ has the browser profile or the folder.
 
 ## Reporting
 
-dab is a personal project. Please report a vulnerability privately to the maintainer
-rather than in a public issue.
+dab is a personal project. Please report a vulnerability through
+[GitHub's private report form](https://github.com/eetu/dab/security/advisories/new) rather
+than in a public issue.
