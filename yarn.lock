@@ -408,12 +408,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lucide/svelte@npm:^1.94.0":
-  version: 1.94.0
-  resolution: "@lucide/svelte@npm:1.94.0"
+"@lucide/svelte@npm:^1.96.0":
+  version: 1.96.0
+  resolution: "@lucide/svelte@npm:1.96.0"
   peerDependencies:
     svelte: ^5
-  checksum: 10/24841fc143efb9d8b78538ea8e99132eb5c72d448427b60930c4c5280ccd862264f478e1058d6cc34a414ead4c85198e92c934df3e607cd1be97f4a7740e9a81
+  checksum: 10/412cac2598fe067d85f3b88762b7ff2507a3f34b528b40f0e3c99e59187d1e6a3d341a90bcd0efff5458cdb02c97abcdcdb66a8656e6c70c5e4153f44c229b82
   languageName: node
   linkType: hard
 
@@ -601,16 +601,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sveltejs/vite-plugin-svelte@npm:^7.3.3":
-  version: 7.3.3
-  resolution: "@sveltejs/vite-plugin-svelte@npm:7.3.3"
+"@sveltejs/vite-plugin-svelte@npm:^7.4.0":
+  version: 7.4.0
+  resolution: "@sveltejs/vite-plugin-svelte@npm:7.4.0"
   dependencies:
     obug: "npm:^3.0.0"
     vitefu: "npm:^1.1.2"
   peerDependencies:
     svelte: ^5.46.4
     vite: ^8.0.0-beta.7 || ^8.0.0
-  checksum: 10/5736924e0257d1d1dad138cd3534269ebe5fd1de5f9846f4246c84800414b8dd5195858c77cfd3739509b9c0221937b4ef9bd373200ba37f004c1a1c8b5f5dbe
+  checksum: 10/73bf128f059e93de818d50d270ed07734ec40bd90c934f095eac61548bc75a47f120fe6dae99886fed0b33334d57abb68981e2f726efbdae070db2f90933745f
   languageName: node
   linkType: hard
 
@@ -1214,8 +1214,8 @@ __metadata:
   resolution: "dab-frontend@workspace:frontend"
   dependencies:
     "@anarkisti/eslint-config": "npm:^1.0.0"
-    "@lucide/svelte": "npm:^1.94.0"
-    "@sveltejs/vite-plugin-svelte": "npm:^7.3.3"
+    "@lucide/svelte": "npm:^1.96.0"
+    "@sveltejs/vite-plugin-svelte": "npm:^7.4.0"
     "@types/node": "npm:^26.6.12"
     "@vitest/browser-playwright": "npm:^5.1.2"
     dab-core: "workspace:*"
@@ -1224,7 +1224,7 @@ __metadata:
     prettier: "npm:^3.10.3"
     prettier-plugin-svelte: "npm:^4.2.0"
     svelte: "npm:^5.63.0"
-    svelte-check: "npm:^4.8.1"
+    svelte-check: "npm:^4.8.2"
     typescript: "npm:^6.0.2"
     vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
@@ -3131,9 +3131,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"svelte-check@npm:^4.8.1":
-  version: 4.8.1
-  resolution: "svelte-check@npm:4.8.1"
+"svelte-check@npm:^4.8.2":
+  version: 4.8.2
+  resolution: "svelte-check@npm:4.8.2"
   dependencies:
     "@jridgewell/trace-mapping": "npm:^0.3.25"
     "@sveltejs/load-config": "npm:^0.2.4"
@@ -3146,7 +3146,7 @@ __metadata:
     typescript: ^5.0.0 || ^6.0.0 || ^7.1.0
   bin:
     svelte-check: bin/svelte-check
-  checksum: 10/408fc69e4cb4d6909da721a48fd1e28677e011f4aff7ce92b4ec7047a501461b05aac21f1cfb400f0fcac77414540a0211b857927f46c37f254099f488ae80cd
+  checksum: 10/d179626f49587e14a1736c15074bef1364a849186a85cf2213804e399a98981e5d3db237d345291333c19d7c9fe2916b9b1d9e971049d651895458058e49b4b9
   languageName: node
   linkType: hard
 
