@@ -393,7 +393,7 @@ test("a part's row under the frames has the part's menu", async () => {
   expect(menu.title).toBe("door");
   closeMenu();
   const cel = app.host.querySelector(".timeline .cel");
-  expect([...(await menuOf(cel)).keys()]).toEqual(names);
+  expect([...(await menuOf(cel)).keys()].slice(1), "after the cell's own").toEqual(names);
 });
 
 test("a swatch's menu opens the picker, and a colour used on any slice is in use", async () => {

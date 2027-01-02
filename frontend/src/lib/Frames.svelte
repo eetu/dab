@@ -30,9 +30,11 @@
     appendToAnimation,
     beginTurn,
     bodyPath,
+    celStep,
     duplicateFrame,
     editor,
     frameOf,
+    letGoOfCel,
     moveAnimation,
     moveFrame,
     nodeName,
@@ -47,6 +49,7 @@
     rewind,
     selectNode,
     setAnimationFrames,
+    setCel,
     setPlaying,
     shownFrame,
     stepOf,
@@ -55,7 +58,7 @@
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
   import { landing } from "./landing";
-  import { type MenuItem, openMenu } from "./menu.svelte";
+  import { type MenuItem, openMenu, thenMenu } from "./menu.svelte";
   import Panel from "./Panel.svelte";
   import { panels, toggleFold } from "./panels.svelte";
   import { type PartFiles, partItems } from "./partmenu.svelte";
@@ -105,6 +108,44 @@
   function drawCel(t: Track, frame: number) {
     selectNode(t.path);
     if (!t.borrowed) editor.frame = frame;
+  }
+
+  /** Why a part at a frame of the strip has no step of its own to change. */
+  function noStep(t: Track, i: number): string {
+    if (t.borrowed) return "it is another sprite's";
+    if (!editor.animation) return "no animation selected";
+    return stepOf(i) < 0 ? `not in ${editor.animation}` : "on every frame";
+  }
+
+  /** A cell's own verbs, before its part's: which frame the part shows there. */
+  function celMenu(e: MouseEvent, t: Track, i: number, shown: number) {
+    const name = t.path.join("/");
+    const at = celStep(t.path, i);
+    const count = t.node?.frames.length ?? 0;
+    const pick = () =>
+      thenMenu(
+        at ? `${name} at frame ${i + 1} of ${at.name}` : `${name} on every frame`,
+        Array.from({ length: count }, (_, f) => ({
+          label: `Frame ${f + 1}`,
+          hint: f === shown ? "shown now" : undefined,
+          picture: { node: t.node!, frame: f, base: t.path },
+          run: () => setCel(t.path, i, f),
+        })),
+        shown,
+      );
+    openMenu(e, name, [
+      {
+        label: at ? "Show another frame here…" : "Hold one frame…",
+        hint: count < 2 ? "it has only one" : at ? at.name : noStep(t, i),
+        disabled: count < 2,
+        run: pick,
+      },
+      ...(typeof editor.shown[pathKey(t.path)] === "number"
+        ? [{ label: "Stop holding", run: () => letGoOfCel(t.path) }]
+        : []),
+      { kind: "separator" },
+      ...partItems(t.path, files),
+    ]);
   }
 
   /** Which grid row each lane sits on: a sequenced one takes two. Counted
@@ -606,11 +647,12 @@
               class:hidden={!!editor.hidden[pathKey(t.path)]}
               style:grid-column={i + 2}
               style:grid-row={row}
-              title={t.borrowed ? `${name} borrows another sprite` : `${name}, frame ${f + 1}`}
+              title={(t.borrowed ? `${name} borrows another sprite` : `${name}, frame ${f + 1}`) +
+                ". Right-click to show another"}
               onpointerenter={() => (linked = i)}
               onpointerleave={() => (linked === i ? (linked = null) : null)}
               onclick={() => drawCel(t, f)}
-              oncontextmenu={(e) => openMenu(e, t.path.join("/"), partItems(t.path, files))}
+              oncontextmenu={(e) => celMenu(e, t, i, f)}
             >
               {#if t.node}
                 <Thumbnail

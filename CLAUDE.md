@@ -269,6 +269,10 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   shorter strip). Clicking a cell selects that part at that frame, which is
   how you get to the one leg pose you want to redraw; the canvas keeps the
   whole subject, the strip then the part's own frames. It folds away.
+  A cell's menu says which frame the part shows there (`setCel`): a step of the animation the part plays,
+  so an edit of the file, and one of its own is begun from what it shows if it has none. Its run is written
+  out as long as the sprite's first, or a part that goes round twice would change in two places. Where it
+  plays none there is no step to write, and the part is held, which is the editor's alone.
 - **Every frame operation remaps animations.** An animation left pointing past the end of a
   shortened strip is a file that fails validation the next time it is opened —
   the same surprise `removeColour` avoids by erasing the pixels it orphans.

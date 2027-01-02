@@ -74,6 +74,9 @@ Notable changes to `@anarkisti/dab`. The format follows
 - **Lift a piece from a point**, over MCP: `part` `lift` takes `seeds`, and lifts only what touches them,
   followed through the frames. In core: `pieceIn`.
 - Over MCP, `palette` adds or recolours several colours in one call with `colours`.
+- **Choose which frame a part shows**: right-click its cell under the frames and pick from pictures of its
+  frames. With an animation selected, only that frame of it changes, for that part alone. With none, the
+  part is held at the frame you pick until you choose _Stop holding_.
 - **A dashed box shows the selection in 3D**, on the canvas and in the 3D panel: one slice thick, or
   through all of them.
 

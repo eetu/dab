@@ -1,9 +1,9 @@
-import { animationFrames, type SpriteBody } from "dab-core";
+import { animationFrames, isPartRef, type SpriteBody, withNode } from "dab-core";
 
 import { cycleShowing } from "./cycles.svelte";
-import { commitShared } from "./history.svelte";
+import { commit, commitShared } from "./history.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, frameNow } from "./tree.svelte";
+import { activeNode, frameNow, frameOf, partAt, pathKey, stepOf } from "./tree.svelte";
 
 // An animation is a named run of frame indices on one node. A strip that is an
 // animation in one place and a set of states in another can then say which is
@@ -129,3 +129,47 @@ export function appendToAnimation(name: string, at: number = frameNow()) {
   const list = activeNode().animations?.[name];
   if (list) setAnimationFrames(name, [...list, at]);
 }
+
+// ---------- what a part shows at a frame of the strip ----------
+
+/** The animation a part plays while the strip is at `frame`, and the step it is at: the one chosen for
+ *  it, or the one selected, which it may have none of its own for. Null where it plays none: nothing is
+ *  selected, `frame` is not in it, the part is held at a frame, or its animations are another sprite's. */
+export function celStep(path: readonly string[], frame: number) {
+  const part = partAt(path);
+  const want = editor.shown[pathKey(path)];
+  const chosen = typeof want === "string" && want.startsWith("play:");
+  const name = chosen ? want.slice("play:".length) : want === undefined ? editor.animation : null;
+  const step = stepOf(frame);
+  return part && !isPartRef(part) && name && step >= 0 ? { name, step } : null;
+}
+
+/** Show frame `own` of a part while the strip is at `frame`. That is a step of the animation it plays,
+ *  written out as long as the one selected, so that no other step changes. Where it plays none, it is
+ *  held at `own` on every frame, which is the editor's alone. */
+export function setCel(path: readonly string[], frame: number, own: number) {
+  const part = partAt(path);
+  const at = celStep(path, frame);
+  if (!part || isPartRef(part) || !at) {
+    editor.shown[pathKey(path)] = own;
+    return;
+  }
+  const run = part.animations?.[at.name] ?? [];
+  const steps = animationRun();
+  const next = Array.from({ length: Math.max(run.length, steps.length) }, (_, k) =>
+    run.length ? run[k % run.length] : frameOf(path, part, steps[k], k),
+  );
+  if (next[at.step] === own) return;
+  next[at.step] = own;
+  commit(
+    withNode(editor.sprite, path, (n) => ({
+      ...n,
+      animations: { ...n.animations, [at.name]: next },
+    })),
+  );
+}
+
+/** Let a part play along again. */
+export const letGoOfCel = (path: readonly string[]) => {
+  delete editor.shown[pathKey(path)];
+};

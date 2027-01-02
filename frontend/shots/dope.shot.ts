@@ -55,3 +55,20 @@ test("a walker with two legs as parts, a row each under the strip", async () => 
   expect(numbers).toEqual(["4", "4"]);
   await rig.shot("71-dope-sheet");
 });
+
+test("the menu of a cell, and the frames to pick from", async () => {
+  const rig = await open(SPRITES.car());
+  onTestFinished(() => rig.stop());
+  loadSprite(walker(), "walker.json");
+  editor.animation = "walk";
+  await rig.settle(200);
+  const cel = rig.host.querySelectorAll(".timeline .cel")[10];
+  const { left, top } = cel.getBoundingClientRect();
+  const at = { bubbles: true, cancelable: true, clientX: left + 20, clientY: top + 10 };
+  cel.dispatchEvent(new MouseEvent("contextmenu", at));
+  await rig.settle(80);
+  await rig.shot("72-cell-menu");
+  await rig.click(".menu button");
+  expect(rig.host.querySelectorAll(".menu canvas")).toHaveLength(4);
+  await rig.shot("73-cell-frames");
+});
