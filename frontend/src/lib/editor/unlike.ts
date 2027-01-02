@@ -4,6 +4,7 @@ import { selectNode } from "./document.svelte";
 import { halvesNow, mirrorNode, mirrorPath, unlikeNow } from "./halves";
 import { cellsNow, dropFloat, setSelection } from "./selection.svelte";
 import { editor } from "./state.svelte";
+import { sliceWord } from "./tree.svelte";
 
 /**
  * Select the cells here that are not alike on both halves, or, if they are what is selected, those
@@ -40,6 +41,8 @@ export function pickUnlike() {
   const n = new Set(by.get(to)!.map(String)).size;
   const cells = n === 1 ? "1 cell" : `${n} cells`;
   editor.status =
-    other === undefined ? `${cells} not alike` : `${cells} of slice ${to} not as on slice ${other}`;
+    other === undefined
+      ? `${cells} not alike`
+      : `${cells} of ${sliceWord()} ${to} not as on ${sliceWord()} ${other}`;
   editor.statusBad = false;
 }

@@ -112,7 +112,7 @@ let source: {
 
 /** Why a selection through every slice is not turned: the colours a turn adds are found one
  *  grid at a time. */
-export const ONE_SLICE = "one slice turns at a time (⇧M)";
+export const ONE_SLICE = "one layer turns at a time (⇧M)";
 
 /** Open the mode on the selection, or on the whole active node. */
 export function beginTurn(whole: boolean) {

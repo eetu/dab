@@ -63,6 +63,53 @@ function shifted<T extends SpriteBody>(s: T, w: number, h: number, dx: number, d
   });
 }
 
+/** A line of a grid: a row across it, or a column down it. */
+export type Line = "row" | "column";
+
+/** Every grid of `s` with its lines so, each the line it was or null for an empty one, and each part
+ *  on the line `goes` says. */
+function relined<T extends SpriteBody>(
+  s: T,
+  line: Line,
+  order: readonly (number | null)[],
+  goes: (at: number) => number,
+): T {
+  const across = line === "column";
+  const empty = TRANSPARENT.repeat(s.w);
+  const move = (frames: string[][]) =>
+    frames.map((rows) => {
+      // A variant with nothing of its own on a frame has no rows there.
+      if (!rows.length) return rows;
+      if (!across) return order.map((i) => (i === null ? empty : rows[i]));
+      return rows.map((row) => order.map((i) => (i === null ? TRANSPARENT : row[i])).join(""));
+    });
+  return patch(mapAllGrids(s, move), {
+    [across ? "w" : "h"]: order.length,
+    parts: s.parts?.map((p) => (across ? { ...p, x: goes(p.x) } : { ...p, y: goes(p.y) })),
+  });
+}
+
+const linesOf = (s: SpriteBody, line: Line) =>
+  Array.from({ length: line === "row" ? s.h : s.w }, (_, i): number | null => i);
+
+/** A line put in before line `at` (after the last, `at` their count), through every frame and slice:
+ *  empty, or a copy of line `like`. What was there and beyond moves on by one, as do parts that
+ *  begin there. */
+export function addLine<T extends SpriteBody>(s: T, line: Line, at: number, like?: number): T {
+  const lines = linesOf(s, line);
+  if (at < 0 || at > lines.length || (like !== undefined && !(like in lines))) return s;
+  lines.splice(at, 0, like ?? null);
+  return relined(s, line, lines, (i) => (i < at ? i : i + 1));
+}
+
+/** Line `at` taken out of every frame and slice; the only one stays. */
+export function removeLine<T extends SpriteBody>(s: T, line: Line, at: number): T {
+  const lines = linesOf(s, line);
+  if (!(at in lines) || lines.length === 1) return s;
+  lines.splice(at, 1);
+  return relined(s, line, lines, (i) => (i > at ? i - 1 : i));
+}
+
 export const getPixel = (frame: string[], x: number, y: number): string =>
   frame[y]?.[x] ?? TRANSPARENT;
 

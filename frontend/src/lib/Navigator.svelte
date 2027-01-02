@@ -228,7 +228,7 @@
               {/if}
             </span>
             <span class="shot">
-              <Thumbnail node={e.sprite} frame={0} assembly height="1.4rem" />
+              <Thumbnail node={e.sprite} frame={0} whole height="1.4rem" />
             </span>
             <span class="name">{e.sprite.name}</span>
             <small>{meta(e)}</small>
@@ -320,7 +320,7 @@
               >
                 <span class="twist" aria-hidden="true"></span>
                 <span class="shot">
-                  <Thumbnail node={d.sprite} frame={0} assembly height="1.4rem" />
+                  <Thumbnail node={d.sprite} frame={0} whole height="1.4rem" />
                 </span>
                 <span class="name">{d.sprite.name}</span>
                 {#if d.changed}<span class="dirty" title="Unsaved changes">•</span>{/if}

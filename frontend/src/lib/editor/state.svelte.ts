@@ -79,7 +79,7 @@ export const TOOL_GROUPS: ToolEntry[][] = [
       id: "mark",
       label: "Mark",
       key: "k",
-      hint: "lays guides that show on every slice. Click for a cross, drag for a line",
+      hint: "lays guides that show on every layer. Click for a cross, drag for a line",
       more: [
         ["click a mark", "removes the mark"],
         ["⇧K", "hides marks"],
@@ -95,7 +95,7 @@ export const SELECTING: readonly Tool[] = ["select", "move"];
 
 export type Mirrors = Record<string, { on: boolean; over: Halves[] }>;
 
-/** How a file has its slices: the side it is drawn from, and what they are called. */
+/** How a file has its slices: the side it is drawn from, and what they are called, the front first. */
 export type FileCut = { side: Side; names: (string | undefined)[] };
 
 export const editor = $state({

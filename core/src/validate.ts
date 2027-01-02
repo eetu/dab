@@ -140,6 +140,8 @@ function validateBody(
     else validateLevels(sp.levels, sp, rootName, errors);
   }
   if (sp.slices !== undefined) validateSlices(sp.slices, sp, where, rootName, errors);
+  if (sp.front !== undefined && (typeof sp.front !== "string" || !sp.front.trim()))
+    say("front, a name, is some text, or not there at all");
   if (sp.stack !== undefined) {
     if (where) say("only the sprite itself says which way slices stack");
     else if (!WAYS.includes(sp.stack)) say(`stack is one of ${WAYS.join(", ")}`);
@@ -268,6 +270,7 @@ function validateLevels(
       errors.push(`${at}: plays the sprite's animations, not its own`);
     if (l.parts !== undefined) errors.push(`${at}: cannot carry parts`);
     if (l.slices !== undefined) errors.push(`${at}: cannot carry slices`);
+    if (l.front !== undefined) errors.push(`${at}: has no slices, so no name for the front one`);
     if (Array.isArray(l.frames) && l.frames.length !== count) {
       errors.push(`${at}: has ${l.frames.length} frames, the sprite has ${count}`);
     }

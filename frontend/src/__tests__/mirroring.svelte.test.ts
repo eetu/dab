@@ -247,7 +247,7 @@ test("the row above the canvas counts what differs, and picks it slice by slice"
   await sleep(20);
   expect([...selection.cells.keys()]).toEqual(["3,1"]);
   expect(editor.path).toEqual([]);
-  expect(editor.status).toBe("1 cell of slice 0 not as on slice 3");
+  expect(editor.status).toBe("1 cell of layer 0 not as on layer 3");
   pickUnlike();
   expect(editor.path).toEqual(["#3"]);
   // Picked there, either half can be the one kept.

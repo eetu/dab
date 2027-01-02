@@ -88,6 +88,15 @@ export {
   unlikeNow,
 } from "./editor/halves";
 export { canRedo, canUndo, history, redoEdit, undoEdit } from "./editor/history.svelte";
+export {
+  addLayer,
+  ASIDE,
+  layerEnds,
+  moveLayer,
+  pickLayer,
+  removeLayer,
+  renameLayer,
+} from "./editor/layers.svelte";
 export { addLevel, removeLevel, renameLevel } from "./editor/levels.svelte";
 export {
   clearMarks,
@@ -121,6 +130,7 @@ export {
   unusedNow,
 } from "./editor/palette.svelte";
 export {
+  addLineAt,
   addPart,
   duplicatePart,
   flattenedNode,
@@ -133,6 +143,7 @@ export {
   partHost,
   pickedPaths,
   placePart,
+  removeLineAt,
   removePart,
   removePickedParts,
   renamePart,
@@ -175,16 +186,15 @@ export {
   setThrough,
 } from "./editor/selection.svelte";
 export {
-  addSlice,
   asFiled,
   cutFileFrom,
-  DEEPER,
   inDepth,
+  layerCount,
+  layerNow,
+  layerPath,
   neighbourSlices,
   nextSide,
   noNeighbours,
-  removeSlice,
-  renameSlice,
   sliceNow,
   stackSlices,
   turnTo,
@@ -206,11 +216,14 @@ export {
   activeRef,
   allNodes,
   blocked,
+  bodyPath,
   decalsNow,
   frameOf,
   goesThrough,
+  gridName,
   gridsNow,
   isHidden,
+  nodeName,
   nodeOrigin,
   noThrough,
   offSlice,
@@ -224,6 +237,7 @@ export {
   resolvePart,
   rowsInSight,
   sheet,
+  sliceWord,
   stageBox,
   stageNode,
   stagePath,

@@ -569,6 +569,41 @@ describe("the dab MCP server", () => {
     expect((await disk("block")).slices?.[0].frames).toEqual([["BA", "AA"]]);
   });
 
+  test("slices are put in another order, the grid among them, and lines go through them all", async () => {
+    await put("block", { ...PAINTED, front: "face" });
+    let v = versionIn((await call("read_sprite", { file: "block" })).text);
+    const edit = async (tool: string, args: Record<string, unknown>) => {
+      const done = await call(tool, { file: "block", version: v, ...args });
+      if (!done.error) v = versionIn(done.text);
+      return done;
+    };
+    const seen = async () => {
+      const s = await disk("block");
+      return [s, ...s.slices!].map(({ frames }) => frames[0].join("/"));
+    };
+    expect((await call("read_sprite", { file: "block" })).text).toContain("0 face, #1, #2");
+    await edit("slice", { op: "move", n: 0, to: 2 });
+    expect(await seen()).toEqual(["AB/AA", "AA/AA", "AA/AA"]);
+    expect((await disk("block")).slices![1].name).toBe("face");
+    await edit("slice", { op: "add", after: -1, blank: true });
+    expect(await seen()).toEqual(["../..", "AB/AA", "AA/AA", "AA/AA"]);
+    await edit("slice", { op: "remove", n: 0 });
+    await edit("slice", { op: "rename", n: 0, name: "tread" });
+    expect((await disk("block")).front).toBe("tread");
+    expect((await edit("slice", { op: "move", n: 0, to: 3 })).text).toContain("no slice 3");
+    expect((await edit("slice", { op: "remove", n: 3 })).text).toContain("its slices: 0–2");
+
+    await edit("transform", { op: "add", line: "row", at: 1 });
+    await edit("transform", { op: "add", line: "column", at: 0, like: 1 });
+    expect(await seen()).toEqual(["BAB/.../AAA", "AAA/.../AAA", "AAA/.../AAA"]);
+    await edit("transform", { op: "remove", line: "row", at: 1 });
+    expect((await edit("transform", { op: "remove", line: "row", at: 2 })).text).toContain(
+      "has rows 0–1",
+    );
+    const one = await edit("transform", { op: "add", line: "row", at: 0, node: "#1" });
+    expect(one.text).toContain("leave out `node`");
+  });
+
   test("a batch is one write: one version in, one out, however many ops", async () => {
     await put("ship", { name: "ship", w: 4, h: 1, palette: PAL, frames: [["AABB"]] });
     const v = versionIn((await call("read_sprite", { file: "ship" })).text);

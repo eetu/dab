@@ -15,12 +15,12 @@
     ["Arrows (⇧ ×10)", "Move the selection, or the part"],
     ["⌫", "Delete the selection, or the part with Move (V)"],
     [", / .", "Previous · next frame"],
-    ["< / >", "Previous · next slice. In 3D they move the cut"],
+    ["< / >", "Previous · next layer, or section from another side. In 3D they move the cut"],
     ["⌥↑ / ⌥↓ (⇧ ×10)", "Move the part deeper · nearer"],
     ["P / N", "Play · onion skin"],
     ["T / ⇧T", "Turn to the next side · to the opposite side"],
-    ["⇧N", "Show the slices before and after"],
-    ["M / ⇧M", "Select on this slice · Select through: on every slice"],
+    ["⇧N", "Show the layers before and after"],
+    ["M / ⇧M", "Select on this layer · Select through: on every layer"],
     ["X", "Mirror"],
     ["C (hold)", "Compare the variant with the palette"],
     ["D", "Draw only in the variant shown"],
@@ -61,24 +61,31 @@
         lane to add or remove that frame, and click the name to reorder the steps. Repeat a step to
         hold the frame longer.
       </p>
-      <h3>Slices</h3>
+      <h3>Layers</h3>
       <p>
-        Slices stack behind the sprite and give it depth, for games that draw voxels. Add a slice
-        from the sprite's ⋯ menu, and step through the slices with &lt; and &gt;. The list shows
-        them as one row, <em>Slices</em>, which unfolds. Press ⇧N to see the slice before in blue
-        and the slice after in green.
+        Layers stack behind the sprite and give it depth, for games that draw voxels. Add the first
+        one from the sprite's ⋯ menu. The list on the left has the layers as the file stores them,
+        from the front to the back: drag them into another order, or right-click one to name,
+        duplicate or remove it. &lt; and &gt; step through them. Press ⇧N to see the layer before in
+        blue and the layer after in green.
       </p>
       <p>
-        <em>Select through</em> (⇧M, or the button above the canvas) has Select and Move take every slice
+        <em>Select through</em> (⇧M, or the button above the canvas) has Select and Move take every layer
         at once, and M goes back to one. Use it to move a piece that runs through the sprite, such as
         the rear pillars of a car.
+      </p>
+      <h3>Rows and columns</h3>
+      <p>
+        Right-click a cell and choose <em>Rows and columns…</em> to add, duplicate or remove the row or
+        the column of that cell. It goes through every frame and layer, and parts past it move along.
       </p>
       <h3>Sides and 3D</h3>
       <p>
         The axes in the corner of the canvas turn the sprite. Click an end to draw on that side, or
-        drag the axes to see the sprite in 3D. Let go near a side and the sprite snaps to it.
-        Turning changes only what you see. To store the slices from another side, choose
-        <em>Slice the file from the top</em> in the ⋯ menu.
+        drag the axes to see the sprite in 3D. Let go near a side and the sprite snaps to it. From
+        another side you draw on a section, which goes across the layers. Turning changes only what
+        you see: the layers stay as the file has them. To store them from another side, choose
+        <em>Cut the layers from the top</em> in the sprite's ⋯ menu.
       </p>
       <p>
         The 3D panel on the right shows the whole sprite while you draw on a side. Drag the picture
@@ -86,25 +93,25 @@
       </p>
       <h3>Cross-section</h3>
       <p>
-        Step to another slice in 3D and the sprite is cut open there. Every tool works on the cut,
+        Step with &lt; and &gt; in 3D and the sprite is cut open there. Every tool works on the cut,
         at any angle. Drag beside the cut to turn the sprite, and drag the outline to move the cut.
         <em>Cross-section</em> above the canvas sets the side the sprite is cut from, or turns the cut
         off, on the canvas and in the 3D panel.
       </p>
       <h3>Parts in depth</h3>
       <p>
-        A part you add begins on the slice you are at. Select the part and press ⌥↑ or ⌥↓ to move it
+        A part you add begins on the layer you are at. Select the part and press ⌥↑ or ⌥↓ to move it
         deeper or nearer, or turn the sprite and drag the part from another side. The cut and the
-        slice you look at stay where they are.
+        layer you look at stay where they are.
       </p>
       <p>
-        Away from its slice, a part is tinted blue or green and can be moved but not drawn on. In 3D
+        Away from its layer, a part is tinted blue or green and can be moved but not drawn on. In 3D
         the selected part shows through whatever covers it, and <em>Transparency</em> above the canvas
         sets how clearly.
       </p>
       <h3>Marks</h3>
       <p>
-        Marks (K) are guides that show on every slice and from every side, to line up what you draw.
+        Marks (K) are guides that show on every layer and from every side, to line up what you draw.
         They are not saved in the file.
       </p>
       <h3>Mirror</h3>
@@ -130,10 +137,10 @@
         <em>Cycle these</em>. A colour can also name a material, such as rubber or steel, for the
         game to use.
       </p>
-      <h3>Levels</h3>
+      <h3>Sizes</h3>
       <p>
-        A level is the sprite drawn again at another size, for a subject seen near and far. Add one
-        with <em>New level…</em> in the sprite's ⋯ menu.
+        A sprite can be drawn again at another size, for a subject seen near and far. Choose
+        <em>Another size…</em> in the sprite's ⋯ menu.
       </p>
       <h3>Perspective</h3>
       <p>

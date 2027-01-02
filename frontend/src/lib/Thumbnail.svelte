@@ -10,10 +10,10 @@
   // action on a parent's canvas it only re-ran when the *index* changed, so
   // opening a different sprite left every thumbnail showing the previous one's
   // art — with the previous one's colours.
-  import { rowsIn, type SpriteBody } from "dab-core";
+  import { depthOf, rowsIn, type SpriteBody } from "dab-core";
 
   import { frameOf, resolvePart, stepOf } from "./editor.svelte";
-  import { paintAssembly, paintRows } from "./render";
+  import { paintAssembly, paintFront, type PaintOptions, paintRows } from "./render";
 
   type Props = {
     node: SpriteBody;
@@ -21,6 +21,8 @@
     variant?: string | null;
     /** Draw the node's parts too — the whole subject rather than one grid. */
     assembly?: boolean;
+    /** And its slices, looked at from the front, which may itself be empty. */
+    whole?: boolean;
     /** Where the node is in the open sprite, so its parts are asked for their
      *  frames under their own paths. */
     base?: readonly string[];
@@ -33,6 +35,7 @@
     frame,
     variant = null,
     assembly = false,
+    whole = false,
     base = [],
     height = "3rem",
   }: Props = $props();
@@ -47,14 +50,16 @@
     const g = el.getContext("2d");
     if (!g) return;
     g.clearRect(0, 0, el.width, el.height);
-    if (assembly) {
+    if (assembly || whole) {
       // A picture of THIS frame: its parts at the step this frame is in the run
       // selected, never at the play head, or a strip would walk while playing.
-      paintAssembly(g, node, 0, 0, {
+      const how: PaintOptions = {
         frameOf: (path, n) => frameOf([...base, ...path], n, frame, stepOf(frame)),
         resolve: resolvePart,
         variant,
-      });
+      };
+      if (whole && depthOf(node) > 1) paintFront(g, node, how);
+      else paintAssembly(g, node, 0, 0, how);
     } else {
       paintRows(g, rowsIn(node, frame, variant), node, 0, 0, variant);
     }

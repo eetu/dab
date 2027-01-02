@@ -84,7 +84,7 @@ const key = (k: string, more: KeyboardEventInit = {}) =>
   window.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...more }));
 const said = (group: string) =>
   host.querySelector(`[aria-label="${group}"] output`)?.textContent!.replace(/\s+/g, " ").trim();
-const counted = () => said("Slice");
+const counted = () => said(host.querySelector('[data-testid="depth"]')!.ariaLabel!);
 const seat = () => editor.sprite.parts![0];
 /** The outline of the slice looked at, in the canvas's 3D or in the panel's. */
 const cutIn = (where: "turned" | "voxels") =>
@@ -136,7 +136,7 @@ test("in hand, a part shows all its slices, on the one it begins on", async () =
   selectNode(["seat"]);
   await sleep(40);
   expect([pixel(0, 0), pixel(1, 0)]).toEqual([RED, BLUE]);
-  expect([counted(), said("Part")]).toEqual(["#1 / 4", "seat #1–2"]);
+  expect([counted(), said("Part")]).toEqual(["1 / 4", "seat 1–2"]);
 });
 
 test("⌥↑ and ⌥↓ take the part in hand deeper and nearer, in one step to undo", async () => {
@@ -147,14 +147,14 @@ test("⌥↑ and ⌥↓ take the part in hand deeper and nearer, in one step to 
   key("ArrowUp", { altKey: true });
   key("ArrowDown", { altKey: true });
   await sleep(40);
-  expect([seat().z, said("Part"), history.undo - before]).toEqual([1, "seat #1–2", 1]);
+  expect([seat().z, said("Part"), history.undo - before]).toEqual([1, "seat 1–2", 1]);
   expect([counted(), seat().y], "the slice looked at stays").toEqual(["0 / 4", 0]);
   undoEdit();
   expect([seat().z ?? 0, editor.path]).toEqual([0, ["seat"]]);
   selectNode(["seat"]);
   placePart(["seat"], { z: 3 });
   await sleep(40);
-  expect([counted(), said("Part")], "typed in, the same").toEqual(["0 / 4", "seat #3–4"]);
+  expect([counted(), said("Part")], "typed in, the same").toEqual(["0 / 4", "seat 3–4"]);
   undoEdit();
 
   selectNode(["#2"]);
@@ -173,17 +173,17 @@ test("< and > look at another slice, the part in hand and where it was", async (
     await sleep(30);
     seen.push(counted());
   }
-  const all = [2, 3, 4, 4, 3, 2, 1, 0, 0].map((n) => `${n ? `#${n}` : 0} / 4`);
+  const all = [2, 3, 4, 4, 3, 2, 1, 0, 0].map((n) => `${n} / 4`);
   expect(seen).toEqual(all);
   expect([history.undo, seat().z, editor.path, said("Part")]).toEqual([
     ...before,
     ["seat"],
-    "seat #1–2",
+    "seat 1–2",
   ]);
   expect(pixel(0, 0), "off the slice, it is tinted as the slices on its side are").not.toEqual(RED);
   selectNode(["seat"]);
   await sleep(30);
-  expect([counted(), pixel(0, 0)], "taken in hand anew, its own").toEqual(["#1 / 4", RED]);
+  expect([counted(), pixel(0, 0)], "taken in hand anew, its own").toEqual(["1 / 4", RED]);
   key(">");
   key(">");
   selectNode([]);
@@ -228,7 +228,10 @@ test("a part of its own is drawn on where its grid is, and nowhere else", async 
   key(">");
   await sleep(40);
   await press();
-  expect([history.undo, editor.status]).toEqual([before, "door is drawn on #1, and this is #2"]);
+  expect([history.undo, editor.status]).toEqual([
+    before,
+    "door is drawn on layer 1, and this is layer 2",
+  ]);
   key("<");
   await sleep(40);
   await press();
@@ -245,17 +248,17 @@ test("in 3D the cut moves with a part in hand, and the part without the cut", as
   const corner = () => cutIn("turned").getBoundingClientRect().left;
   key("ArrowUp", { altKey: true });
   await sleep(40);
-  expect([space.cut, seat().z, counted()]).toEqual([false, 2, "#1 / 4"]);
+  expect([space.cut, seat().z, counted()]).toEqual([false, 2, "1 / 4"]);
 
   key(">");
   await sleep(40);
-  expect([space.cut, counted()]).toEqual([true, "#2 / 4"]);
+  expect([space.cut, counted()]).toEqual([true, "2 / 4"]);
   await dragCut("turned", 2);
-  expect([counted(), editor.path, seat().z]).toEqual(["#4 / 4", ["seat"], 2]);
+  expect([counted(), editor.path, seat().z]).toEqual(["4 / 4", ["seat"], 2]);
   const at = corner();
   key("ArrowDown", { altKey: true });
   await sleep(40);
-  expect([counted(), corner(), seat().z]).toEqual(["#4 / 4", at, 1]);
+  expect([counted(), corner(), seat().z]).toEqual(["4 / 4", at, 1]);
   space.cut = false;
 });
 
@@ -265,7 +268,7 @@ test("the canvas stays as it is, whatever is in hand above and below it", async 
   selectNode(["#1"]);
   addPart({ use: "seat" });
   await sleep(60);
-  const row = host.querySelector('[aria-label="Slices, marks and mirror"]')!;
+  const row = host.querySelector('[aria-label="Depth, marks and mirror"]')!;
   const laid = () => {
     const { top, height } = host.querySelector(".stage")!.getBoundingClientRect();
     return [top, height, row.getBoundingClientRect().height, viewport.zoom];
@@ -280,7 +283,7 @@ test("the canvas stays as it is, whatever is in hand above and below it", async 
   }
 });
 
-test("the slices are one row in the list, folded until they are asked for", async () => {
+test("the layers are one row in the list, folded until they are asked for", async () => {
   const wasFolded = panels.folded.slices;
   if (!wasFolded) toggleFold("slices");
   onTestFinished(() => {
@@ -290,14 +293,14 @@ test("the slices are one row in the list, folded until they are asked for", asyn
   const rows = () =>
     [...host.querySelectorAll(".tree li .name")]
       .map((n) => n.textContent!.replace(/\s+/g, " ").trim())
-      .filter((n) => /^(Slices|#\d)/.test(n));
-  expect(rows()).toEqual(["Slices"]);
+      .filter((n) => /^(Layers|Layer \d)/.test(n));
+  expect(rows()).toEqual(["Layers"]);
   lookAtSlice(2);
   await sleep(40);
-  expect(rows()).toEqual(["Slices"]);
+  expect(rows()).toEqual(["Layers"]);
   toggleFold("slices");
   await sleep(40);
-  expect(rows()).toEqual(["Slices", "#1", "#2", "#3", "#4"]);
+  expect(rows()).toEqual(["Layers", "Layer 0", "Layer 1", "Layer 2", "Layer 3", "Layer 4"]);
 });
 
 test("the cut is moved in the 3D panel with a part in hand", async () => {
@@ -315,9 +318,9 @@ test("the cut is moved in the 3D panel with a part in hand", async () => {
     .querySelector<HTMLButtonElement>('[aria-label="Cross-section"] [aria-label="Front"]')!
     .click();
   await sleep(40);
-  expect([counted(), editor.path], "cut where the part begins").toEqual(["#1 / 4", ["seat"]]);
+  expect([counted(), editor.path], "cut where the part begins").toEqual(["1 / 4", ["seat"]]);
   await dragCut("voxels", 2);
-  expect([counted(), editor.path, seat().z]).toEqual(["#3 / 4", ["seat"], 1]);
+  expect([counted(), editor.path, seat().z]).toEqual(["3 / 4", ["seat"], 1]);
 });
 
 test("the sprite turns to every side with its parts, and the file stays as it is", async () => {
@@ -383,7 +386,7 @@ test("a click with the Move tool takes the part that is on the slice", async () 
   await click();
   expect([editor.path, counted()], "picked on the slice it was pressed on").toEqual([
     ["seat"],
-    "#2 / 4",
+    "2 / 4",
   ]);
 });
 

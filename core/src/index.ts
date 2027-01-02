@@ -37,6 +37,7 @@ export * from "./carry.ts";
 export * from "./colour.ts";
 export {
   cutOf,
+  gridOf,
   type Resolve,
   type Span,
   spanOf,
@@ -84,10 +85,12 @@ export {
   addSlice,
   cutAs,
   gridAt,
+  moveSlice,
   recutSlices,
   removeSlice,
   renameSlice,
   seenThrough,
+  sliceMoved,
   stackSlices,
 } from "./slices.ts";
 export * from "./tree.ts";

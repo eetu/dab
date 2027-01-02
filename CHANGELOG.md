@@ -40,6 +40,13 @@ Notable changes to `@anarkisti/dab`. The format follows
   `palette` take `variant` for the same, and core draws them wherever it takes a variant.
 - **Hold C to compare a variant with the palette.** The palette's own colours slide out over half of
   each swatch that differs, for as long as C, or the button above the swatches, is held.
+- **Layers are dragged into another order** in the sprite's list, the front one among them, which can
+  now be named and removed too. A layer's menu duplicates it or adds an empty one on either side.
+- **Rows and columns…** in the canvas's right-click menu adds an empty row above or below the cell, or
+  a column before or after it, duplicates one or takes one out, on every layer and frame.
+- Over MCP, `slice` has `move`, an empty slice with `blank`, and takes 0 for the sprite's own grid;
+  `transform` adds and removes rows and columns. In core: `moveSlice`, `addLine`, `removeLine`, and
+  `front`, the name of a sprite's own grid, in the file.
 - **A dashed box shows the selection in 3D**, on the canvas and in the 3D panel: one slice thick, or
   through all of them.
 
@@ -52,7 +59,11 @@ Notable changes to `@anarkisti/dab`. The format follows
   their upper edge, and the row above the canvas is always one line.
 - **The arrow keys move the selection, or else the part, with any tool.** Frames step with `,` and `.`
   alone.
-- **Slices are one row in the list**, _Slices_, folded until you open it.
+- **The list of a sprite in depth shows the layers of its file**, the same ones in the same order
+  whichever side you draw on. They fold under one row, _Layers_. What another side steps through is
+  called a section, and a level is now called a size; the file and the MCP tools still say slices and
+  levels.
+- **A sprite's picture in the list is all of it**, so one whose front layer is empty is no longer blank.
 - Dragging over the editor no longer selects its labels and pictures. Inputs, errors and the help can
   still be selected.
 - **While a variant is shown, the palette shows and edits the variant's colours**, so the swatch
@@ -62,7 +73,7 @@ Notable changes to `@anarkisti/dab`. The format follows
 - A new variant follows the palette until you change a colour in it, rather than starting as a copy.
   For a variant made before, _Drop colours that match the palette_ in its ⋯ does the same.
 - **Turning a sprite no longer changes its file.** The file keeps its slices from one side, and
-  their names, whichever side you draw on, so a diff shows only what was drawn. _Slice the file from
+  their names, whichever side you draw on, so a diff shows only what was drawn. _Cut the layers from
   the top_ (or the front, or the right) in the sprite's ⋯ changes that side, as `recut` does over MCP.
 - **The tool rail starts with Move and Select**, then drawing, shapes, guides and the view.
 - **Select through is a switch in the row above the canvas**, for Select and Move alike, rather than a

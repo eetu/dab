@@ -1,4 +1,4 @@
-import { drawnFrom, type Side, sideOf, type SpriteFile } from "dab-core";
+import { depthOf, drawnFrom, type Side, sideOf, type SpriteFile } from "dab-core";
 
 import type { FileCut } from "./state.svelte";
 import { knownPart } from "./tree.svelte";
@@ -9,13 +9,14 @@ import { knownPart } from "./tree.svelte";
 /** A sprite drawn from `side`, and how its file has it. */
 export type Seen = { sprite: SpriteFile; side: Side; cut: FileCut };
 
-const namesOf = (s: SpriteFile) => (s.slices ?? []).map((l) => l.name);
+const namesOf = (s: SpriteFile) => [s.front, ...(s.slices ?? []).map((l) => l.name)];
 
 /** The names back on the slices they were taken off, unless there are more or fewer now. */
 function named(s: SpriteFile, names: FileCut["names"]): SpriteFile {
-  if (!names.some(Boolean) || s.slices?.length !== names.length) return s;
-  const slices = s.slices.map((l, i) => (names[i] ? { ...l, name: names[i] } : l));
-  return { ...s, slices };
+  if (!names.some(Boolean) || depthOf(s) !== names.length) return s;
+  const [front, ...rest] = names;
+  const slices = s.slices?.map((l, i) => (rest[i] ? { ...l, name: rest[i] } : l));
+  return { ...s, ...(front && { front }), ...(slices && { slices }) };
 }
 
 /** What a file holds, from the side it is drawn from. */

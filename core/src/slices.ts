@@ -44,33 +44,74 @@ export function seenThrough(grids: readonly (readonly string[])[]): string[] {
 /** `way` as a file writes it: `back` goes without saying. */
 const stackOf = (way: Way) => (way === "back" ? undefined : way);
 
-/** Its parts from slice `from` on, so many slices further back. */
-const shoved = (s: SpriteBody, from: number, by: number) =>
-  s.parts && {
-    parts: s.parts.map((p) =>
-      (p.z ?? 0) < from ? p : placed(p, { ...p, slice: (p.z ?? 0) + by }, p.flip),
-    ),
-  };
+/** Every slice of a body, its own grid the first. */
+const slicesOf = (s: SpriteBody): Slice[] => [
+  { ...(s.front && { name: s.front }), frames: s.frames, ...(s.decals && { decals: s.decals }) },
+  ...(s.slices ?? []),
+];
 
-/** A slice put in right behind slice `after` (0 the sprite's own grid, the front), a copy of it
- *  without its decals, which are on what shows. Parts behind it go a slice further back. */
-export function addSlice<T extends SpriteBody>(s: T, after = s.slices?.length ?? 0): T {
-  const slices = [...(s.slices ?? [])];
-  const at = Math.max(0, Math.min(after, slices.length));
-  const from = at === 0 ? s.frames : slices[at - 1].frames;
-  const copy: Slice = { frames: from.map((f) => [...f]) };
-  slices.splice(at, 0, copy);
-  return patch(s, { slices, ...shoved(s, at + 1, 1) });
+/** `s` made of these slices, the first its own grid, each of its parts on the slice `goes` says. */
+const madeOf = <T extends SpriteBody>(
+  s: T,
+  [front, ...slices]: Slice[],
+  goes: (z: number) => number,
+): T =>
+  patch(s, {
+    front: front.name,
+    frames: front.frames,
+    decals: front.decals,
+    slices: slices.length ? slices : undefined,
+    ...(s.parts && {
+      parts: s.parts.map((p) => {
+        const slice = goes(p.z ?? 0);
+        return slice === (p.z ?? 0) ? p : placed(p, { ...p, slice }, p.flip);
+      }),
+    }),
+  });
+
+/** A slice put in right behind slice `after` (0 the sprite's own grid, the front; -1 before it): a
+ *  copy of that one without its decals, which are on what shows, or `blank`. Parts behind it go a
+ *  slice further back. */
+export function addSlice<T extends SpriteBody>(
+  s: T,
+  after = s.slices?.length ?? 0,
+  blank = false,
+): T {
+  const slices = slicesOf(s);
+  const at = Math.max(-1, Math.min(after, slices.length - 1)) + 1;
+  const from = slices[Math.max(0, at - 1)].frames;
+  const frames = from.map((rows) =>
+    rows.map((row) => (blank ? TRANSPARENT.repeat(row.length) : row)),
+  );
+  slices.splice(at, 0, { frames });
+  return madeOf(s, slices, (z) => (z < at ? z : z + 1));
 }
 
-/** Slice `n` named `to`, a label only: its path is still `#n`. An empty name takes it off. */
+/** Where slice `n` is once slice `from` is taken out and put in as slice `to`. */
+export function sliceMoved(n: number, from: number, to: number): number {
+  if (n === from) return to;
+  if (from < to) return n > from && n <= to ? n - 1 : n;
+  return n >= to && n < from ? n + 1 : n;
+}
+
+/** Slice `from` put in as slice `to`, 0 the front, with its name, its decals and the parts that begin
+ *  on it; those between are a slice nearer or further back. */
+export function moveSlice<T extends SpriteBody>(s: T, from: number, to: number): T {
+  const slices = slicesOf(s);
+  const there = (n: number) => Number.isInteger(n) && n >= 0 && n < slices.length;
+  if (from === to || !there(from) || !there(to)) return s;
+  slices.splice(to, 0, ...slices.splice(from, 1));
+  return madeOf(s, slices, (z) => sliceMoved(z, from, to));
+}
+
+/** Slice `n` named `to`, a label only: its path is still its place. An empty name takes it off. */
 export function renameSlice<T extends SpriteBody>(s: T, n: number, to: string): T {
-  const slice = s.slices?.[n - 1];
+  const slices = slicesOf(s);
   const name = to.trim() || undefined;
-  if (!slice || slice.name === name) return s;
-  const { name: _, ...rest } = slice;
-  const next: Slice = name ? { name, ...rest } : rest;
-  return patch(s, { slices: s.slices?.map((l, i) => (i === n - 1 ? next : l)) });
+  if (!slices[n] || slices[n].name === name) return s;
+  const { name: _, ...rest } = slices[n];
+  slices[n] = name ? { name, ...rest } : rest;
+  return madeOf(s, slices, (z) => z);
 }
 
 /** Its slices going `way` from its grid, as they are drawn: the thing is turned. */
@@ -159,16 +200,17 @@ function cutOver<T extends SpriteBody>(s: T, was: Way, way: Way, resolve: Resolv
     return span ? placed(body, blockIn(was, way, from, at, span), flipIn(was, way, p.flip)) : p;
   });
   return patch(s, {
-    ...{ w, h, decals: undefined, ...front },
+    ...{ w, h, front: undefined, decals: undefined, ...front },
     slices: slices.length ? slices : undefined,
     ...(parts && { parts }),
   });
 }
 
-/** Slice `n` (1 right behind the front) taken out; the last one gone, the key goes too. Parts
- *  behind it come a slice nearer. */
+/** Slice `n` taken out, 0 the front, where the one behind it is the front then; the only one stays.
+ *  Parts behind it come a slice nearer. */
 export function removeSlice<T extends SpriteBody>(s: T, n: number): T {
-  const slices = (s.slices ?? []).filter((_, i) => i !== n - 1);
-  if (slices.length === (s.slices?.length ?? 0)) return s;
-  return patch(s, { slices: slices.length ? slices : undefined, ...shoved(s, n + 1, -1) });
+  const slices = slicesOf(s);
+  if (!slices[n] || slices.length === 1) return s;
+  slices.splice(n, 1);
+  return madeOf(s, slices, (z) => (z > n ? z - 1 : z));
 }

@@ -34,16 +34,16 @@ function source(): SpriteBody {
 /** Add a level at `w × h`, derived from the size on screen. Returns its name,
  *  or null — with the reason said — when the name is taken or unusable. */
 export function addLevel(name: string, w: number, h: number): string | null {
-  if (turnedAway("a level")) return null;
+  if (turnedAway("a size")) return null;
   const key = name.trim();
   const next = addLevelTo(editor.sprite, deriveLevel(source(), key, Math.round(w), Math.round(h)));
   if (next === editor.sprite) {
-    editor.status = key ? `there is already a level called ${key}` : "a level needs a name";
+    editor.status = key ? `there is already a size called ${key}` : "a size needs a name";
     editor.statusBad = true;
     return null;
   }
   commit(next);
-  editor.status = `level ${key}, ${Math.round(w)}×${Math.round(h)}`;
+  editor.status = `size ${key}, ${Math.round(w)}×${Math.round(h)}`;
   return key;
 }
 

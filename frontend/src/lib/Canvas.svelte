@@ -18,6 +18,7 @@
     cutAs,
     depthOf,
     gridAt,
+    type Line,
     rowsIn,
     shapePoints,
     type SpriteBody,
@@ -31,10 +32,12 @@
   import {
     activeNode,
     activeRef,
+    addLineAt,
     afloat,
     beginPerspective,
     beginTurn,
     blocked,
+    bodyPath,
     boxOn,
     brush,
     cellsNow,
@@ -53,6 +56,7 @@
     frameOf,
     gesture,
     goesThrough,
+    gridName,
     gridsNow,
     hasSelection,
     imagesHere,
@@ -67,12 +71,14 @@
     markSpot,
     moveParts,
     neighbourSlices,
+    nodeName,
     nodeOrigin,
     noPlay,
     noThrough,
     nudgeSelection,
     offSlice,
     ONE_SLICE,
+    onSlices,
     paint,
     partAside,
     partAt,
@@ -88,6 +94,7 @@
     pickParts,
     playLength,
     readOnly,
+    removeLineAt,
     resolvePart,
     restoreMarks,
     rewind,
@@ -104,6 +111,7 @@
     shownFrame,
     shownVariant,
     sizeOf,
+    sliceWord,
     stageBox,
     stageNode,
     stagePath,
@@ -490,7 +498,7 @@
     // Painting on something you cannot see is how a stroke ends up on the wrong
     // node without anyone noticing. Say so rather than swallowing it.
     if (nodeHidden) {
-      editor.status = `${editor.path.join("/")} is hidden, so nothing can be drawn there`;
+      editor.status = `${gridName()} is hidden, so nothing can be drawn there`;
       editor.statusBad = true;
       return;
     }
@@ -813,12 +821,43 @@
     else selectShapeAt(c.x, c.y);
   }
 
+  /** The row and the column of a cell of the node in hand: one put in on either side of it, doubled, or
+   *  taken out. In a menu of their own, eight verbs being more than the canvas menu has room for. */
+  function lineMenu(e: MouseEvent, at: Cell) {
+    const items = (line: Line, [before, after]: [string, string]): MenuItem[] => {
+      const n = line === "row" ? at.y : at.x;
+      return [
+        { label: `Add a ${line} ${before}`, run: () => addLineAt(line, n) },
+        { label: `Add a ${line} ${after}`, run: () => addLineAt(line, n + 1) },
+        { label: `Duplicate the ${line}`, run: () => addLineAt(line, n + 1, n) },
+        {
+          label: `Remove the ${line}`,
+          danger: true,
+          disabled: (line === "row" ? node.h : node.w) < 2,
+          run: () => removeLineAt(line, n),
+        },
+      ];
+    };
+    const all = onSlices() ? `, on every ${sliceWord()}` : "";
+    openMenu(e, `row ${at.y}, column ${at.x}${all}`, [
+      ...items("row", ["above", "below"]),
+      { kind: "separator" },
+      ...items("column", ["before", "after"]),
+    ]);
+  }
+  const linesItem = (e: MouseEvent, at: Cell, why: string | null, inside: boolean): MenuItem => ({
+    label: "Rows and columns…",
+    hint: why || !inside ? undefined : `row ${at.y}, column ${at.x}`,
+    disabled: !!why || !inside,
+    run: () => lineMenu(e, at),
+  });
+
   /** Whether a selection goes through the slices, to change; nothing on a flat sprite. */
   const throughItem = (): MenuItem[] =>
     editor.sprite.slices?.length
       ? [
           {
-            label: goesThrough() ? "Select on this slice only" : "Select through",
+            label: goesThrough() ? `Select on this ${sliceWord()} only` : "Select through",
             hint: noThrough() ?? "⇧M",
             disabled: !!noThrough(),
             run: toggleThrough,
@@ -864,7 +903,7 @@
     // The surround: at low zoom most of the pane is outside the stage box, and
     // the verbs that need no cell still apply there.
     if (!s) {
-      const name = editor.path.length ? editor.path.join("/") : editor.sprite.name;
+      const name = gridName();
       const why = readOnly();
       openMenu(e, name, [
         { label: "Select all", disabled: !!why, run: selectAll },
@@ -882,7 +921,7 @@
     }
     const p = { x: s.x - origin.x, y: s.y - origin.y };
     const inside = p.x >= 0 && p.y >= 0 && p.x < node.w && p.y < node.h;
-    const where = editor.path.length ? editor.path.join("/") : editor.sprite.name;
+    const where = gridName();
     const why = readOnly();
     const items: MenuItem[] = [];
 
@@ -907,7 +946,7 @@
       disabled: !!why || !inside || !stamp,
       run: () => pasteClipboard(inside ? p : undefined),
     });
-    items.push(perspectiveItem(why));
+    items.push(perspectiveItem(why), linesItem(e, p, why, inside));
     if (hasSelection()) {
       items.push({
         label: "Delete",
@@ -927,7 +966,7 @@
       });
       items.push({
         label: "New part from this…",
-        hint: goesThrough() ? "from this slice" : undefined,
+        hint: goesThrough() ? `from this ${sliceWord()}` : undefined,
         disabled: !!why,
         run: openPartDialog,
       });
@@ -1358,8 +1397,8 @@
   <div class="foot">
     <p>
       {node.w}×{node.h} · ×{Math.round(px * 10) / 10}
-      {#if editor.path.length && !nodeHidden}· {editor.path.join("/")}{/if}
-      {#if seen}· selects on {gridsNow().length} slices{/if}
+      {#if bodyPath().length && !nodeHidden}· {nodeName(editor.path)}{/if}
+      {#if seen}· selects on {gridsNow().length} {sliceWord()}s{/if}
       {#if editor.playing}· frame {surfaceFrame + 1}/{node.frames.length}
       {:else if hover}· {hover.x},{hover.y}{/if}
     </p>
@@ -1372,7 +1411,7 @@
             ? "draw on the cut · drag beside it to turn the sprite"
             : space.cut
               ? "drag to turn the cut toward you, to draw on it"
-              : "drag to turn the sprite · < and > cut it at a slice, to draw there"}
+              : "drag to turn the sprite · < and > cut it open, to draw there"}
       </p>
     {:else if more.length && !editor.playing && !turning.on && !perspective.on}
       <p class="more" data-testid="more">

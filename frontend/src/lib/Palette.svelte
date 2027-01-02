@@ -30,6 +30,7 @@
     addVariant,
     adoptFromBundle,
     allNodes,
+    bodyPath,
     cellsOf,
     changedChars,
     clashingChars,
@@ -47,6 +48,7 @@
     looksApart,
     matchingChars,
     movePaletteChar,
+    nodeName,
     ownColours,
     paletteElsewhere,
     pickOwn,
@@ -94,7 +96,9 @@
   const extra = $derived(ownColours());
 
   /** What the panel's colours are of: the part in hand, and the variant shown. */
-  const subject = $derived([editor.path.join("/"), look].filter(Boolean).join(" · "));
+  const subject = $derived(
+    [bodyPath().length && nodeName(bodyPath()), look].filter(Boolean).join(" · "),
+  );
 
   // Palette files: Lospec's .hex and GIMP's .gpl, in and out. A palette is
   // the soul of this format, and before these every colour was typed by hand.

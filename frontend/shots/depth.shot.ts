@@ -14,6 +14,7 @@ import {
   sheet,
 } from "../src/lib/editor.svelte";
 import { EXAMPLE_SHEET, exampleCar } from "../src/lib/examples";
+import { closeMenu } from "../src/lib/menu.svelte";
 import { panels, toggleFold } from "../src/lib/panels.svelte";
 import { endLook, hurry, lookAtWhole, space, turnBy, viewNow } from "../src/lib/space.svelte";
 import { setBackdrop, setTheme } from "../src/lib/theme.svelte";
@@ -45,6 +46,48 @@ test("the car from each side", async () => {
   await rig.shot("61-depth-menu");
 });
 
+test("the list of layers: one in hand, one carried to another place, from across, and the menus", async () => {
+  const shut = panels.folded.slices;
+  if (shut) toggleFold("slices");
+  const car = deep();
+  const slices = car.slices.map((s, i) => (i === 3 ? { ...s, name: "sidewall" } : s));
+  const rig = await open({ ...car, front: "tread", slices });
+  onTestFinished(() => {
+    rig.stop();
+    if (shut) toggleFold("slices");
+  });
+  selectNode(["#2"]);
+  await rig.shot("64-layers");
+  const row = (n: number) => document.querySelectorAll<HTMLElement>(".tree li.layer")[n];
+  const { left, top, height } = row(5).getBoundingClientRect();
+  const dataTransfer = new DataTransfer();
+  const at = { bubbles: true, dataTransfer, clientX: left + 40, clientY: top + height * 0.8 };
+  row(2).dispatchEvent(new DragEvent("dragstart", at));
+  row(5).dispatchEvent(new DragEvent("dragover", at));
+  await rig.shot("64-layers-carried");
+  row(2).dispatchEvent(new DragEvent("dragend", at));
+  await rig.click('[aria-label="Actions for layer 2"]');
+  await rig.shot("64-layers-menu");
+  closeMenu();
+  const pane = document.querySelector('[data-testid="canvas"]')!.getBoundingClientRect();
+  document.querySelector(".pane")!.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: pane.left + pane.width * 0.4,
+      clientY: pane.top + pane.height * 0.3,
+    }),
+  );
+  await rig.shot("64-layers-canvas-menu");
+  const lines = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  lines.find((el) => el.textContent!.includes("Rows and columns"))!.click();
+  await rig.shot("64-layers-rows");
+  closeMenu();
+  await rig.click('[aria-label="Sides"] [aria-label=Top]');
+  hurry();
+  await rig.shot("64-layers-across");
+});
+
 test("turned to look at, with a slice in hand and its flanks mirrored", async () => {
   const rig = await open(deep());
   onTestFinished(() => {
@@ -71,7 +114,7 @@ test("cut at a slice in 3D, and drawn on there", async () => {
   lookAtWhole();
   hurry();
   await new Promise(requestAnimationFrame);
-  await rig.click('[aria-label="Next slice"]');
+  await rig.click('[aria-label="Next layer"]');
   const over = document.querySelector('[data-testid="canvas"]')!.getBoundingClientRect();
   document.querySelector(".pane")!.dispatchEvent(
     new PointerEvent("pointermove", {
@@ -277,7 +320,7 @@ test("seats in a car, on a slice, in hand, from above and turned", async () => {
   space.cut = true;
   hurry();
   await rig.shot("69-seats-cut");
-  await rig.click('[aria-label="Previous slice"]');
+  await rig.click('[aria-label="Previous section"]');
   await rig.shot("69-seats-cut-before");
   space.cut = false;
 });

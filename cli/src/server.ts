@@ -24,7 +24,8 @@ const INSTRUCTIONS = `dab sprites: JSON files of rows of characters plus the pal
   so its light and outline read as one, and then cut apart with \`part\` lift.
 - What is hidden can still be drawn: a far leg whole, a body whole under the near legs.
   order_part sets who covers whom, a part going behind its parent's grid or in front.
-- A sprite in depth is slices, each a node ("#1", "#2", …) a voxel further back. A part of it
+- A sprite in depth is slices, each a node ("#1", "#2", …) a voxel further back than the sprite's
+  own grid, slice 0. The person's editor calls them layers, and levels sizes. A part of it
   begins on one of them (\`part\` with the slice as its node, \`move_part\` z) and reaches as deep as
   it is itself.`;
 

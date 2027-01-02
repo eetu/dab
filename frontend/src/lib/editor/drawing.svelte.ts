@@ -23,6 +23,7 @@ import {
   noThrough,
   onSlices,
   rowsNow,
+  sliceWord,
   withFrame,
 } from "./tree.svelte";
 import { turning } from "./turn.svelte";
@@ -136,11 +137,13 @@ export const toolMore = ({ id, more = [] }: ToolEntry): More[] =>
   SELECTING.includes(id) && onSlices()
     ? [
         goesThrough()
-          ? [id === "select" ? "M" : "⇧M", "this slice only"]
+          ? [id === "select" ? "M" : "⇧M", `this ${sliceWord()} only`]
           : ["⇧M", "selects through"],
         ...more,
       ]
     : more;
+
+const onlyHere = () => `selecting on this ${sliceWord()} only`;
 
 /** Select on this slice alone. */
 export function selectHere() {
@@ -148,7 +151,7 @@ export function selectHere() {
   setTool("select");
   if (!was || editor.tool !== "select") return;
   setThrough(false);
-  editor.status = "selecting on this slice only";
+  editor.status = onlyHere();
   editor.statusBad = false;
 }
 
@@ -162,7 +165,7 @@ export function toggleThrough() {
     takeUpSelect();
     setThrough(on);
     const n = depthOf(editor.sprite);
-    editor.status = on ? `selecting on all ${n} slices` : "selecting on this slice only";
+    editor.status = on ? `selecting on all ${n} ${sliceWord()}s` : onlyHere();
   } else editor.status = why;
   editor.statusBad = !!why;
 }

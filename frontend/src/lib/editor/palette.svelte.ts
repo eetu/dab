@@ -22,12 +22,12 @@ import {
 
 import { commit, commitColours } from "./history.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, allNodes, blocked, colourPath, pathKey } from "./tree.svelte";
+import { activeNode, allNodes, blocked, bodyPath, pathKey } from "./tree.svelte";
 
 /** The colours that nothing of the node in hand is drawn in: on none of its slices, whichever one is
  *  drawn on, and in no decal. */
 export const unusedNow = (): string[] =>
-  unusedChars(nodeAt(editor.sprite, colourPath()) ?? activeNode());
+  unusedChars(nodeAt(editor.sprite, bodyPath()) ?? activeNode());
 
 /**
  * Drop every palette entry no frame uses — one edit, one undo.
@@ -83,7 +83,7 @@ export function setColour(ch: string, hex: string, fresh = true) {
   // A cycle holds colours, not references, so its phases follow the edit.
   const edit = (n: SpriteBody) => refreshCycles(setColourIn(n, ch, hex));
   if (fresh) return commitColours(edit);
-  editor.sprite = withNode(editor.sprite, colourPath(), edit);
+  editor.sprite = withNode(editor.sprite, bodyPath(), edit);
   editor.dirty = true;
 }
 

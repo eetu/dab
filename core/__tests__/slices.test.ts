@@ -8,6 +8,7 @@ import {
   cutOf,
   depthOf,
   fromJson,
+  moveSlice,
   nodeAt,
   recutSlices,
   removeColour,
@@ -100,6 +101,64 @@ describe("slices", () => {
     const flat = removeSlice(removeSlice(box(), 1), 1);
     expect(flat.slices).toBeUndefined();
     expect(depthOf(flat)).toBe(1);
+  });
+
+  /** The first row of every slice, the front first. */
+  const rows = (s: SpriteFile) => [s, ...(s.slices ?? [])].map((l) => l.frames[0][0]);
+  const names = (s: SpriteFile) => [s.front, ...(s.slices ?? []).map((l) => l.name)];
+
+  test("a slice is put before the front or after any, empty if asked", () => {
+    expect(rows(addSlice(box(), -1, true))).toEqual(["...", "BBB", "G.G", "RRR"]);
+    expect(rows(addSlice(box(), 1, true))).toEqual(["BBB", "G.G", "...", "RRR"]);
+    expect(rows(addSlice(box(), 99, true))).toEqual(["BBB", "G.G", "RRR", "..."]);
+  });
+
+  test("the front is taken out as any other slice, and the only one stays", () => {
+    const s = removeSlice({ ...box(), front: "face" }, 0);
+    expect([rows(s), names(s)]).toEqual([
+      ["G.G", "RRR"],
+      ["ring", undefined],
+    ]);
+    expect(validateSprite(s)).toEqual([]);
+    const last = removeSlice(removeSlice(s, 0), 0);
+    expect([rows(last), last.slices]).toEqual([["RRR"], undefined]);
+  });
+
+  test("a slice moves with its name, its decals and the parts on it", () => {
+    const part = (name: string, z?: number) => ({ name, x: 0, y: 0, ...(z && { z }), use: "bolt" });
+    const s: SpriteFile = {
+      ...box(),
+      variants: { rusted: {} },
+      decals: { rusted: [["Y..", "..."]] },
+      parts: [part("on"), part("ring", 1), part("back", 2), part("out", -1), part("past", 3)],
+    };
+    const moved = moveSlice(s, 0, 2);
+    expect([rows(moved), names(moved)]).toEqual([
+      ["G.G", "RRR", "BBB"],
+      ["ring", undefined, undefined],
+    ]);
+    expect(moved.decals).toBeUndefined();
+    expect(moved.slices?.[1].decals).toEqual(s.decals);
+    expect(moved.parts?.map((p) => p.z ?? 0)).toEqual([2, 0, 1, -1, 3]);
+    expect(validateSprite(moved)).toEqual([]);
+    expect(moveSlice(moved, 2, 0)).toEqual(s);
+    for (const [from, to] of [
+      [1, 1],
+      [0, 3],
+      [-1, 0],
+    ])
+      expect(moveSlice(s, from, to)).toBe(s);
+  });
+
+  test("the front has a name too, written before the slices", () => {
+    const s = renameSlice(box(), 0, "face");
+    expect(names(s)).toEqual(["face", "ring", undefined]);
+    const text = toJson(s);
+    expect(text.indexOf('"front": "face"')).toBeLessThan(text.indexOf('"slices"'));
+    const back = fromJson(text);
+    expect("sprite" in back && back.sprite).toEqual(s);
+    expect(names(renameSlice(s, 0, ""))[0]).toBeUndefined();
+    expect(names(recutSlices(s, "down"))).toEqual([undefined, undefined]);
   });
 
   test("a name is a label: drawing, frames, colours and size all keep it", () => {

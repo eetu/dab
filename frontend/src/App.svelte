@@ -48,6 +48,7 @@
     adoptFromDisk,
     applyTurn,
     asFiled,
+    bodyPath,
     cancelPaste,
     cancelTurn,
     clearMarks,
@@ -73,6 +74,7 @@
     marks,
     newSprite,
     nextSide,
+    nodeName,
     nudgePart,
     nudgeSelection,
     pasteClipboard,
@@ -1464,7 +1466,7 @@
 
     <button class="size" onclick={openResize} title="Canvas size — crops or pads">
       {activeNode().w}×{activeNode().h}
-      {#if editor.path.length}<span class="who">{editor.path.join("/")}</span>{/if}
+      {#if bodyPath().length}<span class="who">{nodeName(editor.path)}</span>{/if}
     </button>
 
     <div class="acts">

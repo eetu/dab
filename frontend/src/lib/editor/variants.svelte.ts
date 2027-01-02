@@ -14,7 +14,7 @@ import { handVariant } from "./cycles.svelte";
 import { commitColours } from "./history.svelte";
 import { setColour } from "./palette.svelte";
 import { editor } from "./state.svelte";
-import { activeNode, blocked, colourPath } from "./tree.svelte";
+import { activeNode, blocked, bodyPath } from "./tree.svelte";
 
 // A variant is alternate colours for some of the palette's characters, so one
 // drawing can be recoloured without being redrawn. It overrides what it names and
@@ -90,14 +90,14 @@ export function setVariantColour(name: string, ch: string, hex: string, fresh = 
     variants: { ...n.variants, [name]: { ...n.variants?.[name], [ch]: hex } },
   });
   if (!fresh) {
-    editor.sprite = withNode(editor.sprite, colourPath(), edit);
+    editor.sprite = withNode(editor.sprite, bodyPath(), edit);
     editor.dirty = true;
     return;
   }
-  const had = nodeAt(editor.sprite, colourPath())?.variants?.[name];
+  const had = nodeAt(editor.sprite, bodyPath())?.variants?.[name];
   commitColours(edit);
   if (!had) {
-    const where = colourPath().at(-1) ?? editor.sprite.name;
+    const where = bodyPath().at(-1) ?? editor.sprite.name;
     editor.status = `${where} now has a variant ${name}`;
   } else if (!(ch in had)) editor.status = `${ch} has its own colour in ${name}`;
 }

@@ -181,6 +181,31 @@ export function paintShown(
     paintRows(g, rows, body, ox + x, oy + y, variant, style(path));
 }
 
+/** All of `node` as it is seen from the front, its slices and the parts on them: in every cell what
+ *  lies nearest. */
+export function paintFront(
+  g: CanvasRenderingContext2D,
+  node: SpriteBody,
+  { variant, ...view }: PaintOptions,
+): void {
+  const walk = standing(node, 0, view);
+  const taken = new Uint8Array(node.w * node.h);
+  for (let n = 0; n < depthOf(node); n++) {
+    // What is drawn last on a slice is nearest on it.
+    for (const { rows, body, x, y } of shownOn(walk, n, variant).reverse()) {
+      for (let j = Math.max(0, -y); j < Math.min(body.h, node.h - y); j++) {
+        for (let i = Math.max(0, -x); i < Math.min(body.w, node.w - x); i++) {
+          const at = (y + j) * node.w + x + i;
+          if (taken[at] || rows[j][i] === TRANSPARENT) continue;
+          taken[at] = 1;
+          g.fillStyle = cellColour(body, rows[j][i], variant) ?? "transparent";
+          g.fillRect(x + i, y + j, 1, 1);
+        }
+      }
+    }
+  }
+}
+
 /** `node` and its parts, as they are on its own grid. A `use` name the folder has not got draws
  *  nothing, which the tree reports. */
 export function paintAssembly(

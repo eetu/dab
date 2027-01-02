@@ -62,7 +62,7 @@
         pill
         label={t.label}
         hint={[
-          `${through ? "Select through" : t.label}: ${t.hint}${through ? ", on every slice" : ""} (${key.toUpperCase()})`,
+          `${through ? "Select through" : t.label}: ${t.hint}${through ? ", on every layer" : ""} (${key.toUpperCase()})`,
           ...toolMore(t).map(([press, does]) => `${press} ${does}`),
         ].join("\n")}
         active={editor.tool === t.id}

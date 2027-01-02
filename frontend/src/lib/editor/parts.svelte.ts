@@ -1,4 +1,5 @@
 import {
+  addLine,
   addPart as addPartTo,
   cloneSprite,
   cutAs,
@@ -10,11 +11,13 @@ import {
   isPartRef,
   levelOf,
   liftPart,
+  type Line,
   moveParts as movePartsIn,
   nodeAt,
   padSprite,
   type Part,
   recutSlices,
+  removeLine,
   removeParts as removePartsFrom,
   sliceOf,
   type SpriteBody,
@@ -24,13 +27,14 @@ import {
 } from "dab-core";
 
 import { commit, settle } from "./history.svelte";
-import { shiftMarks } from "./marks.svelte";
+import { lineMarks, shiftMarks } from "./marks.svelte";
 import { cellsNow, clearSelection, hasSelection, takes } from "./selection.svelte";
-import { sliceNow } from "./slices.svelte";
+import { layerCount, layerOfLine, sliceNow } from "./slices.svelte";
 import { editor } from "./state.svelte";
 import {
   activeNode,
   activeRef,
+  blocked,
   frameOf,
   holdSlice,
   isHidden,
@@ -55,7 +59,7 @@ const withParts = (path: readonly string[], fn: (parts: Part[]) => Part[]) =>
  *  own. Says so and is true when the tools are pointed at one. */
 function onLevel(): boolean {
   if (levelOf(editor.path) === null) return false;
-  editor.status = "a level has no parts — add them to the sprite";
+  editor.status = "a size has no parts — add them to the sprite";
   editor.statusBad = true;
   return true;
 }
@@ -361,6 +365,32 @@ export function padNode(path: readonly string[], l: number, t: number, r: number
     }));
   }
   commit(next, part ? undefined : shiftMarks(l, t, levelOf(path)));
+}
+
+/** A row or a column put in before line `at` of the node in hand, empty or a copy of line `like`. */
+export const addLineAt = (line: Line, at: number, like?: number) =>
+  reline(line, at, true, (n) => addLine(n, line, at, like));
+
+/** Row or column `at` of the node in hand taken out. */
+export const removeLineAt = (line: Line, at: number) =>
+  reline(line, at, false, (n) => removeLine(n, line, at));
+
+function reline(line: Line, at: number, added: boolean, fn: (n: SpriteBody) => SpriteBody) {
+  if (blocked()) return;
+  clearSelection();
+  const path = sliceOf(editor.path) === null ? editor.path : [];
+  const node = nodeAt(editor.sprite, path);
+  if (!node || fn(node) === node) return;
+  // Seen from another side, a line can be a layer of the file's, and takes its name with it.
+  const { names } = editor.cut;
+  const layer = added ? null : layerOfLine(line, at);
+  commit(
+    withNode(editor.sprite, path, fn),
+    partAt(path) ? undefined : lineMarks(line, at, added, levelOf(path)),
+  );
+  if (path.length || editor.side === editor.cut.side || layerCount() === names.length) return;
+  if (added) names.splice(layerOfLine(line, at), 0, undefined);
+  else if (layer !== null) names.splice(layer, 1);
 }
 
 // ---------- flatten ----------

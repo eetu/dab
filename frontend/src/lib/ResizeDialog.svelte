@@ -10,14 +10,14 @@
   // Underneath it is one call: padSprite with the four margins the drag implies.
   import { groupBox, rowsIn } from "dab-core";
 
-  import { activeNode, editor, padNode, resolvePart } from "./editor.svelte";
+  import { activeNode, bodyPath, editor, nodeName, padNode, resolvePart } from "./editor.svelte";
   import Modal from "./Modal.svelte";
   import { paintAssembly, paintRows } from "./render";
   import { closeResize, resizer } from "./resize.svelte";
   import { backdrop } from "./theme.svelte";
 
   const node = $derived(activeNode());
-  const where = $derived(editor.path.length ? editor.path.join("/") : editor.sprite.name);
+  const where = $derived(nodeName(bodyPath()));
 
   let w = $state(1);
   let h = $state(1);

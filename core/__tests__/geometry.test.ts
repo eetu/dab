@@ -1,6 +1,15 @@
 import { describe, expect, test } from "vitest";
 
-import { duplicateFrame, resizeSprite, setPixel, setPixels } from "../src/index.ts";
+import {
+  addLine,
+  duplicateFrame,
+  removeLine,
+  resizeSprite,
+  setPixel,
+  setPixels,
+  type SpriteFile,
+  validateSprite,
+} from "../src/index.ts";
 import { sprite } from "./fixtures.ts";
 
 describe("pixels", () => {
@@ -63,5 +72,50 @@ describe("resize", () => {
     const out = resizeSprite(two, 3, 2);
     expect(out.frames).toHaveLength(2);
     for (const f of out.frames) expect(f.every((r) => r.length === 3)).toBe(true);
+  });
+});
+
+describe("rows and columns", () => {
+  const s = (): SpriteFile => ({
+    ...sprite(["AB", "CD"], { A: "#000000", B: "#111111", C: "#222222", D: "#333333" }),
+    variants: { rusted: {} },
+    decals: { rusted: [["..", "A."]] },
+    slices: [{ frames: [["BB", "AA"]] }],
+    parts: [
+      { name: "near", x: 0, y: 0, use: "bolt" },
+      { name: "far", x: 1, y: 1, use: "bolt" },
+    ],
+  });
+  const at = (t: SpriteFile) => t.parts!.map(({ x, y }) => [x, y]);
+
+  test("one put in goes through every slice and decal, and moves on the parts past it", () => {
+    const row = addLine(s(), "row", 1);
+    expect([row.w, row.h, row.frames[0]]).toEqual([2, 3, ["AB", "..", "CD"]]);
+    expect(row.slices?.[0].frames[0]).toEqual(["BB", "..", "AA"]);
+    expect(row.decals?.rusted[0]).toEqual(["..", "..", "A."]);
+    expect(at(row)).toEqual([
+      [0, 0],
+      [1, 2],
+    ]);
+    const column = addLine(s(), "column", 2);
+    expect([column.w, column.h, column.frames[0]]).toEqual([3, 2, ["AB.", "CD."]]);
+    expect(at(column)).toEqual(at(s()));
+    for (const t of [row, column]) expect(validateSprite(t)).toEqual([]);
+  });
+
+  test("one put in may be a copy of another", () => {
+    expect(addLine(s(), "row", 1, 0).frames[0]).toEqual(["AB", "AB", "CD"]);
+    expect(addLine(s(), "column", 0, 1).frames[0]).toEqual(["BAB", "DCD"]);
+  });
+
+  test("one taken out is what was put in, and the only one stays", () => {
+    for (const line of ["row", "column"] as const) {
+      expect(removeLine(addLine(s(), line, 1), line, 1)).toEqual(s());
+      const one = removeLine(s(), line, 0);
+      expect(validateSprite(one)).toEqual([]);
+      expect(removeLine(one, line, 0)).toBe(one);
+      for (const none of [-1, 2]) expect(removeLine(s(), line, none)).toEqual(s());
+      expect(addLine(s(), line, 3)).toEqual(s());
+    }
   });
 });

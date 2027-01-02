@@ -39,7 +39,11 @@ const accepted: [string, unknown][] = [
   ["levels", addLevel(base(), deriveLevel(base(), "far", 2, 1))],
   [
     "slices behind it",
-    { ...base(), slices: [{ name: "tread", frames: base().frames }, { frames: base().frames }] },
+    {
+      ...base(),
+      front: "sidewall",
+      slices: [{ name: "tread", frames: base().frames }, { frames: base().frames }],
+    },
   ],
   ["slices stacked down", { ...base(), stack: "down", slices: [{ frames: base().frames }] }],
   [
@@ -123,6 +127,8 @@ const structural: [string, unknown][] = [
     { ...base(), parts: [{ name: "w", x: 0, y: 0, use: "s", flip: "dh" }] },
   ],
   ["decals that are a list", { ...base(), decals: [] }],
+  ["a front called nothing", { ...base(), front: " " }],
+  ["a front on a level", { ...base(), levels: [{ ...base(), name: "far", front: "face" }] }],
   ["slices stacked up", { ...base(), stack: "up" }],
   [
     "a part saying how slices stack",
