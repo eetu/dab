@@ -76,6 +76,14 @@ export function removeColour<T extends SpriteBody>(s: T, ch: string): T {
   return patch(mapAllGrids(s, erase), { palette, variants, materials });
 }
 
+/** Every pixel of `from` drawn in `to` instead, on every frame, slice and decal: a colour of the palette,
+ *  or transparent. `from` stays in the palette. */
+export function replaceColour<T extends SpriteBody>(s: T, from: string, to: string): T {
+  if (from === to || from === TRANSPARENT || !(to === TRANSPARENT || to in s.palette)) return s;
+  if (!usedChars(s).has(from)) return s;
+  return mapAllGrids(s, (frames) => frames.map((f) => f.map((row) => row.split(from).join(to))));
+}
+
 /** Move a colour to a different character, rewriting every pixel that used it. */
 export function renameChar<T extends SpriteBody>(s: T, from: string, to: string): T {
   if (from === to || !isPaletteKey(to) || allChars(s).has(to)) return s;
@@ -126,11 +134,16 @@ export function movePaletteChar<T extends SpriteBody>(s: T, ch: string, to: numb
  *  shares the sprite's, so a colour only a slice uses is in use, as is one only a
  *  variant's decals do. */
 export function unusedChars(s: SpriteBody): string[] {
+  const used = usedChars(s);
+  return Object.keys(s.palette).filter((ch) => !used.has(ch));
+}
+
+function usedChars(s: SpriteBody): Set<string> {
   const used = new Set<string>();
   for (const grid of [s, ...(s.slices ?? [])])
     for (const frames of [grid.frames, ...Object.values(grid.decals ?? {})])
       for (const f of frames) for (const row of f) for (const ch of row) used.add(ch);
-  return Object.keys(s.palette).filter((ch) => !used.has(ch));
+  return used;
 }
 
 /**

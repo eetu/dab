@@ -15,6 +15,7 @@
   // the art, and every tool, is at that angle too. A press beside the cut turns the sprite.
   import {
     addLine,
+    brushStart,
     cellColour,
     cutAs,
     depthOf,
@@ -22,7 +23,9 @@
     groupBox,
     levelOf,
     type Line,
+    linePoints,
     nodeAt,
+    rectPoints,
     rowsIn,
     shapePoints,
     type SpriteBody,
@@ -40,11 +43,13 @@
     addLineAt,
     afloat,
     beginPerspective,
+    beginStroke,
     beginTurn,
     blocked,
     bodyPath,
     boxOn,
     brush,
+    brushSize,
     cellsNow,
     cellsOf,
     clearMarks,
@@ -55,6 +60,7 @@
     decalsNow,
     deleteSelection,
     DRAWING,
+    drawShape,
     editor,
     endPerspective,
     fillAt,
@@ -71,6 +77,7 @@
     inkNow,
     isHidden,
     isSelected,
+    lastEnd,
     lookAtSlice,
     markAt,
     markLine,
@@ -87,7 +94,6 @@
     offSlice,
     ONE_SLICE,
     onSlices,
-    paint,
     partAside,
     partAt,
     partBox,
@@ -126,8 +132,10 @@
     stageSlice,
     stampPerspective,
     strokePoints,
+    strokeTo,
     toggleThrough,
     toolMore,
+    toolNow,
     TOOLS,
     turning,
     undoEdit,
@@ -403,7 +411,10 @@
 
   /** The cells from one of the stage's to another, as the sprite counts them. */
   const lineOf = (from: Cell, to: Cell): Cell[] =>
-    strokePoints("line", onSprite(from), onSprite(to), false).map(([x, y]) => ({ x, y }));
+    linePoints(from.x + box.x, from.y + box.y, to.x + box.x, to.y + box.y).map(([x, y]) => ({
+      x,
+      y,
+    }));
 
   /** Pointer position in the ACTIVE node's own pixels, on its grid or off it. */
   const nodeSpot = (e: MouseEvent): Cell => {
@@ -463,17 +474,30 @@
   );
 
   const isShape = (t: string) => t === "line" || t === "rect" || t === "ellipse";
+  const isFreehand = (t: string) => t === "pencil" || t === "eraser";
 
   const MAC = navigator.platform.startsWith("Mac");
-  /** ⌘ over the canvas, or Ctrl where there is none, has the second colour in hand. A stroke keeps
-   *  the one it began with. */
+  /** ⌘ over the canvas, or Ctrl where there is none, has the second colour in hand, as has a right
+   *  button that draws. A stroke keeps the one it began with. */
   function takeSecond(e: MouseEvent | KeyboardEvent) {
     if (drag) return;
     const draws = picking || DRAWING.includes(editor.tool);
-    editor.second = !!over && draws && (e.metaKey || (!MAC && e.ctrlKey));
+    const held = e.metaKey || (!MAC && e.ctrlKey) || (rightDrew && "buttons" in e && e.buttons & 2);
+    editor.second = !!over && draws && !!held;
   }
 
+  /** The last press was of the right button and drew, so the menu it asks for does not open. */
+  let rightDrew = false;
+  /** Whether the right button draws here. With ⌃ it opens the menu, as it does beside the grid. */
+  const drawsRight = (e: PointerEvent) =>
+    editor.rightDraws &&
+    e.button === 2 &&
+    !e.ctrlKey &&
+    (picking || DRAWING.includes(editor.tool)) &&
+    !!cellAt(e);
+
   function down(e: PointerEvent) {
+    rightDrew = false;
     // A second finger takes the gesture away from the tools: abort whatever the
     // first one was drawing rather than finishing it under a pinch.
     if (fingers.down(e)) {
@@ -511,7 +535,8 @@
       return;
     }
     // On a Mac a press with ⌃ is a right-click, and the menu's.
-    if (e.button !== 0 || (MAC && e.ctrlKey)) return;
+    rightDrew = drawsRight(e);
+    if ((e.button !== 0 && !rightDrew) || (MAC && e.ctrlKey)) return;
     if (isTurned() && !stageAt(e)) {
       orbiting = { x: e.clientX, y: e.clientY, from: viewNow() };
       return;
@@ -567,7 +592,7 @@
     drag = p;
     gesture.abort = abortGesture;
     if (!isShape(editor.tool)) {
-      paint([[p.x, p.y]], true);
+      beginStroke(p, shift);
       committed = true;
     }
   }
@@ -731,9 +756,7 @@
     }
     if (!drag || !p) return;
     if (isShape(editor.tool)) return; // preview only until release
-    // Join to the previous cell: a fast drag skips pixels otherwise, and a
-    // dotted line is the classic tell of a per-event paint.
-    paint(strokePoints("line", drag, p, false), false);
+    strokeTo(p);
     drag = p;
   }
 
@@ -790,7 +813,7 @@
       else if (!e.shiftKey) clearSelection();
       return;
     }
-    if (drag && p && isShape(editor.tool)) paint(strokePoints(editor.tool, drag, p, shift), true);
+    if (drag && p && isShape(editor.tool)) drawShape(drag, p, shift);
     drag = null;
   }
 
@@ -945,6 +968,11 @@
     // The rotate bar's degree field lives inside this pane: a text field keeps
     // the browser's menu even here.
     if (typing(e.target)) return;
+    if (rightDrew) {
+      rightDrew = false;
+      e.preventDefault();
+      return;
+    }
     if (perspective.on) {
       e.preventDefault();
       openMenu(e, "perspective brush", [
@@ -1098,6 +1126,7 @@
   // Space held = pan, the way every editor with a canvas does it.
   function keydown(e: KeyboardEvent) {
     alt = e.altKey;
+    shift = e.shiftKey;
     takeSecond(e);
     const t = e.target as HTMLElement;
     if (e.code === "Space" && !(t?.tagName === "INPUT" || t?.isContentEditable)) {
@@ -1107,6 +1136,7 @@
   }
   const keyup = (e: KeyboardEvent) => {
     alt = e.altKey;
+    shift = e.shiftKey;
     takeSecond(e);
     if (e.code === "Space") viewport.hand = false;
   };
@@ -1114,7 +1144,7 @@
   // A modifier held while the window loses focus never sends its keyup — ⌥-tab
   // away and the canvas would come back armed for a pick it was never asked for.
   const blur = () => {
-    alt = false;
+    alt = shift = false;
     editor.second = false;
     viewport.hand = false;
   };
@@ -1297,18 +1327,35 @@
     }
   });
 
-  /** Points the current drag would paint — drawn as an overlay, not committed. */
+  const onGrid = ([x, y]: [number, number]) => x >= 0 && y >= 0 && x < node.w && y < node.h;
+
+  /** Points the current drag would paint, or with ⇧ a press of a freehand tool: drawn as an overlay, not
+   *  committed. */
   const preview = $derived.by(() => {
-    if (!drag || !hover || !isShape(editor.tool)) return [];
-    const cells = strokePoints(editor.tool, drag, hover, shift);
+    const busy = drag || picking || turning.on || perspective.on || editor.playing;
+    const joins = shift && !busy && isFreehand(editor.tool);
+    const from = joins ? lastEnd() : isShape(editor.tool) ? drag : null;
+    if (!from || !hover) return [];
+    const cells = strokePoints(editor.tool, from, hover, shift).filter(onGrid);
     return [...cells, ...imagesHere(cells)];
+  });
+
+  /** The cells a press would paint: the brush on the cell under the pointer, as much as is on the grid. */
+  const brushed = $derived.by(() => {
+    if (!hover) return null;
+    const size = picking ? 1 : brushSize();
+    const [x, y] = [hover.x, hover.y].map((n) => Math.max(0, n + brushStart(size)));
+    const [right, bottom] = [hover.x, hover.y].map((n) => n + brushStart(size) + size);
+    return { x, y, w: Math.min(node.w, right) - x, h: Math.min(node.h, bottom) - y };
   });
 
   /** The mirror images of the cell under a tool that draws, or of what is selected. */
   const images = $derived.by(() => {
     if (!drawable || turning.on || perspective.on) return [];
     if (SELECTING.includes(editor.tool)) return imagesHere(cellsNow());
-    return hover && !picking && editor.tool !== "mark" ? imagesHere([[hover.x, hover.y]]) : [];
+    if (!brushed || picking || editor.tool === "mark") return [];
+    const { x, y, w, h } = brushed;
+    return imagesHere(rectPoints(x, y, x + w - 1, y + h - 1, true));
   });
 
   /** The box being dragged out, on the stage: Select's only where there is grid to select. */
@@ -1364,11 +1411,12 @@
   /** The cell under the pointer, in the colour a tool that draws would give it. In 3D for any tool, as
    *  the grid is seen at an angle there. */
   const pointed = $derived.by(() => {
-    if (!hover || !drawable || marquee || moving || editor.tool === "mark") return null;
+    if (!brushed || !drawable || marquee || moving || editor.tool === "mark") return null;
     const draws = !picking && DRAWING.includes(editor.tool);
     if (!lay && (SELECTING.includes(editor.tool) || turning.on || perspective.on)) return null;
     const ink = inkNow() === TRANSPARENT ? null : cellColour(node, inkNow(), shownVariant());
-    return { x: hover.x + origin.x, y: hover.y + origin.y, fill: (draws && ink) || "none" };
+    const { x, y, w, h } = brushed;
+    return { x: x + origin.x, y: y + origin.y, w, h, fill: (draws && ink) || "none" };
   });
 
   /** Whether a press would carry the selection rather than start a box. */
@@ -1512,8 +1560,16 @@
         preserveAspectRatio="none"
         aria-hidden="true"
       >
-        <rect class="halo" x={pointed.x} y={pointed.y} width="1" height="1" />
-        <rect x={pointed.x} y={pointed.y} width="1" height="1" fill={pointed.fill} />
+        {#each ["halo", ""] as part (part)}
+          <rect
+            class={part}
+            x={pointed.x}
+            y={pointed.y}
+            width={pointed.w}
+            height={pointed.h}
+            fill={part ? undefined : pointed.fill}
+          />
+        {/each}
       </svg>
     {/if}
     <TurnHandles {canvas} {box} {origin} {px} {node} />
@@ -1542,7 +1598,7 @@
       </p>
     {:else if more.length && !editor.playing && !turning.on && !perspective.on}
       <p class="more" data-testid="more">
-        {tool?.label}: {more.map(([press, does]) => `${press} ${does}`).join(" · ")}
+        {tool && toolNow(tool).label}: {more.map(([press, does]) => `${press} ${does}`).join(" · ")}
       </p>
     {/if}
   </div>

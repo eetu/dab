@@ -748,6 +748,22 @@ describe("the dab MCP server", () => {
     expect(s.variants).toEqual({ night: {} });
   });
 
+  test("a colour is replaced wherever it is drawn, or filled over on one frame", async () => {
+    const frames = [["A.A", "B.."], ["AAA", "..."]]; // prettier-ignore
+    await put("sign", { name: "sign", w: 3, h: 2, palette: PAL, frames });
+    const write = async (tool: string, args: object) => {
+      const v = versionIn((await call("read_sprite", { file: "sign" })).text);
+      return call(tool, { file: "sign", version: v, ...args });
+    };
+    const fill = { frame: 0, shape: "fill", x0: 0, y0: 0, ch: "B" };
+    expect((await write("draw", { ...fill, all: true })).error).toBe(false);
+    expect((await disk("sign")).frames).toEqual([["B.B", "B.."], frames[1]]);
+    expect((await write("palette", { op: "replace", ch: "B", to: "A" })).error).toBe(false);
+    expect((await disk("sign")).frames).toEqual([["A.A", "A.."], frames[1]]);
+    const again = await write("palette", { op: "replace", ch: "B", to: "A" });
+    expect([again.error, again.text]).toEqual([true, expect.stringContaining("has no B drawn")]);
+  });
+
   describe("decals", () => {
     /** A hull two slices deep with a hole in it, and a variant that is to rust. */
     const hull = (): SpriteFile => ({

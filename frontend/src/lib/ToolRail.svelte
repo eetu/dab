@@ -9,6 +9,7 @@
   import Minus from "@lucide/svelte/icons/minus";
   import MousePointer2 from "@lucide/svelte/icons/mouse-pointer-2";
   import PaintBucket from "@lucide/svelte/icons/paint-bucket";
+  import PaintRoller from "@lucide/svelte/icons/paint-roller";
   import Pencil from "@lucide/svelte/icons/pencil";
   import PictureInPicture from "@lucide/svelte/icons/picture-in-picture-2";
   import Pipette from "@lucide/svelte/icons/pipette";
@@ -19,18 +20,23 @@
   import ZoomOut from "@lucide/svelte/icons/zoom-out";
 
   import {
+    brushSize,
     editor,
     halvesNow,
     onSlices,
     perspective,
+    setBrush,
     setTool,
     toggleMirror,
     type Tool,
     TOOL_GROUPS,
+    type ToolEntry,
     toolMore,
+    toolNow,
     turning,
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
+  import { type MenuItem, openMenu } from "./menu.svelte";
   import { panels, toggleLoupe } from "./panels.svelte";
   import { fitView, zoomIn, zoomNow, zoomOut } from "./space.svelte";
   import ThroughIcon from "./ThroughIcon.svelte";
@@ -47,6 +53,40 @@
     move: MousePointer2,
     mark: Crosshair,
   };
+
+  const SIZES = [1, 2, 3, 4, 6, 8, 12, 16];
+  /** What a tool is set to, to choose from: its size, or its two ways. */
+  function settings(t: ToolEntry): MenuItem[] {
+    const choice = (label: string, now: boolean, hint: string | undefined, run: () => void) => ({
+      label,
+      hint: now ? "now" : hint,
+      disabled: now,
+      run,
+    });
+    const key = t.key.toUpperCase();
+    if (t.other)
+      return [false, true].map((other) =>
+        choice(
+          other ? t.other!.label : t.label,
+          !!editor.other[t.id] === other,
+          other ? `⇧${key}` : key,
+          () => setTool(t.id, other),
+        ),
+      );
+    if (!(t.id in editor.brush)) return [];
+    return SIZES.map((size) =>
+      choice(`${size} px`, brushSize(t.id) === size, undefined, () => {
+        setTool(t.id);
+        setBrush(t.id, size);
+      }),
+    );
+  }
+
+  function toolMenu(e: MouseEvent, t: ToolEntry) {
+    const items = settings(t);
+    if (items.length && !turning.on && !perspective.on)
+      openMenu(e, t.other ? t.label : `${t.label} size`, items);
+  }
 </script>
 
 <!-- IconButton like every other icon in the app — this rail was the last place
@@ -57,25 +97,33 @@
     {#each group as t (t.id)}
       {@const Icon = ICONS[t.id]}
       {@const through = t.id === "select" && editor.through && onSlices()}
-      {@const key = through ? `⇧${t.key}` : t.key}
+      {@const other = !!t.other && !!editor.other[t.id]}
+      {@const now = toolNow(t)}
+      {@const size = brushSize(t.id)}
       <IconButton
         pill
         label={t.label}
         hint={[
-          `${through ? "Select through" : t.label}: ${t.hint}${through ? ", on every layer" : ""} (${key.toUpperCase()})`,
+          `${now.label}: ${now.hint} (${now.key})`,
           ...toolMore(t).map(([press, does]) => `${press} ${does}`),
         ].join("\n")}
         active={editor.tool === t.id}
         onclick={() => setTool(t.id)}
+        oncontextmenu={(e) => toolMenu(e, t)}
       >
         {#if through}
           <span class="raised"><ThroughIcon /></span>
+        {:else if other && t.id === "fill"}
+          <span class="raised"><PaintRoller size={18} /></span>
+        {:else if other}
+          <span class="raised"><Icon size={18} fill="currentColor" /></span>
         {:else}
           <Icon size={18} />
         {/if}
+        {#if size > 1}<span class="size">{size}</span>{/if}
         <!-- The shortcut, on the button. Ten icons in a rail is past the point
              where a tooltip is discovery: the letter is how these get learned. -->
-        <span class="key" class:lit={editor.tool === t.id}>{key}</span>
+        <span class="key" class:lit={editor.tool === t.id}>{now.key}</span>
       </IconButton>
     {/each}
   {/each}
@@ -147,6 +195,17 @@
     line-height: 1;
     text-transform: uppercase;
     color: var(--halo-text-light);
+    pointer-events: none;
+  }
+  /* How wide the tool draws, in cells. */
+  .size {
+    position: absolute;
+    left: 0.1rem;
+    top: 0;
+    font-size: 0.55rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--halo-text-muted);
     pointer-events: none;
   }
   /* Clear of a shortcut two characters wide. */

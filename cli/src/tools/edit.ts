@@ -40,6 +40,7 @@ import {
   renameChar,
   renameLevel,
   renameSlice,
+  replaceColour,
   resizeSprite,
   rotateRows,
   setColour,
@@ -48,6 +49,7 @@ import {
   type SpriteBody,
   type SpriteFile,
   stackSlices,
+  TRANSPARENT,
   uncuttable,
   withNode,
 } from "dab-core";
@@ -156,16 +158,17 @@ export function registerEdit(server: McpServer, store: Store) {
         "the variant's override). With `variant`, add gives that variant a colour of its own for its " +
         "decals, which remove takes with the decals in it; remove without `ch` is the whole variant, " +
         "decals and all. rename: move `ch`'s pixels and colour to key `to`. move: reorder " +
-        "`ch` to `index`. material: what `ch` is made of, `material` a lowercase word (rubber, " +
+        "`ch` to `index`. replace: draw `ch`'s pixels in `to`, a colour it has or . for none, on every " +
+        "frame and slice; `ch` stays in the palette. material: what `ch` is made of, `material` a lowercase word (rubber, " +
         "stainless-steel), empty for nothing in particular. Colour cycles follow every edit.",
       inputSchema: {
         file: arg.file,
         version: arg.version,
         node: arg.node,
-        op: z.enum(["add", "set", "remove", "rename", "move", "material"]),
+        op: z.enum(["add", "set", "remove", "rename", "move", "replace", "material"]),
         ch: z.string().optional(),
         hex: hex.optional(),
-        to: z.string().optional().describe("rename: the new key"),
+        to: z.string().optional().describe("rename: the new key. replace: the key to draw with"),
         material: z.string().optional().describe("material: what `ch` is made of; empty for none"),
         index: z.number().int().min(0).optional().describe("move: the new position"),
         variant: z.string().optional(),
@@ -268,6 +271,15 @@ export function registerEdit(server: McpServer, store: Store) {
             );
           if (allChars(n).has(to)) fail(`${label} already has ${to}; rename it away first`);
           return renameChar(n, k, to);
+        }
+        if (a.op === "replace") {
+          const k = known(a.ch);
+          const to = need(a.to, "to");
+          return changedOr(
+            n,
+            replaceColour(n, k, to === TRANSPARENT ? to : inPalette(to)),
+            k === to ? `${k} is the same colour` : `${label} has no ${k} drawn`,
+          );
         }
         if (a.op === "material") {
           const k = known(a.ch);

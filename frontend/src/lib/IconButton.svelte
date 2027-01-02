@@ -16,6 +16,7 @@
      *  "a single frame has nothing to play" is a reason, not a name. */
     hint?: string;
     onclick?: (e: MouseEvent) => void;
+    oncontextmenu?: (e: MouseEvent) => void;
     /** For what lasts as long as the button is held, by pointer, Space or Enter: its start and
      *  its end, in place of `onclick`. */
     onpress?: () => void;
@@ -38,6 +39,7 @@
     label,
     hint,
     onclick,
+    oncontextmenu,
     onpress,
     onrelease,
     active = false,
@@ -81,6 +83,7 @@
   aria-label={label}
   aria-pressed={active}
   {onclick}
+  {oncontextmenu}
   onpointerdown={pressed}
   onpointerup={onrelease}
   onpointercancel={onrelease}

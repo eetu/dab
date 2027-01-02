@@ -51,6 +51,14 @@ Notable changes to `@anarkisti/dab`. The format follows
   tool as before.
 - **Fill shows the cells it would fill** under the pointer, and the pencil, eraser, fill and picker each
   have a pointer of their own.
+- **Brush sizes** for the pencil, the eraser and the line: `[` and `]`, or right-click the tool.
+- **⇧-click with the pencil or the eraser** draws a straight line from the last point. ⇧ also keeps a line
+  level, upright or at 45°.
+- **Fill everywhere** (⇧G) fills every pixel of the colour you click, connected or not. _Replace with_ in a
+  swatch's menu changes a colour into the selected one on every frame and layer.
+- In Settings: pixel-perfect freehand lines, and a right-click that draws with the second colour.
+- Over MCP, `draw` fills every cell of a character with `all`, and `palette` has `replace`. In core:
+  `replaceColour`, `samePoints`, `brushPoints`, `withoutCorners`, `squareTo` and `straightTo`.
 - Over MCP, `slice` has `move`, an empty slice with `blank`, and takes 0 for the sprite's own grid;
   `transform` adds and removes rows and columns. In core: `moveSlice`, `addLine`, `removeLine`, and
   `front`, the name of a sprite's own grid, in the file.
@@ -64,6 +72,9 @@ Notable changes to `@anarkisti/dab`. The format follows
   outline is the slice you draw on, and dragging it moves the cut in both.
 - **The canvas keeps its size and zoom** whatever you select. The frames below are as high as you drag
   their upper edge, and the row above the canvas is always one line.
+- **⇧ makes a square or a circle** with Rect and Ellipse, as in other editors. Filled ones are ⇧R and ⇧O,
+  and R and O are outlines again.
+- `[` and `]` no longer zoom; `+` and `−` do.
 - **The arrow keys move the selection, or else the part, with any tool.** Frames step with `,` and `.`
   alone.
 - **The list of a sprite in depth shows the layers of its file**, the same ones in the same order
@@ -96,6 +107,7 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ### Fixed
 
+- Circles and ellipses are as wide and high as their box, without a single pixel sticking out at each end.
 - Safari's Adaptive Dark Mode no longer darkens the light colours in the palette.
 - A colour that only another slice is drawn in no longer counts as unused in the palette.
 - The menu on the sprite's own row changes the sprite, not the part that is in hand.

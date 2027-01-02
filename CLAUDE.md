@@ -184,8 +184,13 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   tooltip, the help, and one line under the canvas while it is in hand (`toolMore`).
 - **Two colours are in hand** (`editor/inks.ts`): `editor.ink`, and `editor.ink2` for as long as ⌘ is held
   (`editor.second`; Ctrl off a Mac). A stroke keeps the one it began with. X swaps them, as in most pixel
-  editors; the right button, which elsewhere draws with the second, is the menu here. What draws asks
-  `inkNow()`, never `editor.ink`.
+  editors. The right button, which elsewhere draws with the second, is the menu here unless Settings says
+  otherwise (`editor.rightDraws`). What draws asks `inkNow()`, never `editor.ink`.
+- **⇧ while drawing makes it even, ⇧ with a tool's key is the tool's other way.** A square, a circle, a line
+  at 45° or straight on from the last point (`strokePoints`, `beginStroke`), as in `../nib`; and ⇧R and ⇧O
+  filled, ⇧G every pixel of the colour (`ToolEntry.other`, `editor.other`), as ⇧M is Select through. The key
+  alone is always the tool's own way, and the rail's icon shows which. A tool has no options panel: its size
+  (`editor.brush`, `[` `]`) and its ways are in its right-click menu on the rail.
 - **The tool in hand shows at the pointer, and stays in hand.** Fill is not let go by a fill or by going to
   another slice, as the same fill on slice after slice is a use of it. So a press says beforehand what it
   will do: a cursor per tool (`cursors.ts`), and the cells a fill would take (`fillPreview`). For one fill, a
@@ -406,8 +411,8 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   until one is picked (`theme.svelte.ts`), so a light chrome may have a dark one: whatever shows
   against the art takes its colours from `backdrop.css` (`--ground`, `--line`, `--aid`, `--said`),
   never the theme's, and white over the art has a shade under it on light (`tint` in `Canvas`).
-- **Prefs are the desk, document state is the drawing.** Tool, onion, grid, fps
-  and backdrop persist globally (`sprite-editor:prefs`); the chrome — folded
+- **Prefs are the desk, document state is the drawing.** Tool, brush sizes, onion,
+  grid, fps and backdrop persist globally (`sprite-editor:prefs`); the chrome — folded
   panels, hidden regions, the loupe's state — lives beside it
   under `dab.chrome`. Both survive a reload;
   selection, variant, animation and the play head are per-document

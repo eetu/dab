@@ -4,12 +4,17 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  brushPoints,
   charPoints,
   ellipsePoints,
   floodPoints,
   linePoints,
   rectPoints,
+  samePoints,
   shapePoints,
+  squareTo,
+  straightTo,
+  withoutCorners,
 } from "../src/index.ts";
 
 describe("shapes", () => {
@@ -31,6 +36,61 @@ describe("shapes", () => {
         .sort()
         .join(" ");
     expect(key(linePoints(1, 4, 7, 0))).toBe(key(linePoints(7, 0, 1, 4)));
+  });
+
+  test("a square drag takes its longer side, the way it was dragged", () => {
+    const from = { x: 5, y: 5 };
+    expect(squareTo(from, { x: 8, y: 6 })).toEqual({ x: 8, y: 8 });
+    expect(squareTo(from, { x: 4, y: 1 })).toEqual({ x: 1, y: 1 });
+    expect(squareTo(from, { x: 5, y: 2 })).toEqual({ x: 8, y: 2 });
+  });
+
+  test("a circle is as wide and as high as its box, and round at every size", () => {
+    const widths = (size: number) => {
+      const rows = new Array<number>(size).fill(0);
+      for (const [, y] of ellipsePoints(0, 0, size - 1, size - 1, true)) rows[y]++;
+      return rows;
+    };
+    expect([2, 3, 4, 5].map(widths)).toEqual([
+      [2, 2],
+      [1, 3, 1],
+      [2, 4, 4, 2],
+      [3, 5, 5, 5, 3],
+    ]);
+    expect(widths(9)).toEqual([3, 5, 7, 9, 9, 9, 7, 5, 3]);
+  });
+
+  test("a straight line is level, upright or at 45°, whichever is nearest", () => {
+    const from = { x: 0, y: 0 };
+    expect(straightTo(from, { x: 7, y: 2 })).toEqual({ x: 7, y: 0 });
+    expect(straightTo(from, { x: -2, y: 7 })).toEqual({ x: 0, y: 7 });
+    expect(straightTo(from, { x: -6, y: 4 })).toEqual({ x: -6, y: 6 });
+  });
+
+  test("a brush is a square on each cell, and no cell comes twice", () => {
+    expect(brushPoints([[3, 3]], 1)).toEqual([[3, 3]]);
+    const even = brushPoints([[3, 3]], 2);
+    expect(even).toEqual([[3, 3], [4, 3], [3, 4], [4, 4]]); // prettier-ignore
+    const line = brushPoints(linePoints(1, 1, 4, 1), 3);
+    expect(line).toHaveLength(6 * 3);
+    expect(new Set(line.map(String)).size).toBe(line.length);
+    expect(line[0]).toEqual([0, 0]);
+  });
+
+  test("a freehand line loses the corners of its diagonal steps, and no other cell", () => {
+    const stair: [number, number][] = [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2]]; // prettier-ignore
+    expect(withoutCorners(stair)).toEqual([[0, 0], [1, 1], [2, 2]]); // prettier-ignore
+    const bend: [number, number][] = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]]; // prettier-ignore
+    expect(withoutCorners(bend)).toEqual([[0, 0], [1, 0], [2, 1], [2, 2]]); // prettier-ignore
+    const level = linePoints(0, 0, 4, 0);
+    expect(withoutCorners(level)).toEqual(level);
+  });
+
+  test("the cells like one are of its colour, connected or not, and empty ones too", () => {
+    const frame = ["A.A", ".BA"];
+    expect(samePoints(frame, 0, 0)).toEqual([[0, 0], [2, 0], [2, 1]]); // prettier-ignore
+    expect(samePoints(frame, 1, 0)).toEqual([[1, 0], [0, 1]]); // prettier-ignore
+    expect(samePoints(frame, 3, 0)).toEqual([]);
   });
 
   test("an unfilled rectangle is its border only", () => {

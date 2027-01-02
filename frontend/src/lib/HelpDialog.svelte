@@ -23,6 +23,7 @@
     ["M / ⇧M", "Select on this layer · Select through: on every layer"],
     ["⌘-click", "Draw with the second colour. On a swatch, choose it"],
     ["X", "Swap the two colours"],
+    ["[ / ]", "Smaller · larger brush, for the pencil, eraser and line"],
     ["Hold a tool's key", "Use that tool, then go back to the last one"],
     ["S", "Mirror"],
     ["C (hold)", "Compare the variant with the palette"],
@@ -132,9 +133,14 @@
       <h3>Two colours</h3>
       <p>
         Hold ⌘ (Ctrl on Windows and Linux) to draw with a second colour. ⌘-click a swatch to choose
-        it; until you do, it is transparent, so ⌘ erases. X swaps the two.
+        it; until you do, it is transparent, so ⌘ erases. X swaps the two. In Settings, right-click
+        can be set to draw with the second colour instead.
       </p>
       <h3>Variants and colours</h3>
+      <p>
+        To change one colour into another everywhere, select the new colour, right-click the old one
+        and choose <em>Replace with</em>. Fill everywhere (⇧G) does the same on one frame and layer.
+      </p>
       <p>
         A variant recolours the sprite without redrawing it. While a variant is shown, the palette
         shows and edits the variant's colours. A strip at a swatch's right edge is the palette's own
@@ -175,6 +181,9 @@
         {#each TOOLS as t (t.id)}
           <li>
             <kbd>{t.key.toUpperCase()}</kbd> <strong>{t.label}</strong>: {t.hint}
+            {#if t.other}
+              <span class="more"><kbd>⇧{t.key.toUpperCase()}</kbd> {t.other.words[1]}</span>
+            {/if}
             {#each t.more ?? [] as [press, does] (press)}
               <span class="more"><kbd>{press}</kbd> {does}</span>
             {/each}

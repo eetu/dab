@@ -89,11 +89,13 @@
     selectAll,
     selectHere,
     selectNode,
+    setBrush,
     setPlaying,
     setTool,
     setTurn,
     sheet,
     spriteFromPart,
+    stepBrush,
     stepSlice,
     swapInks,
     toggleMirror,
@@ -1131,7 +1133,7 @@
     const tool = TOOLS.find((x) => x.key === e.key.toLowerCase());
     if (tool) {
       const was = editor.tool;
-      setTool(tool.id);
+      setTool(tool.id, !!tool.other && e.shiftKey);
       if (!e.repeat) toolTaken(e.code, was);
       return;
     }
@@ -1166,8 +1168,11 @@
     }
     // View keys, as in nib: 0 fits, +/− step the zoom.
     if (e.key === "0") fitView();
-    if (e.key === "+" || e.key === "=" || e.key === "]") zoomIn();
-    if (e.key === "-" || e.key === "_" || e.key === "[") zoomOut();
+    else if (e.key === "+" || e.key === "=") zoomIn();
+    else if (e.key === "-" || e.key === "_") zoomOut();
+    // By `code` too: a Nordic keyboard has other letters where the brackets are.
+    else if (e.key === "[" || e.code === "BracketLeft") stepBrush(-1);
+    else if (e.key === "]" || e.code === "BracketRight") stepBrush(1);
   }
 
   function keyup(e: KeyboardEvent) {
@@ -1197,6 +1202,12 @@
   if (prefs.grid !== undefined) editor.grid = prefs.grid;
   if (prefs.tile !== undefined) editor.tile = prefs.tile;
   if (prefs.fps) editor.fps = prefs.fps;
+  for (const t of TOOLS) {
+    if (prefs.other?.[t.id]) editor.other[t.id] = !!t.other;
+    setBrush(t.id, prefs.brush?.[t.id] ?? 1);
+  }
+  editor.pixelPerfect = !!prefs.pixelPerfect;
+  editor.rightDraws = !!prefs.rightDraws;
 
   // And it is remembered as it changes — cheap enough to write on every change,
   // and a blob nobody parses on a hot path.
@@ -1209,6 +1220,10 @@
       grid: editor.grid,
       tile: editor.tile,
       fps: editor.fps,
+      brush: { ...editor.brush },
+      other: { ...editor.other },
+      pixelPerfect: editor.pixelPerfect,
+      rightDraws: editor.rightDraws,
     });
   });
 
