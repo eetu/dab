@@ -2,11 +2,9 @@ import path from "node:path";
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
-  addColour,
   addFrame,
   addLevel,
   addLine,
-  addOwnColour,
   addPart,
   addSlice,
   allChars,
@@ -28,6 +26,7 @@ import {
   moveSlice,
   orderPart,
   padSprite,
+  PALETTE_CHARS,
   recutSlices,
   refreshCycles,
   removeColour,
@@ -72,6 +71,11 @@ function need<T>(value: T | undefined, what: string): T {
   return value;
 }
 
+function checkKey(ch: string): void {
+  if (!isPaletteKey(ch))
+    fail(`${JSON.stringify(ch)} cannot be a palette key: one printable ASCII character, not .`);
+}
+
 /** Refuse an edit core declined, with the reason it would have had. */
 function changedOr<T>(before: T, after: T, why: string): T {
   if (after === before) fail(why);
@@ -97,10 +101,7 @@ export function registerEdit(server: McpServer, store: Store) {
       const name = path.posix.basename(a.file).replace(/\.json$/, "");
       let s: SpriteFile = blankSprite(name, a.w, a.h);
       for (const [ch, colour] of Object.entries(a.palette ?? {})) {
-        if (!isPaletteKey(ch))
-          fail(
-            `${JSON.stringify(ch)} cannot be a palette key: one printable ASCII character, not .`,
-          );
+        checkKey(ch);
         s = setColour(s, ch, checkHex(colour));
       }
       for (let i = 1; i < (a.frames ?? 1); i++) s = addFrame(s);
@@ -154,7 +155,7 @@ export function registerEdit(server: McpServer, store: Store) {
     {
       description:
         "Edit a node's palette. add: a colour under `ch`, or the next free key. set: recolour `ch` " +
-        "(in `variant` if given, which creates it). remove: drop `ch` and erase its pixels (or just " +
+        "(in `variant` if given, which creates it). Either takes several at once as `colours`. remove: drop `ch` and erase its pixels (or just " +
         "the variant's override). With `variant`, add gives that variant a colour of its own for its " +
         "decals, which remove takes with the decals in it; remove without `ch` is the whole variant, " +
         "decals and all. rename: move `ch`'s pixels and colour to key `to`. move: reorder " +
@@ -168,6 +169,11 @@ export function registerEdit(server: McpServer, store: Store) {
         op: z.enum(["add", "set", "remove", "rename", "move", "replace", "material"]),
         ch: z.string().optional(),
         hex: hex.optional(),
+        colours: z
+          .array(z.object({ hex, ch: z.string().optional() }))
+          .min(1)
+          .optional()
+          .describe("add and set: several colours, in place of `hex` and `ch`"),
         to: z.string().optional().describe("rename: the new key. replace: the key to draw with"),
         material: z.string().optional().describe("material: what `ch` is made of; empty for none"),
         index: z.number().int().min(0).optional().describe("move: the new position"),
@@ -185,6 +191,14 @@ export function registerEdit(server: McpServer, store: Store) {
             );
           return k;
         };
+        if (a.colours && (a.hex !== undefined || a.ch !== undefined))
+          fail("pass either `colours`, or `hex` and `ch`");
+        if (a.colours && a.op !== "add" && a.op !== "set")
+          fail(`${a.op} takes one \`ch\`; \`colours\` is for add and set`);
+        /** The colours given to add and set. */
+        const colours = ["add", "set"].includes(a.op)
+          ? (a.colours ?? [a]).map(({ hex, ch }) => ({ hex: checkHex(hex), ch }))
+          : [];
         /** A colour the palette has, or `variant` has for its own. */
         const inPalette = (c: string | undefined, variant?: string) => {
           const k = known(c);
@@ -193,59 +207,48 @@ export function registerEdit(server: McpServer, store: Store) {
             fail(`${k} is a colour of ${owner} alone, not in ${label}'s palette`);
           return k;
         };
-        if (a.op === "add" && a.variant !== undefined) {
-          const colour = checkHex(a.hex);
-          const own = n.variants?.[a.variant];
-          if (own) checkVariant(n, label, a.variant);
-          if (a.ch === undefined) {
-            const next = changedOr(
-              n,
-              addOwnColour(n, a.variant, colour),
-              `${label}'s palette has every key in use`,
-            );
-            const ch = Object.keys(next.variants![a.variant]).find((c) => !(c in (own ?? {})));
-            notes.push(`the new colour's key is ${ch}, in ${a.variant} alone`);
-            return next;
-          }
-          if (!isPaletteKey(a.ch))
-            fail(
-              `${JSON.stringify(a.ch)} cannot be a palette key: one printable ASCII character, not .`,
-            );
-          if (a.ch in n.palette || a.ch in (own ?? {}))
-            fail(`${label} already has ${a.ch}; use op set to recolour it in ${a.variant}`);
-          return { ...n, variants: { ...n.variants, [a.variant]: { ...own, [a.ch]: colour } } };
-        }
         if (a.op === "add") {
-          const colour = checkHex(a.hex);
-          if (a.ch === undefined) {
-            const next = changedOr(
-              n,
-              addColour(n, colour),
-              `${label}'s palette has every key in use`,
-            );
-            notes.push(
-              `the new colour's key is ${Object.keys(next.palette).find((c) => !(c in n.palette))}`,
-            );
-            return next;
+          const own = a.variant === undefined ? undefined : n.variants?.[a.variant];
+          if (own) checkVariant(n, label, a.variant!);
+          const taken = allChars(n);
+          const given = colours.flatMap(({ ch }) => ch ?? []);
+          const twice = given.find((ch, i) => given.indexOf(ch) !== i);
+          if (twice) fail(`${twice} is given to two of the colours`);
+          for (const ch of given) {
+            checkKey(ch);
+            const owner = ownerOf(n, ch);
+            if (ch in (own ?? {}))
+              fail(`${label} already has ${ch}; use op set to recolour it in ${a.variant}`);
+            if (ch in n.palette)
+              fail(`${label} already has ${ch} (${n.palette[ch]}); use op set to recolour it`);
+            if (owner && a.variant === undefined)
+              fail(`${ch} is a colour of ${owner} alone; take another key`);
+            taken.add(ch);
           }
-          if (!isPaletteKey(a.ch))
-            fail(
-              `${JSON.stringify(a.ch)} cannot be a palette key: one printable ASCII character, not .`,
-            );
-          if (a.ch in n.palette)
-            fail(`${label} already has ${a.ch} (${n.palette[a.ch]}); use op set to recolour it`);
-          const owner = ownerOf(n, a.ch);
-          if (owner) fail(`${a.ch} is a colour of ${owner} alone; take another key`);
-          return setColour(n, a.ch, colour);
+          const added = colours.map(({ ch, hex }) => {
+            const key =
+              ch ??
+              [...PALETTE_CHARS].find((c) => !taken.has(c)) ??
+              fail(`${label}'s palette has every key in use`);
+            taken.add(key);
+            return [key, hex] as const;
+          });
+          const keys = added.map(([key]) => key);
+          const alone = a.variant === undefined ? "" : `, in ${a.variant} alone`;
+          if (a.colours)
+            notes.push(`the new colours' keys, in their order: ${keys.join(" ")}${alone}`);
+          else if (a.ch === undefined) notes.push(`the new colour's key is ${keys[0]}${alone}`);
+          const more = Object.fromEntries(added);
+          return a.variant === undefined
+            ? { ...n, palette: { ...n.palette, ...more } }
+            : { ...n, variants: { ...n.variants, [a.variant]: { ...own, ...more } } };
         }
         if (a.op === "set") {
-          const k = inPalette(a.ch, a.variant);
-          const colour = checkHex(a.hex);
-          if (!a.variant) return refreshCycles(setColour(n, k, colour));
-          const variants = {
-            ...n.variants,
-            [a.variant]: { ...n.variants?.[a.variant], [k]: colour },
-          };
+          const set = Object.fromEntries(
+            colours.map(({ ch, hex }) => [inPalette(ch, a.variant), hex]),
+          );
+          if (!a.variant) return refreshCycles({ ...n, palette: { ...n.palette, ...set } });
+          const variants = { ...n.variants, [a.variant]: { ...n.variants?.[a.variant], ...set } };
           return { ...n, variants };
         }
         if (a.op === "remove" && a.variant !== undefined) {
@@ -265,10 +268,7 @@ export function registerEdit(server: McpServer, store: Store) {
         if (a.op === "rename") {
           const k = known(a.ch);
           const to = need(a.to, "to");
-          if (!isPaletteKey(to))
-            fail(
-              `${JSON.stringify(to)} cannot be a palette key: one printable ASCII character, not .`,
-            );
+          checkKey(to);
           if (allChars(n).has(to)) fail(`${label} already has ${to}; rename it away first`);
           return renameChar(n, k, to);
         }

@@ -1,0 +1,102 @@
+import { liftPart, type SpriteFile } from "dab-core";
+import { describe, expect, test } from "vitest";
+
+import { call, disk, edit, PAL, put } from "./client";
+
+describe("palette", () => {
+  const sign = { name: "sign", w: 2, h: 1, palette: PAL, frames: [["AB"]] };
+
+  test("adds several colours at once and says the key of each", async () => {
+    await put("sign", sign);
+    const colours = [{ hex: "#00ff00" }, { hex: "#111111", ch: "C" }, { hex: "#222222" }];
+    const added = await edit("palette", "sign", { op: "add", colours });
+    expect(added.text).toContain("the new colours' keys, in their order: D C E");
+    expect((await disk("sign")).palette).toEqual({
+      ...PAL,
+      ...{ D: "#00ff00", C: "#111111", E: "#222222" },
+    });
+  });
+
+  test("recolours several at once, in a variant too", async () => {
+    await put("sign", sign);
+    const colours = [
+      { hex: "#110000", ch: "A" },
+      { hex: "#000011", ch: "B" },
+    ];
+    await edit("palette", "sign", { op: "set", variant: "night", colours });
+    expect((await disk("sign")).variants).toEqual({ night: { A: "#110000", B: "#000011" } });
+  });
+
+  test("refuses them all for one that cannot be", async () => {
+    await put("sign", sign);
+    const add = (colours: object[]) => edit("palette", "sign", { op: "add", colours });
+    const green = { hex: "#00ff00" };
+    const taken = await add([green, { ...green, ch: "A" }]);
+    expect(taken.text).toContain("already has A (#ff0000); use op set");
+    const twice = await add([
+      { ...green, ch: "C" },
+      { ...green, ch: "C" },
+    ]);
+    expect(twice.text).toContain("C is given to two of the colours");
+    const both = await edit("palette", "sign", { op: "add", hex: "#00ff00", colours: [green] });
+    expect(both.text).toContain("either `colours`, or `hex` and `ch`");
+    expect((await disk("sign")).palette).toEqual(PAL);
+  });
+});
+
+describe("read_sprite", () => {
+  const hull: SpriteFile = {
+    ...{ name: "ship", w: 4, h: 1, palette: { ...PAL, C: "#00ff00", D: "#222222" } },
+    materials: { A: "steel" },
+    variants: { night: { A: "#110000" }, rust: { B: "#aa5500" } },
+    animations: { fly: [0, 1], land: [1, 0] },
+    frames: [["ABCD"], ["ABCD"]],
+  };
+  const cut = liftPart(hull, "nose", [[0, 0]], { cut: true })!.node;
+  const withNose = (nose: object): SpriteFile => ({
+    ...cut,
+    parts: [{ ...cut.parts![0], ...nose }],
+  });
+  const noseOf = async (s: SpriteFile) => {
+    await put("ship", s);
+    const { text } = await call("read_sprite", { file: "ship" });
+    return text
+      .slice(text.indexOf("nose at"))
+      .split("\n")
+      .slice(1)
+      .map((l) => l.trim());
+  };
+
+  test("names what a part has as its parent has it", async () => {
+    expect(await noseOf(cut)).toEqual([
+      "as the sprite's: palette; materials; variant night, rust; animation fly, land",
+    ]);
+  });
+
+  test("gives what differs, a palette that is mostly the same by the difference", async () => {
+    const { D: _, ...most } = hull.palette as Record<string, string>;
+    const nose = {
+      palette: { ...most, B: "#0000ee" },
+      variants: { ...hull.variants, rust: { B: "#bb6600" } },
+      animations: { fly: [0, 1], open: [1] },
+    };
+    expect(await noseOf(withNose(nose))).toEqual([
+      "as the sprite's: materials; variant night; animation fly",
+      "palette: A #ff0000  B #0000ee  C #00ff00",
+      "variant rust: B #bb6600",
+      "animation open: [1]",
+    ]);
+    expect(await noseOf(withNose({ palette: { ...hull.palette, A: "#ee0000" } }))).toContain(
+      "palette: the sprite's, but A #ee0000",
+    );
+  });
+
+  test("names what a part has as another before it, apart from the sprite", async () => {
+    const lamp = { w: 1, h: 1, palette: { R: "#ee0000" }, frames: [["R"]] };
+    const parts = ["left", "right"].map((name, x) => ({ name, x, y: 0, ...lamp }));
+    await put("ship", { ...hull, parts });
+    const { text } = await call("read_sprite", { file: "ship" });
+    expect(text).toContain("left at 0,0: 1×1, 1 frame\n    palette: R #ee0000");
+    expect(text).toContain("right at 1,0: 1×1, 1 frame\n    as left's: palette");
+  });
+});
