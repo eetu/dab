@@ -62,6 +62,7 @@ function bodyEntries(n: SpriteBody, ind: string): [string, string][] {
   // Right after the front's frames, which way the slices go and what lies behind (or under)
   // them, in order.
   if (n.stack) out.push(["stack", q(n.stack)]);
+  if (n.front) out.push(["front", q(n.front)]);
   if (n.slices?.length) {
     const block = (l: Slice, at: string) => {
       const ind = `${at}  `;

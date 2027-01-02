@@ -9,7 +9,7 @@ import { beforeEach, expect, test } from "vitest";
 
 import App from "../App.svelte";
 import {
-  addSlice,
+  addLayer,
   editor,
   history,
   loadSprite,
@@ -153,7 +153,7 @@ test("a slice is drawn on like any node, and the view follows it", async () => {
 });
 
 test("a slice added from its menu is a copy to draw over; a colour taken out goes from them all", async () => {
-  addSlice();
+  addLayer();
   await sleep(40);
   expect(editor.sprite.slices?.length).toBe(3);
   expect(editor.path).toEqual(slicePath(3));
@@ -341,7 +341,7 @@ const cutTo = async (at: number) => {
   await sleep(40);
 };
 const readout = () =>
-  host.querySelector('[aria-label="Slice"] output')?.textContent?.replace(/\s+/g, " ").trim();
+  host.querySelector('[data-testid="depth"] output')?.textContent?.replace(/\s+/g, " ").trim();
 
 test("cut across, it shows what is inside, the cut in the art's own colours", async () => {
   unfold(true);
@@ -349,7 +349,7 @@ test("cut across, it shows what is inside, the cut in the art's own colours", as
   expect(cutSide(), "a cut nobody asked for").toBe("Off");
 
   await cutFrom("Front");
-  expect(readout()).toBe("#1 / 2");
+  expect(readout()).toBe("1 / 2");
   // Through the ring the red shows, darker for being behind the cut.
   const [r, g, b] = middle();
   expect([r > 100 && r < 255, g, b]).toEqual([true, 0, 0]);
@@ -373,7 +373,7 @@ test("cut across, it shows what is inside, the cut in the art's own colours", as
   expect(plane().height).toBeCloseTo(wide, 0);
 
   await cutFrom("Side");
-  expect(readout()).toBe("#2 / 4");
+  expect(readout()).toBe("2 / 4");
   setVoxelOrbit({ yaw: 0, pitch: 0 });
   await cutFrom("Off");
   expect([cutSide(), seenAt(0, 0)]).toEqual(["Off", "B"]);
@@ -384,7 +384,7 @@ test("a cut along the slices opens at the one in hand; another sprite opens whol
   selectNode(slicePath(2));
   await sleep(60);
   await cutFrom("Front");
-  expect(readout()).toBe("#2 / 2");
+  expect(readout()).toBe("2 / 2");
   loadSprite(structuredClone(CUBE), "other.json");
   await sleep(60);
   expect(cutSide()).toBe("Off");
@@ -410,18 +410,18 @@ test("the outline is dragged along the one way the cut goes, and stops at the en
   await sleep(60);
   const k = across() / 5;
   await cutFrom("Top");
-  expect(readout()).toBe("#2 / 4");
+  expect(readout()).toBe("2 / 4");
   await dragCut(3 * k, k);
-  expect(readout(), "across is nothing to it").toBe("#3 / 4");
+  expect(readout(), "across is nothing to it").toBe("3 / 4");
   await dragCut(0, -2 * k);
-  expect(readout()).toBe("#1 / 4");
+  expect(readout()).toBe("1 / 4");
   await dragCut(0, 40 * k);
-  expect(readout()).toBe("#4 / 4");
+  expect(readout()).toBe("4 / 4");
   // Seen from its right side, deeper is to the right.
   setVoxelOrbit({ yaw: Math.PI / 2, pitch: 0 });
   await cutFrom("Front");
   await dragCut(k, 0);
-  expect(readout()).toBe("#2 / 2");
+  expect(readout()).toBe("2 / 2");
   // Straight on it has no way of its own on the picture: up is deeper.
   setVoxelOrbit({ yaw: 0, pitch: 0 });
   await sleep(40);
@@ -430,7 +430,7 @@ test("the outline is dragged along the one way the cut goes, and stops at the en
   expect(panels.voxels, "and it does not turn").toEqual({ yaw: 0, pitch: 0 });
   await cutFrom("Off");
   await dragCut(0, -8);
-  expect([readout(), cutSide()], "dragged, it is cut there").toEqual(["#1 / 2", "Front"]);
+  expect([readout(), cutSide()], "dragged, it is cut there").toEqual(["1 / 2", "Front"]);
 });
 
 test("however small the picture, the outline goes the way it is dragged", async () => {

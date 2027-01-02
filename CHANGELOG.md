@@ -19,7 +19,7 @@ Notable changes to `@anarkisti/dab`. The format follows
 - **Sprites in folders.** The list groups them by folder, folded until you open one, and the filter
   finds folders too. Right-click a sprite to move it to a folder, or a folder to add a sprite there.
   A part that borrows a sprite by name finds it in any folder.
-- **Mirror** (X, or the button in the tool rail): what you draw, move, paste or delete on one half
+- **Mirror** (S, or the button in the tool rail): what you draw, move, paste or delete on one half
   goes on the other half too, down the middle, across it, or from front to back through the slices.
   The row above the canvas says which halves and how many cells differ between them, and pressing
   that number selects them. What differs already, such as lettering, stays. The MCP tools that draw
@@ -40,6 +40,20 @@ Notable changes to `@anarkisti/dab`. The format follows
   `palette` take `variant` for the same, and core draws them wherever it takes a variant.
 - **Hold C to compare a variant with the palette.** The palette's own colours slide out over half of
   each swatch that differs, for as long as C, or the button above the swatches, is held.
+- **Layers are dragged into another order** in the sprite's list, the front one among them, which can
+  now be named and removed too. A layer's menu duplicates it or adds an empty one on either side.
+- **Rows and columns…** in the canvas's right-click menu inserts an empty row above or below the cell, or
+  a column left or right of it, duplicates one or removes one, on every layer and frame. Point at an item
+  to see it on the canvas first: the line it is about, and in grey the new one where it would go.
+- **Two colours in hand.** Hold ⌘ (Ctrl on Windows and Linux) to draw with the second one, and press X to
+  swap the two. ⌘-click a swatch to choose it, or ⌥⌘-click a cell; until you do, it erases.
+- **A tool's key held lends the tool:** hold G, fill, let go, and the pencil is back. A tap picks the
+  tool as before.
+- **Fill shows the cells it would fill** under the pointer, and the pencil, eraser, fill and picker each
+  have a pointer of their own.
+- Over MCP, `slice` has `move`, an empty slice with `blank`, and takes 0 for the sprite's own grid;
+  `transform` adds and removes rows and columns. In core: `moveSlice`, `addLine`, `removeLine`, and
+  `front`, the name of a sprite's own grid, in the file.
 - **A dashed box shows the selection in 3D**, on the canvas and in the 3D panel: one slice thick, or
   through all of them.
 
@@ -52,7 +66,11 @@ Notable changes to `@anarkisti/dab`. The format follows
   their upper edge, and the row above the canvas is always one line.
 - **The arrow keys move the selection, or else the part, with any tool.** Frames step with `,` and `.`
   alone.
-- **Slices are one row in the list**, _Slices_, folded until you open it.
+- **The list of a sprite in depth shows the layers of its file**, the same ones in the same order
+  whichever side you draw on. They fold under one row, _Layers_. What another side steps through is
+  called a section, and a level is now called a size; the file and the MCP tools still say slices and
+  levels.
+- **A sprite's picture in the list is all of it**, so one whose front layer is empty is no longer blank.
 - Dragging over the editor no longer selects its labels and pictures. Inputs, errors and the help can
   still be selected.
 - **While a variant is shown, the palette shows and edits the variant's colours**, so the swatch
@@ -62,8 +80,9 @@ Notable changes to `@anarkisti/dab`. The format follows
 - A new variant follows the palette until you change a colour in it, rather than starting as a copy.
   For a variant made before, _Drop colours that match the palette_ in its ⋯ does the same.
 - **Turning a sprite no longer changes its file.** The file keeps its slices from one side, and
-  their names, whichever side you draw on, so a diff shows only what was drawn. _Slice the file from
-  the top_ (or the front, or the right) in the sprite's ⋯ changes that side, as `recut` does over MCP.
+  their names, whichever side you draw on, so a diff shows only what was drawn. _Layer
+  direction…_ in the sprite's ⋯ changes that side, as `recut` does over MCP. _Set this view as…_ is for a
+  sprite drawn facing the wrong way: what you look at becomes its front, top or right.
 - **The tool rail starts with Move and Select**, then drawing, shapes, guides and the view.
 - **Select through is a switch in the row above the canvas**, for Select and Move alike, rather than a
   button in the tool rail. ⇧M turns it on and M goes back to one slice; Select's icon and the

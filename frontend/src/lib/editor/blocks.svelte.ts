@@ -38,6 +38,7 @@ import {
   offSlice,
   pathKey,
   rowsNow,
+  sliceWord,
   withGrids,
 } from "./tree.svelte";
 
@@ -60,7 +61,7 @@ const drawnOn = (blocks: readonly Block[]) =>
 /** How many slices something was done on, to say; where only one was asked, nothing. */
 const sayOn = (what: string, n: number) => {
   if (!goesThrough()) return;
-  editor.status = `${what} on ${n} of ${depthOf(editor.sprite)} slices`;
+  editor.status = `${what} on ${n} of ${depthOf(editor.sprite)} ${sliceWord()}s`;
 };
 
 /** Empty those cells of every grid. On how many there was something. */
@@ -139,7 +140,7 @@ function copyTarget(): { picks: Pick[]; what: string } {
     return { picks: picked(), what: sizeOf(x1 - x0 + 1, y1 - y0 + 1) };
   }
   const { w, h } = activeNode();
-  const deep = goesThrough() ? " of every slice" : "";
+  const deep = goesThrough() ? ` of every ${sliceWord()}` : "";
   return { picks: allCells(w, h), what: `frame ${frameNow() + 1}${deep}` };
 }
 

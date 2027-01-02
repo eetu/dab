@@ -16,8 +16,8 @@ import {
   loadSprite,
   paint,
   redoEdit,
-  removeSlice,
-  renameSlice,
+  removeLayer,
+  renameLayer,
   selectBox,
   selectNode,
   stackSlices,
@@ -134,17 +134,17 @@ test("a grid said to be another side turns the thing, and undone it is that side
   expect([editor.side, toJson(asFiled())]).toEqual(["front", BOX]);
 });
 
-test("names and levels wait for the side the file is sliced from", () => {
+test("a size waits for the side the file is cut from; a layer is named from any", () => {
   turnTo("top");
   expect(addLevel("far", 2, 2)).toBe(null);
-  renameSlice(1, "roof");
-  expect(editor.status).toContain("add a name");
   expect(toJson(asFiled())).toBe(BOX);
+  renameLayer(1, "roof");
+  expect([editor.side, asFiled().slices![0].name]).toEqual(["top", "roof"]);
 });
 
-test("its last slice taken out from the back leaves the far side, the right way round", () => {
+test("its front taken out from the back leaves the far side, the right way round", () => {
   turnTo("back");
-  removeSlice(1);
+  removeLayer(0);
   expect([editor.side, editor.sprite.frames[0]]).toEqual(["front", ["GHI", "JKL"]]);
   expect(asFiled().slices).toBeUndefined();
 });
@@ -254,7 +254,7 @@ test("dragged, it is only looked at; a side or Escape is back to drawing", async
   expect(space.view!.scale).toBeLessThan(before[1]);
   expect(viewport.zoom, "the zoom it is drawn on at is another").toBe(before[0]);
 
-  key("x");
+  key("s");
   await sleep(40);
   expect(host.querySelectorAll('[data-testid="mirror-plane"]').length).toBe(1);
   key("Escape");
@@ -363,7 +363,7 @@ test("stepping to another slice in 3D cuts the sprite there; a press beside the 
   expect(off().disabled, "nothing to cut square on").toBe(true);
   await lookFrom(0.6, 0.45);
   expect([off().disabled, cut()]).toEqual([false, "Off"]);
-  const either = host.querySelector<HTMLButtonElement>('[aria-label="Slices either side"]')!;
+  const either = host.querySelector<HTMLButtonElement>('[aria-label="Adjacent layers"]')!;
   expect([either.disabled, either.ariaPressed], "they show square on alone").toEqual([
     true,
     "false",
@@ -430,7 +430,7 @@ test("a flat sprite has no axes until a slice is added", async () => {
   await sleep(30);
   expect(end("Front")).toBe(null);
   selectNode([]);
-  (await import("../lib/editor.svelte")).addSlice();
+  (await import("../lib/editor.svelte")).addLayer();
   await sleep(30);
   expect(end("Front").getAttribute("aria-pressed")).toBe("true");
 });

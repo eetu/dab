@@ -241,7 +241,7 @@ test("picked by colour, only that colour goes, on every slice it is on", () => {
   deleteSelection();
   expect(row(2)).toEqual(["........", "....BB..", "....CC..", "........"]);
   expect(row(3)).toEqual(Array(4).fill("........"));
-  expect(editor.status).toBe("deleted on 4 of 4 slices");
+  expect(editor.status).toBe("deleted on 4 of 4 layers");
 });
 
 test("a box added to a colour takes all that is in it, and the colour stays a colour", () => {
@@ -275,7 +275,7 @@ test("M selects on this slice, ⇧M through every one, and the button in the rai
   const says = "Select: takes a box of pixels, to move, copy or delete";
   expect(shown()).toEqual([
     "⇧m",
-    "Select through: takes a box of pixels, to move, copy or delete, on every slice (⇧M)",
+    "Select through: takes a box of pixels, to move, copy or delete, on every layer (⇧M)",
   ]);
   const icon = button().querySelector("svg")!.innerHTML;
   pillar();
@@ -333,7 +333,7 @@ test("the switch is above the canvas, for Move too, and not for a part or a flat
   press("M", { shiftKey: true });
   expect([editor.through, editor.status, editor.statusBad]).toEqual([
     false,
-    "a part has no slices",
+    "a part has no layers to go through",
     true,
   ]);
   loadSprite({ ...deep(), slices: undefined }, "flat.json");
@@ -342,27 +342,30 @@ test("the switch is above the canvas, for Move too, and not for a part or a flat
 });
 
 test("< and > step the slices, the selection kept, and stop at the ends", async () => {
-  const at = () => host.querySelector('[aria-label="Slice"] output')!.textContent!.trim();
+  const at = () => host.querySelector('[data-testid="depth"] output')!.textContent!.trim();
   pillar();
   press("<");
   await sleep(20);
   expect(at()).toBe("0 / 3");
   for (let i = 0; i < 2; i++) press(">");
   await sleep(20);
-  expect([at(), selection.cells.size]).toEqual(["#2 / 3", 6]);
+  expect([at(), selection.cells.size]).toEqual(["2 / 3", 6]);
   stepSlice(2);
   expect(editor.path).toEqual(["#2"]);
-  host.querySelector<HTMLButtonElement>('[aria-label="Next slice"]')!.click();
+  host.querySelector<HTMLButtonElement>('[aria-label="Next layer"]')!.click();
   await sleep(20);
-  expect(host.querySelector<HTMLButtonElement>('[aria-label="Next slice"]')!.disabled).toBe(true);
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Next layer"]')!.disabled).toBe(true);
 });
 
 test("under the canvas is what else the tool in hand does", async () => {
   const more = () => host.querySelector('[data-testid="more"]')?.textContent?.trim();
   expect(more()).toBe(
-    "Select: M this slice only · ⇧ adds · ⌥ painted cells only · drag the selection moves the pixels",
+    "Select: M this layer only · ⇧ adds · ⌥ painted cells only · drag the selection moves the pixels",
   );
   setTool("pencil");
+  await sleep(20);
+  expect(more()).toBe("Pencil: ⌘ second colour · X swaps the two");
+  setTool("eraser");
   await sleep(20);
   expect(more()).toBe(undefined);
 });

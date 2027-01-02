@@ -48,6 +48,7 @@
     adoptFromDisk,
     applyTurn,
     asFiled,
+    bodyPath,
     cancelPaste,
     cancelTurn,
     clearMarks,
@@ -73,6 +74,7 @@
     marks,
     newSprite,
     nextSide,
+    nodeName,
     nudgePart,
     nudgeSelection,
     pasteClipboard,
@@ -93,6 +95,7 @@
     sheet,
     spriteFromPart,
     stepSlice,
+    swapInks,
     toggleMirror,
     toggleThrough,
     type Tool,
@@ -130,6 +133,7 @@
   } from "./lib/files";
   import Frames from "./lib/Frames.svelte";
   import HelpDialog from "./lib/HelpDialog.svelte";
+  import { forgetLent, toolKeyUp, toolTaken } from "./lib/hold";
   import IconButton from "./lib/IconButton.svelte";
   import Inspector from "./lib/Inspector.svelte";
   import LevelDialog from "./lib/LevelDialog.svelte";
@@ -1093,6 +1097,10 @@
       return;
     }
     if (key === "x") {
+      swapInks();
+      return;
+    }
+    if (key === "s") {
       toggleMirror();
       return;
     }
@@ -1105,7 +1113,9 @@
       return;
     }
     if (key === "m") {
+      const was = editor.tool;
       selectHere();
+      if (!e.repeat) toolTaken(e.code, was);
       return;
     }
     if (key === "c" && !e.altKey) {
@@ -1120,7 +1130,9 @@
     }
     const tool = TOOLS.find((x) => x.key === e.key.toLowerCase());
     if (tool) {
+      const was = editor.tool;
       setTool(tool.id);
+      if (!e.repeat) toolTaken(e.code, was);
       return;
     }
     // The arrows move the thing in hand, whatever the tool: a marked block of pixels, or else
@@ -1156,6 +1168,16 @@
     if (e.key === "0") fitView();
     if (e.key === "+" || e.key === "=" || e.key === "]") zoomIn();
     if (e.key === "-" || e.key === "_" || e.key === "[") zoomOut();
+  }
+
+  function keyup(e: KeyboardEvent) {
+    peekKeyUp(e);
+    toolKeyUp(e.code, !!gesture.abort);
+  }
+
+  function blur() {
+    endPeek();
+    forgetLent();
   }
 
   /**
@@ -1406,12 +1428,7 @@
   });
 </script>
 
-<svelte:window
-  oncontextmenu={contextmenu}
-  onkeydown={keydown}
-  onkeyup={peekKeyUp}
-  onblur={endPeek}
-/>
+<svelte:window oncontextmenu={contextmenu} onkeydown={keydown} onkeyup={keyup} onblur={blur} />
 
 <div
   class="app"
@@ -1464,7 +1481,7 @@
 
     <button class="size" onclick={openResize} title="Canvas size — crops or pads">
       {activeNode().w}×{activeNode().h}
-      {#if editor.path.length}<span class="who">{editor.path.join("/")}</span>{/if}
+      {#if bodyPath().length}<span class="who">{nodeName(editor.path)}</span>{/if}
     </button>
 
     <div class="acts">

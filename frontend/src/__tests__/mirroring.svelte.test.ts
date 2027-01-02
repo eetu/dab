@@ -247,7 +247,7 @@ test("the row above the canvas counts what differs, and picks it slice by slice"
   await sleep(20);
   expect([...selection.cells.keys()]).toEqual(["3,1"]);
   expect(editor.path).toEqual([]);
-  expect(editor.status).toBe("1 cell of slice 0 not as on slice 3");
+  expect(editor.status).toBe("1 cell differs between layer 0 and layer 3");
   pickUnlike();
   expect(editor.path).toEqual(["#3"]);
   // Picked there, either half can be the one kept.
@@ -263,20 +263,20 @@ test("the row above the canvas counts what differs, and picks it slice by slice"
   expect(halvesNow(), "on from here too").toEqual(["top-bottom"]);
 });
 
-test("its line is drawn where it is mirrored, and X turns it on and off", async () => {
+test("its line is drawn where it is mirrored, and S turns it on and off", async () => {
   open(flat("......", "......"));
-  const x = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "x" }));
+  const s = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "s" }));
   const line = () => host.querySelector('[data-testid="mirror-line"] path')?.getAttribute("d");
-  x();
+  s();
   await sleep(20);
   expect(line()).toBe("M3 0v2");
   toggleHalves("top-bottom");
   await sleep(20);
   expect(line()).toBe("M3 0v2M0 1h6");
-  x();
+  s();
   await sleep(20);
   expect(line()).toBeUndefined();
-  x();
+  s();
   expect(halvesNow()).toEqual(["left-right", "top-bottom"]);
 });
 

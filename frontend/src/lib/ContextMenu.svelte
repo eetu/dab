@@ -17,7 +17,8 @@
   const y = $derived(menu.y + h + PAD > vh ? Math.max(PAD, menu.y - h) : menu.y);
 
   // Opening moves focus into the menu, which is what makes Escape and the arrow
-  // keys work without a global key handler fighting the editor's own.
+  // keys work without a global key handler fighting the editor's own. The pointer takes the focus
+  // along, so one item is lit whichever of the two picks it.
   $effect(() => {
     if (!menu.open) return;
     queueMicrotask(() => box?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
@@ -35,7 +36,17 @@
     if (!items.length) return;
     const at = items.indexOf(document.activeElement as HTMLButtonElement);
     const step = e.key === "ArrowDown" ? 1 : -1;
-    items[(at + step + items.length) % items.length].focus();
+    // With none of them lit, up is the last.
+    items[
+      at < 0 && step < 0 ? items.length - 1 : (at + step + items.length) % items.length
+    ].focus();
+  }
+
+  /** The pointer has left an item, maybe for a greyed one, which says nothing of it: none is lit, and
+   *  the menu itself has the keys. */
+  function unlight() {
+    menu.at = -1;
+    box?.focus();
   }
 
   function pick(item: Extract<(typeof menu.items)[number], { kind?: "item" }>) {
@@ -82,6 +93,9 @@
           class:danger={item.danger}
           disabled={item.disabled}
           onclick={() => pick(item)}
+          onfocus={() => (menu.at = i)}
+          onpointerenter={(e) => e.currentTarget.focus()}
+          onpointerleave={unlight}
         >
           {#if item.swatch}<span class="chip" style:background={item.swatch}></span>{/if}
           <span class="label">{item.label}</span>
@@ -114,6 +128,10 @@
        inside it, so there is no ancestor carrying the app's typography. */
     font-family: var(--halo-font-body);
     color: var(--halo-text-main);
+  }
+  /* It has the keys while no item is lit. */
+  .menu:focus {
+    outline: none;
   }
   .title {
     margin: 0;

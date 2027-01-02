@@ -101,9 +101,9 @@ export function offSlice(): string | null {
   // Turned front for back, its own grid is the last of its slices.
   const on = part.z + (mirrors(partAt(editor.path)?.flip).d ? part.deep - 1 : 0);
   const at = stageSlice();
-  const name = (n: number) => (n ? `#${n}` : "the front");
+  const name = (n: number) => `${sliceWord()} ${n}`;
   if (at === ownSlice(on)) return null;
-  return `${editor.path.join("/")} is drawn on ${name(ownSlice(on))}, and this is ${name(at)}`;
+  return `${editor.path.join("/")} is on ${name(ownSlice(on))}, and you are on ${name(at)}: go there to draw on it`;
 }
 
 /** The path of the grid that the canvas has under the parts: a level's, a slice's or the sprite's. */
@@ -117,10 +117,10 @@ export const stagePath = (): string[] => {
  *  is being drawn, because every one steps with it. */
 export const sharedPath = (): string[] => (onWhole() ? [] : editor.path);
 
-/** Where colour edits land: the sprite itself when a slice is being drawn, since one
- *  palette colours it and every slice — a colour dropped from a slice alone would
- *  leave the front drawn in a colour that is gone. */
-export const colourPath = (): string[] => (sliceOf(editor.path) !== null ? [] : editor.path);
+/** The node whose colours, size and frames are in hand: the sprite itself when a slice is being
+ *  drawn, since those are every slice's. A colour dropped from a slice alone would leave the front
+ *  drawn in a colour that is gone. */
+export const bodyPath = (): string[] => (sliceOf(editor.path) !== null ? [] : editor.path);
 
 /** Where a node's top-left sits in the sprite's own coordinates, and `z`, the slice it begins on. */
 export function nodeOrigin(path: readonly string[]): { x: number; y: number; z: number } {
@@ -172,8 +172,12 @@ export const knownPart = (name: string): SpriteFile | null => {
 };
 
 /** Why a sprite, the open one unless said, cannot be drawn on from another side, or null. */
-export const unturnable = (sprite: SpriteFile = editor.sprite): string | null =>
-  uncuttable(sprite, knownPart);
+export const unturnable = (sprite: SpriteFile = editor.sprite): string | null => {
+  const why = uncuttable(sprite, knownPart);
+  // Of a sprite in depth, core speaks of its levels there, which a person knows as its sizes.
+  const sizes = sprite.levels?.length && (depthOf(sprite) > 1 || sprite.stack);
+  return why && sizes ? "its other sizes are drawn from this side only" : why;
+};
 
 /** The frame a node shows: the active one follows the frame strip, the rest sit
  *  where they were put. Clamped, because a part's strip is its own length. */
@@ -288,8 +292,7 @@ export const isHidden = (path: readonly string[]): boolean =>
 export function readOnly(): string | null {
   const ref = activeRef();
   if (ref) return `${editor.path.join("/")} draws ${ref.use} — open that sprite to change it`;
-  if (activeHidden())
-    return `${editor.path.join("/") || editor.sprite.name} is hidden — show it to draw on it`;
+  if (activeHidden()) return `${gridName()} is hidden — show it to draw on it`;
   return null;
 }
 
@@ -307,9 +310,30 @@ export function blocked(): boolean {
 export const onSlices = (path: readonly string[] = editor.path): boolean =>
   !!editor.sprite.slices?.length && (!path.length || sliceOf(path) !== null);
 
+/** What a slice is called: a layer from the side the file has them from, and from any other a section,
+ *  which goes across the layers or counts them from the far end. */
+export const sliceWord = (): "layer" | "section" =>
+  editor.side === editor.cut.side ? "layer" : "section";
+
+/** What the node at `path` is called on screen: a part by its path, a level and a slice without the
+ *  signs their paths have. */
+export function nodeName(path: readonly string[]): string {
+  const n = sliceOf(path);
+  if (n !== null) return `${sliceWord()} ${n}`;
+  return levelOf(path) ?? (path.join("/") || editor.sprite.name);
+}
+
+/** What the grid drawn on is called: the front of a sprite in depth is a layer like the rest. */
+export const gridName = (): string =>
+  onSlices() && editor.sprite.slices?.length
+    ? `${sliceWord()} ${sliceOf(editor.path) ?? 0}`
+    : nodeName(editor.path);
+
 /** Why nothing here can be selected through every slice, or null. */
 export const noThrough = (): string | null =>
-  onSlices() ? null : `a ${levelOf(editor.path) === null ? "part" : "level"} has no slices`;
+  onSlices()
+    ? null
+    : `a ${levelOf(editor.path) === null ? "part" : "size"} has no layers to go through`;
 
 /** Whether a selection there goes through every slice. Only with a tool that selects in hand, so
  *  nothing is cut from the other slices while the pencil is. */

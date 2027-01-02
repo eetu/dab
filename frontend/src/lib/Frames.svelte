@@ -29,11 +29,13 @@
     addFrame,
     appendToAnimation,
     beginTurn,
+    bodyPath,
     duplicateFrame,
     editor,
     frameOf,
     moveAnimation,
     moveFrame,
+    nodeName,
     noPlay,
     pathKey,
     perspective,
@@ -52,6 +54,7 @@
     turning,
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
+  import { landing } from "./landing";
   import { type MenuItem, openMenu } from "./menu.svelte";
   import Panel from "./Panel.svelte";
   import { panels, toggleFold } from "./panels.svelte";
@@ -117,7 +120,7 @@
   const afterLanes = $derived(
     2 + trackRows + lanes.reduce((n, [name, list]) => n + (sequenced(name, list) ? 2 : 1), 0),
   );
-  const where = $derived(editor.path.length ? editor.path.join("/") : editor.sprite.name);
+  const where = $derived(nodeName(bodyPath()));
 
   // The play head belongs to the surface — the strip only follows it, so the
   // two can never be showing different frames.
@@ -150,13 +153,6 @@
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     return (e.clientX - r.left) / r.width > 0.5;
   };
-
-  /** Where a drop would put it, counting the thing being moved out of the way:
-   *  the gap past itself is one place further left than the gap number says. */
-  function landing(from: number, at: number, after: boolean) {
-    const gap = at + (after ? 1 : 0);
-    return gap > from ? gap - 1 : gap;
-  }
 
   function liftFrame(e: DragEvent, i: number) {
     if (readOnly() || frames.length < 2) return e.preventDefault();

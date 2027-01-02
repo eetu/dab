@@ -33,6 +33,7 @@
     pickUnlike,
     setThrough,
     slicesBeside,
+    sliceWord,
     stageSlice,
     stepSlice,
     toggleHalves,
@@ -52,10 +53,12 @@
   /** The slice looked at; null on a level, which has none. */
   const n = $derived(levelOf(editor.path) === null ? stageSlice() : null);
   const last = $derived(depthOf(editor.sprite) - 1);
-  const name = $derived(n ? editor.sprite.slices?.[n - 1]?.name : undefined);
-  /** Numbered as the tree does it: the front is no slice of its own there. */
-  const numbered = (i: number) => (i > 0 ? `#${i}` : String(i));
-  const at = $derived(n === null ? "–" : numbered(n));
+  const name = $derived(
+    n ? editor.sprite.slices?.[n - 1]?.name : n === 0 ? editor.sprite.front : undefined,
+  );
+  const at = $derived(n === null ? "–" : String(n));
+  const word = $derived(sliceWord());
+  const Word = $derived(word === "layer" ? "Layer" : "Section");
   /** The parts in hand, and the slices they take between them. */
   const held = $derived.by(() => {
     const boxes = pickedPaths().flatMap((path) => partBox(path) ?? []);
@@ -64,7 +67,7 @@
     const to = Math.max(...boxes.map((b) => b.z + b.deep - 1));
     return {
       name: boxes.length > 1 ? `${boxes.length} parts` : editor.path.at(-1),
-      takes: numbered(from) + (to > from ? `–${to}` : ""),
+      takes: from + (to > from ? `–${to}` : ""),
     };
   });
 
@@ -77,7 +80,7 @@
       ? null
       : "Shows in 3D: drag the axes, or open the 3D panel",
   );
-  const noCut = $derived(n === null ? "a level has no slices" : flat);
+  const noCut = $derived(n === null ? "a size has no layers" : flat);
   const clear = $derived(Math.round(panels.clear * 100));
 
   const CUTS: { id: Way | "off"; label: string; short?: string; hint: string }[] = [
@@ -86,10 +89,20 @@
       id: "back",
       label: "Front",
       short: "F",
-      hint: "Cut open from the front at this slice, in 3D",
+      hint: "In 3D, the sprite is cut open where you draw, from the front",
     },
-    { id: "down", label: "Top", short: "T", hint: "Cut open from the top at this slice, in 3D" },
-    { id: "left", label: "Side", short: "S", hint: "Cut open from the side at this slice, in 3D" },
+    {
+      id: "down",
+      label: "Top",
+      short: "T",
+      hint: "In 3D, the sprite is cut open where you draw, from the top",
+    },
+    {
+      id: "left",
+      label: "Side",
+      short: "S",
+      hint: "In 3D, the sprite is cut open where you draw, from the side",
+    },
   ];
   /** Cut another way, the canvas turns with it, which not every sprite can. */
   const cuts = $derived(
@@ -102,7 +115,7 @@
     "front-back": { label: "Front and back", icon: FrontBack },
   };
   const mirrored = $derived(halvesNow());
-  const beside = $derived(slicesBeside().map((i) => (i ? `#${i}` : "0")));
+  const beside = $derived(slicesBeside());
   const apart = $derived(mirrored.reduce((sum, halves) => sum + unlikeNow(halves).length, 0));
 
   let row: HTMLElement | null = $state(null);
@@ -127,26 +140,29 @@
 <div
   class="depth"
   role="group"
-  aria-label="Slices, marks and mirror"
+  aria-label="Depth, marks and mirror"
   inert={turning.on || perspective.on}
   data-tight={tight}
   bind:this={row}
   bind:clientWidth={room}
 >
   {#if deep}
-    <div class="step" role="group" aria-label="Slice">
+    <!-- The file's own layers, counted as the side panel has them, or from another side the sections
+         across them: two words, as the count is another one too. -->
+    <div class="step" role="group" aria-label={Word} data-testid="depth">
+      <span class="title word-now">{Word}</span>
       <IconButton
         size="sm"
         ghost
-        label="Previous slice"
-        hint="Previous slice (<)"
+        label={`Previous ${word}`}
+        hint={`Previous ${word} (<)`}
         disabled={!n}
         onclick={() => stepSlice(-1)}
       >
         <ChevronLeft size={14} />
       </IconButton>
       <output
-        title={`Slice you ${held ? "look at" : "draw on"}, counted from the ${editor.side}` +
+        title={`The ${word} you ${held ? "look at" : "draw on"} (0 is the ${editor.side})` +
           (beside.length ? `. Mirrored on ${beside.join(" and ")}` : "")}
       >
         {at}{#each beside as b (b)}<span class="beside">+ {b}</span>{/each} / {last}{#if name}<span
@@ -158,8 +174,8 @@
       <IconButton
         size="sm"
         ghost
-        label="Next slice"
-        hint="Next slice (>)"
+        label={`Next ${word}`}
+        hint={`Next ${word} (>)`}
         disabled={n === null || n === last}
         onclick={() => stepSlice(1)}
       >
@@ -187,7 +203,9 @@
         >
           <ArrowDownLeft size={14} />
         </IconButton>
-        <output title={`Slices that ${held.name} ${pickedPaths().length > 1 ? "take" : "takes"}`}>
+        <output
+          title={`The ${word}s that ${held.name} ${pickedPaths().length > 1 ? "span" : "spans"}`}
+        >
           <span class="name">{held.name}</span>
           {held.takes}
         </output>
@@ -204,7 +222,7 @@
       <label
         class="clear"
         class:off={!!flat}
-        title={flat ?? "How clear what covers the selected part is in 3D"}
+        title={flat ?? "How see-through whatever covers the selected part is, in 3D"}
       >
         <span class="first">Transparency</span>
         <!-- Let go of, it gives the keys back: the arrows are the part's. -->
@@ -224,20 +242,21 @@
     {:else}
       <button
         class:on={editor.neighbours && !noBeside()}
-        aria-label="Slices either side"
+        aria-label={`Adjacent ${word}s`}
         aria-pressed={editor.neighbours && !noBeside()}
         disabled={!!noBeside()}
-        title={noBeside() ?? "Show the slice before in blue, the slice after in green (⇧N)"}
+        title={noBeside() ??
+          `Onion skin for ${word}s: the one before in blue, the one after in green (⇧N)`}
         onclick={() => (editor.neighbours = !editor.neighbours)}
       >
-        <Layers size={13} /> <span class="word">Slices either side</span>
+        <Layers size={13} /> <span class="word">Adjacent {word}s</span>
       </button>
       <button
         class:on={through}
         aria-label="Select through"
         aria-pressed={through}
         disabled={!!noThrough()}
-        title={noThrough() ?? "Select and move pixels on every slice, not on this one alone (⇧M)"}
+        title={noThrough() ?? `Select and move pixels on every ${word}, not on this one alone (⇧M)`}
         onclick={() => (through ? setThrough(false) : toggleThrough())}
       >
         <ThroughIcon size={13} /> <span class="word">Select through</span>
@@ -259,7 +278,7 @@
     <div class="mirror" role="group" aria-label="Mirrored halves">
       {#if apart}
         <button
-          title="Select the cells that differ. Click again for the next slice"
+          title={`Select the cells that differ. Click again for the next ${word}`}
           onclick={pickUnlike}
         >
           {apart}
@@ -270,7 +289,7 @@
       {:else if mirrored.length}
         <span class="name">alike</span>
       {/if}
-      <span class="title" title="Draws a mirrored copy on the other half (X)">Mirror</span>
+      <span class="title" title="Draws a mirrored copy on the other half (S)">Mirror</span>
       {#each halvesOf(mirrorNode()) as halves (halves)}
         {@const { label, icon: Icon } = HALVES[halves]}
         <IconButton
@@ -333,10 +352,14 @@
     display: flex;
     gap: 0.3rem;
     justify-content: center;
-    /* Room for #99 / 99, so the arrows stay under the pointer as it counts. */
+    /* Room for 99 / 99, so the arrows stay under the pointer as it counts. */
     min-width: 3.8rem;
     color: var(--halo-text-main);
     font-variant-numeric: tabular-nums;
+  }
+  /* As wide for either word, so that a turn moves nothing after it. */
+  .word-now {
+    min-width: 2.9rem;
   }
   .name {
     max-width: 7rem;

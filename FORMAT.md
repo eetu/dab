@@ -183,7 +183,8 @@ so one palette colours the whole thing — and it has **exactly as many frames a
 the sprite**: a frame is still a moment, and a model that moves moves every
 slice together. What is said here of a sprite goes for a part with slices. A path names one by its place, `["#1"]` the slice right behind
 the front, whatever it is called, so a part's name cannot start with `#`. The
-name is a label for whoever draws it.
+name is a label for whoever draws it, and `"front"`, beside `slices`, is the same for the sprite's
+own grid. The editor calls slices _layers_, its own grid the first of them, layer 0.
 
 `"stack"` says which way the slices go from the sprite's grid, a voxel each:
 

@@ -18,6 +18,7 @@
     selection,
     selectNode,
     sheet,
+    sliceWord,
   } from "./editor.svelte";
   import Modal from "./Modal.svelte";
 
@@ -89,7 +90,7 @@
 <Modal
   {open}
   title="New part"
-  subject={`in ${where}${inDepth() && !host.path.length ? `, on slice ${host.z ? `#${host.z}` : "0"}` : ""}`}
+  subject={`in ${where}${inDepth() && !host.path.length ? `, on ${sliceWord()} ${host.z}` : ""}`}
   {onclose}
   onconfirm={add}
 >

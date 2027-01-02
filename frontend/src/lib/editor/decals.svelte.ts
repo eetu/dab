@@ -12,6 +12,7 @@ import {
 
 import { cycleShowing, handVariant } from "./cycles.svelte";
 import { commitColours } from "./history.svelte";
+import { dropInks, takeInk } from "./inks";
 import { dropFloat } from "./selection.svelte";
 import { editor } from "./state.svelte";
 import { activeNode, activeRef, decalsNow, frameNow, readOnly } from "./tree.svelte";
@@ -70,9 +71,9 @@ export function ownColours(): { ch: string; hex: string }[] {
 }
 
 /** Paint with a colour of the shown variant's own, which only its decals can have. */
-export function pickOwn(ch: string) {
+export function pickOwn(ch: string, second?: boolean) {
   drawDecals(true);
-  editor.ink = ch;
+  takeInk(ch, second);
 }
 
 /** One more colour for the shown variant alone, and paint with it. */
@@ -90,7 +91,7 @@ export function removeOwnColour(ch: string) {
   const look = handVariant();
   if (!look) return;
   commitColours((n) => dropVariantColour(n, look, ch));
-  if (editor.ink === ch) editor.ink = TRANSPARENT;
+  dropInks((gone) => gone === ch);
 }
 
 /** The decals of a variant rubbed out, on every slice and frame. */

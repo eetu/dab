@@ -87,7 +87,7 @@
       onpointerup={slideEnd}
       onpointercancel={slideEnd}
     >
-      <title>Drag to cut the sprite at another slice</title>
+      <title>Drag to move the cut to another layer</title>
     </polygon>
   {/if}
 {/if}

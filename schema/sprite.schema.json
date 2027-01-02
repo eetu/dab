@@ -9,6 +9,7 @@
     "name": { "type": "string", "minLength": 1 },
     "levels": { "type": "array", "items": { "$ref": "#/$defs/level" } },
     "slices": { "type": "array", "items": { "$ref": "#/$defs/slice" } },
+    "front": { "$ref": "#/$defs/front" },
     "stack": {
       "description": "Which way its slices go from its grid: back (the grid the front), down (the grid the top, seen from above) or left (the grid the side, seen from the right). Back unless given.",
       "enum": ["back", "down", "left"]
@@ -102,6 +103,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/slice" }
         },
+        "front": { "$ref": "#/$defs/front" },
         "levels": false,
         "stack": false
       },
@@ -126,9 +128,15 @@
         "parts": false,
         "levels": false,
         "slices": false,
+        "front": false,
         "stack": false
       },
       "required": ["name"]
+    },
+    "front": {
+      "description": "What its own grid, the slice in front, is called: a label, as a slice's name is.",
+      "type": "string",
+      "pattern": "\\S"
     },
     "slice": {
       "description": "What lies a voxel further back than the grid in front of it, as seen from in front: frames, the sprite's frame count, in the sprite's size and colours, the decals on them, and perhaps a name.",

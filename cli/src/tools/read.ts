@@ -165,9 +165,13 @@ const FACE: Record<Way, string> = {
   left: "side, seen from the right, then right to left",
 };
 
-/** A sprite's slices as a path names them, with what they are called: `#1 tread, #2 tread, #3`. */
+/** A sprite's slices as a path names them, with what they are called: `#1 tread, #2 tread, #3`. Its
+ *  own grid, 0, is there only for its name. */
 const sliceNames = (s: SpriteBody): string =>
-  (s.slices ?? []).map((l, i) => (l.name ? `#${i + 1} ${l.name}` : `#${i + 1}`)).join(", ");
+  [
+    ...(s.front ? [`0 ${s.front}`] : []),
+    ...(s.slices ?? []).map((l, i) => (l.name ? `#${i + 1} ${l.name}` : `#${i + 1}`)),
+  ].join(", ");
 
 function body(n: SpriteBody, indent: string): string[] {
   const out = [

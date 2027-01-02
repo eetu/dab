@@ -6,7 +6,7 @@
   import Info from "@lucide/svelte/icons/info";
   import { fileIn, folderOf } from "dab-core";
 
-  import { activeRef, editor, rename, usedBy } from "./editor.svelte";
+  import { activeRef, editor, gridName, rename, usedBy } from "./editor.svelte";
   import Panel from "./Panel.svelte";
 
   /** The part being looked at, when it borrows its pixels from another sprite. */
@@ -56,8 +56,8 @@
       <Info size={11} />
       {#if borrowed}
         <span>draws <code>{borrowed.use}</code> — read-only here</span>
-      {:else if editor.path.length}
-        <span>editing <code>{editor.path.join("/")}</code></span>
+      {:else if gridName() !== editor.sprite.name}
+        <span>editing <code>{gridName()}</code></span>
       {:else}
         <span>editing the sprite</span>
       {/if}

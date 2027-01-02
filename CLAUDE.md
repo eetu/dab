@@ -124,7 +124,11 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   not start with `#`. A new slice is a copy of the one in front of it, to draw over.
   A slice's `name` is only a label in the tree and the tool listing; its path stays
   its place, because a slice's identity is how deep it is, and a name in the path
-  would let renaming break what a consumer holds.
+  would let renaming break what a consumer holds. The front's own name is `front`, so that
+  `moveSlice` and `removeSlice` can take the sprite's own grid as any other (`slicesOf`, `madeOf`).
+- **A row or a column goes in or out of everything at once** (`addLine`, `removeLine`): every frame,
+  slice and decal, the parts past it moving on. The menu item pointed at says which (`MenuItem.aim`), and
+  the stage is then the sprite as it would be (`art`, `withLineAt`), the rest of it where it was.
 - **One solid, three ways to cut a file.** `recutSlices` cuts the slices anew along another axis
   without moving a voxel; `stackSlices` only says which way the slices as drawn go. Where a cut's
   cells lie in the box is `cuts.ts` alone, which `voxelsOf` reads too. A slice's name goes with the
@@ -142,7 +146,8 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   committed, dirty or saved. **What leaves the editor is `asFiled()`, what comes in goes through
   `loadSprite` or `putBack`**: `editor.sprite` written as it is would turn every row of a file.
   Undo keeps the side of each step and shows it from the side looked at now. What needs the file's
-  own grid (a level, a slice's name) asks `turnedAway`; parts are placed from any side. Cutting the file another way is an
+  own grid (a level) asks `turnedAway`; parts are placed from any side, and the file's slices are
+  changed from any, by `editLayers`. Cutting the file another way is an
   edit of its own (`cutFileFrom`, the MCP's `recut`).
 - **A sprite in depth turns on the stage** (`space.svelte.ts`, `Turned.svelte`): from one side to the
   next, or held between them to look at. Let go near a side, it turns to that (`letGo`).
@@ -177,6 +182,14 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   as what is in them goes by what is in hand.
 - **A tool's other keys are listed with it** (`TOOLS`, `more`), and said in three places: its
   tooltip, the help, and one line under the canvas while it is in hand (`toolMore`).
+- **Two colours are in hand** (`editor/inks.ts`): `editor.ink`, and `editor.ink2` for as long as ⌘ is held
+  (`editor.second`; Ctrl off a Mac). A stroke keeps the one it began with. X swaps them, as in most pixel
+  editors; the right button, which elsewhere draws with the second, is the menu here. What draws asks
+  `inkNow()`, never `editor.ink`.
+- **The tool in hand shows at the pointer, and stays in hand.** Fill is not let go by a fill or by going to
+  another slice, as the same fill on slice after slice is a use of it. So a press says beforehand what it
+  will do: a cursor per tool (`cursors.ts`), and the cells a fill would take (`fillPreview`). For one fill, a
+  tool's key held lends the tool and gives back the last one (`hold.ts`).
 - **The rail goes by groups** (`TOOL_GROUPS`): Move and Select first, as in `../nib`, then what
   draws, shapes, guides, the view. What only changes how a tool works on a sprite in depth is a switch
   in the row above the canvas: Select through (⇧M) is one, for Select and Move alike. M always selects
@@ -188,7 +201,7 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   same picture of the part alone, mixed over the whole's by `panels.clear`, the slider in
   `DepthBar.svelte`. Where nothing covers it the two are
   alike, so its colours stay, and a tint says that something does.
-- **Mirroring is of the thing, not of a tool.** One switch (X, `editor/halves.ts`), by node, over the
+- **Mirroring is of the thing, not of a tool.** One switch (S, `editor/halves.ts`), by node, over the
   thing's own halves (`Halves`, `core/src/mirror.ts`) however it is cut, kept beside the file as marks
   are. Only the cells an edit touches go over, so what differs stays, and the file has both halves as
   drawn. What draws ends in `onBothHalves`; what lifts and puts down goes through `editor/lift.ts`,
@@ -276,8 +289,17 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   from many files; a sprite is one file and its parts are inside it. Only the
   open file unfolds — peeking into a closed one would show rows that look
   drawable and are not, which is the split again inside one list.
-- **Slices are one row in the tree**, _Slices_, folded at first: a car has dozens, and `<` `>` go
-  through them without it. Folded with a slice in hand, the row is lit and says which.
+- **On screen a slice is a layer or a section, a level a size** (`sliceWord`, `nodeName`, `gridName`).
+  A layer is a slice of the file, its own grid layer 0. From any side but the file's, what `<` `>` go
+  through are sections, as they go across the layers or count them from the far end. The code, the
+  format and the MCP say slice and level.
+- **The layers in the tree are the file's, whichever side is looked at** (`editor/layers.svelte.ts`):
+  their number and order never turn with the canvas. They are dragged into another order
+  (`landing.ts`, as the frames are), and picked from a side that goes across them, one turns the
+  canvas to its own. One row, _Layers_, holds them, folded at first: a car has dozens, and `<` `>` go
+  through them without it. Folded with a layer in hand, the row is lit and says which.
+- **A sprite's thumbnail is all of it, seen from its front** (`paintFront`), as the front grid of one in
+  depth may be empty.
 - **Folders in the sprite folder group the list.** A file's identity is its path
   (`cars/saab.json`, `core/src/folders.ts`), and its name is what it is called.
   The top folder's files come first, then each folder under a heading, folded

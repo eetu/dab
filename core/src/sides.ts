@@ -50,7 +50,7 @@ const over = (way: Way) => (way === "down" ? "v" : "h");
 export const halfTurn = (way: Way): Flip => `${over(way)}d`;
 
 /** Half a turn of a body cut `way`, so the side that was away from the viewer is toward them, and its
- *  parts with it. Its slices' names go, as the grid in front has none to give or take. */
+ *  parts with it. Its slices' names go, as they do when it is cut another way. */
 function turnedAbout<T extends SpriteBody>(s: T, way: Way, resolve: Resolve): T {
   const flip = over(way);
   const [front, ...rest] = [s, ...(s.slices ?? [])]
@@ -74,7 +74,7 @@ function turnedAbout<T extends SpriteBody>(s: T, way: Way, resolve: Resolve): T 
       : placed(turnedAbout(p, way, resolve), at, p.flip);
   });
   return patch(s, {
-    ...{ decals: undefined, ...front },
+    ...{ front: undefined, decals: undefined, ...front },
     slices: s.slices && rest,
     ...(parts && { parts }),
   });

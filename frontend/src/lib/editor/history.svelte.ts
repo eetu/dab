@@ -7,7 +7,7 @@ import {
   activeNode,
   allNodes,
   blocked,
-  colourPath,
+  bodyPath,
   partAt,
   sharedPath,
   unturnable,
@@ -98,7 +98,7 @@ export const commitNode = (fn: (node: SpriteBody) => SpriteBody) => {
  *  slice shares the palette of. */
 export const commitColours = (fn: (node: SpriteBody) => SpriteBody) => {
   if (blocked()) return;
-  commit(withNode(editor.sprite, colourPath(), fn));
+  commit(withNode(editor.sprite, bodyPath(), fn));
 };
 
 /** Commit a frame or animation edit: to the sprite when a level is being

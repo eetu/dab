@@ -2,6 +2,7 @@ import {
   cutOf,
   depthOf,
   levelOf,
+  type Line,
   linePoints,
   type Side,
   type Spot,
@@ -133,15 +134,59 @@ const recut = (side: Side, fn: (c: Spot) => Spot, to = side) => {
 };
 
 /** The marks beside an edit that moves the art on its grid, or `level`'s art on its own. */
-export function shiftMarks(dx: number, dy: number, level: string | null): Along {
-  const { side } = editor;
-  const by = (x: number, y: number) => () => {
-    const move = (c: Spot) => ({ ...c, x: c.x + x, y: c.y + y });
+function movedMarks(
+  level: string | null,
+  go: (c: Spot) => Spot,
+  back: (c: Spot) => Spot,
+  side = editor.side,
+): Along {
+  const by = (move: (c: Spot) => Spot) => () => {
     if (level === null) return recut(side, move);
     each((m) => (m.level === level ? { ...m, cells: m.cells.map(move) } : m));
   };
-  return { go: by(dx, dy), back: by(-dx, -dy) };
+  // A mark on what an edit takes out goes to what is next to it, as the marks there do: so taken back,
+  // they are put where they were, unless they have been changed since.
+  const now = () => JSON.stringify([marks.list, marks.cleared]);
+  let was = { list: [] as Mark[], cleared: [] as Mark[] };
+  let made = "";
+  return {
+    go: () => {
+      was = $state.snapshot({ list: marks.list, cleared: marks.cleared });
+      by(go)();
+      made = now();
+    },
+    back: () => {
+      if (now() === made) Object.assign(marks, was);
+      else by(back)();
+    },
+  };
 }
+
+/** The same where all of it moves. */
+export function shiftMarks(dx: number, dy: number, level: string | null): Along {
+  const by = (x: number, y: number) => (c: Spot) => ({ ...c, x: c.x + x, y: c.y + y });
+  return movedMarks(level, by(dx, dy), by(-dx, -dy));
+}
+
+/** The same where a row or a column is put in before line `at`, or line `at` is taken out. */
+export function lineMarks(line: Line, at: number, added: boolean, level: string | null): Along {
+  const k = line === "row" ? "y" : "x";
+  const on = (c: Spot) => (c[k] >= at ? { ...c, [k]: c[k] + 1 } : c);
+  const off = (c: Spot) => (c[k] > at ? { ...c, [k]: c[k] - 1 } : c);
+  return added ? movedMarks(level, on, off) : movedMarks(level, off, on);
+}
+
+/** Where each layer of the file goes by an edit, and where it goes as that is taken back. */
+export type Goes = { go: (n: number) => number; back: (n: number) => number };
+
+/** The same where the file's layers are put in another order, added to or taken from. */
+export const layerMarks = ({ go, back }: Goes): Along =>
+  movedMarks(
+    null,
+    (c) => ({ ...c, slice: go(c.slice) }),
+    (c) => ({ ...c, slice: back(c.slice) }),
+    editor.cut.side,
+  );
 
 /** Beside an edit that says the slices as drawn are seen from `side`: that is where it is looked at
  *  from then, and the marks stay on their cells. */

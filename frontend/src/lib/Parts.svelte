@@ -17,44 +17,55 @@
     type Flip,
     folderOf,
     isPartRef,
+    levelOf,
     levelPath,
     type Part,
     type Side,
     sliceBody,
-    sliceOf,
-    slicePath,
     type SpriteBody,
   } from "dab-core";
 
   import { ask } from "./dialog.svelte";
   import {
-    addSlice,
+    addLayer,
+    asFiled,
+    ASIDE,
     cutFileFrom,
-    DEEPER,
+    directionOf,
     editor,
     flipNode,
     frameOf,
     inDepth,
+    layerCount,
+    layerEnds,
+    layerNow,
+    layerPath,
+    moveLayer,
     onSlices,
     pathKey,
     pickAllParts,
+    pickLayer,
     pickNode,
     placePart,
+    removeLayer,
     removeLevel,
-    removeSlice,
     rename,
+    renameLayer,
     renameLevel,
-    renameSlice,
     resolvePart,
     selectAll,
     selectNode,
     setPartBehind,
     setPartFlip,
+    sliceWord,
     stackSlices,
+    stagePath,
+    turning,
     unstackable,
     unturnable,
   } from "./editor.svelte";
   import IconButton from "./IconButton.svelte";
+  import { landing } from "./landing";
   import { type MenuItem, openMenu } from "./menu.svelte";
   import { openMirror } from "./mirror.svelte";
   import { openLevelDialog } from "./newlevel.svelte";
@@ -62,6 +73,7 @@
   import { openPartDialog } from "./partdialog.svelte";
   import { partItems } from "./partmenu.svelte";
   import { openResize } from "./resize.svelte";
+  import { face } from "./space.svelte";
   import Thumbnail from "./Thumbnail.svelte";
 
   type Props = {
@@ -124,7 +136,7 @@
   /** The sprite's own verbs. The root used to be the one row with NO menu —
    *  excluded by two separate guards — which made the thing you are drawing the
    *  only thing you could not act on. */
-  function rootItems(): MenuItem[] {
+  function rootItems(e: MouseEvent): MenuItem[] {
     /** With a part or a level in hand, the sprite is taken up first: it is the one the row names. */
     const onSprite = (run: () => unknown) => () => {
       if (editor.path.length && !onSlices()) selectNode([]);
@@ -185,9 +197,9 @@
         run: pickAllParts,
       },
       { label: "Add part…", run: onSprite(openPartDialog) },
-      { label: "New level…", run: onSprite(openLevelDialog) },
-      { label: `Add a slice ${DEEPER[editor.side]}`, run: () => addSlice() },
-      ...(inDepth() ? depthItems() : []),
+      { label: "Add a size…", run: onSprite(openLevelDialog) },
+      addedLast(),
+      ...(inDepth() ? depthItems(e) : []),
       ...(ondiscard
         ? [
             { kind: "separator" as const },
@@ -202,77 +214,107 @@
     ];
   }
 
-  /** A sprite in depth: this grid taken for another side of it, which turns the thing; and its file
-   *  cut from another side, which leaves the thing as it is and changes every row. */
-  function depthItems(): MenuItem[] {
+  const addedLast = (): MenuItem => ({
+    label: "Add a layer",
+    hint: `${ASIDE[editor.cut.side][1]}, a copy of ${inDepth() ? "the last" : "this"}`,
+    run: () => addLayer(),
+  });
+
+  /** A sprite in depth: the view in hand said to be another side of it, which turns the thing and not a
+   *  pixel; and the way its layers go, which leaves the thing as it is and changes every row of the
+   *  file. Each in a menu of its own, as side by side the two read as one list. */
+  function depthItems(e: MouseEvent): MenuItem[] {
     const why = unturnable();
     const fixed = unstackable();
     const sides: Side[] = ["front", "top", "right"];
-    return [
-      { kind: "separator" },
-      ...sides
-        .filter((to) => to !== editor.side)
-        .map((to) => ({
-          label: `Make this grid the ${to}`,
-          hint: fixed ?? "turns the sprite",
-          disabled: !!fixed,
+    const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+    const view = () =>
+      openMenu(
+        e,
+        "Set this view as the",
+        sides.map((to) => ({
+          label: capital(to),
+          hint: to === editor.side ? "it is now" : "turns the sprite",
+          disabled: to === editor.side,
           run: () => stackSlices(to),
         })),
-      { kind: "separator" },
-      ...sides
-        .filter((to) => to !== editor.cut.side)
-        .map((to) => ({
-          label: `Slice the file from the ${to}`,
-          hint: why ?? `from the ${editor.cut.side} now`,
-          disabled: !!why,
+      );
+    const direction = () =>
+      openMenu(
+        e,
+        "Layers go",
+        sides.map((to) => ({
+          label: capital(directionOf(to)),
+          hint: to === editor.cut.side ? "now" : "the sprite looks the same",
+          disabled: to === editor.cut.side,
           run: () => cutFileFrom(to),
         })),
+      );
+    return [
+      { kind: "separator" },
+      { label: "Set this view as…", hint: fixed ?? editor.side, disabled: !!fixed, run: view },
+      {
+        label: "Layer direction…",
+        hint: why ?? directionOf(editor.cut.side),
+        disabled: !!why,
+        run: direction,
+      },
     ];
   }
 
-  /** A slice's verbs: what it is called, one more behind it, or not this one. */
-  function sliceItems(n: number): MenuItem[] {
-    const name = editor.sprite.slices?.[n - 1]?.name;
+  /** A layer's verbs: what it is called, others beside it, where it goes, or not this one. */
+  function layerItems(n: number): MenuItem[] {
+    const name = nameOf(n);
+    const [before, after] = ASIDE[editor.cut.side];
+    const only = last < 1 ? "the only layer" : undefined;
     return [
       {
         label: "Rename…",
         run: async () => {
           const to = await ask({
-            title: `Name slice #${n}`,
+            title: `Rename layer ${n}`,
             label: "Name",
             value: name ?? "",
             placeholder: "tread, sidewall…",
-            note: `Only a label: a game still reads it as #${n}.`,
-            confirm: "Name",
+            note: "Only a label: a game reads the layer by its number.",
+            confirm: "Rename",
           });
-          if (to) renameSlice(n, to);
+          if (to) renameLayer(n, to);
         },
       },
       {
-        label: "Take the name off",
-        hint: name ? `#${n} again` : "it has none",
+        label: "Clear the name",
+        hint: name ? undefined : "no name",
         disabled: !name,
-        run: () => renameSlice(n, ""),
+        run: () => renameLayer(n, ""),
       },
+      { kind: "separator" },
+      { label: "Duplicate", run: () => addLayer(n) },
+      { label: `Add an empty layer ${before}`, run: () => addLayer(n - 1, true) },
+      { label: `Add an empty layer ${after}`, run: () => addLayer(n, true) },
+      { kind: "separator" },
+      { label: "Move up", disabled: !n, run: () => moveLayer(n, n - 1) },
+      { label: "Move down", disabled: n === last, run: () => moveLayer(n, n + 1) },
       { kind: "separator" },
       {
-        label: `Add a slice ${DEEPER[editor.side]} this`,
-        run: () => addSlice(n),
+        label: "Remove",
+        hint: only,
+        danger: true,
+        disabled: !!only,
+        run: () => removeLayer(n),
       },
-      { kind: "separator" },
-      { label: "Remove", danger: true, run: () => removeSlice(n) },
     ];
   }
 
-  /** A level's verbs: it is the subject at another size, so what it can be
-   *  asked is what its name is, whether to keep it, and for another one. */
+  /** A level's verbs: it is the subject at another size, which is all a person is told of it, so what it
+   *  can be asked is what its name is, whether to keep it, and for another one. */
   function levelItems(name: string): MenuItem[] {
     return [
       {
         label: "Rename…",
         run: async () => {
           const to = await ask({
-            title: "Rename level",
+            title: "Rename size",
             label: "Name",
             value: name,
             note: "A game asks for this size by name.",
@@ -282,43 +324,79 @@
         },
       },
       { label: "Canvas size…", run: () => (selectNode(levelPath(name)), openResize()) },
-      { label: "New level…", run: openLevelDialog },
+      { label: "Add a size…", run: openLevelDialog },
       { kind: "separator" },
       { label: "Remove", danger: true, run: () => removeLevel(name) },
     ];
   }
 
   const levels = $derived(editor.sprite.levels ?? []);
-  /** The slices behind the front, each as the body it is drawn as. */
-  const slices = $derived(
-    (editor.sprite.slices ?? []).map((_, i) => sliceBody(editor.sprite, i + 1) as SpriteBody),
-  );
 
-  /** The slices have a row of their own to fold under: there can be dozens, and `<` and `>` go through
+  /** The layers have a row of their own to fold under: there can be dozens, and `<` and `>` go through
    *  them without the list. Folded, that row stands for the one in hand. */
-  const SLICES = "slices";
-  const shut = $derived(!!panels.folded[SLICES]);
-  const inHand = $derived(sliceOf(editor.path) || null);
-  const headingOf = (n: number) => {
-    const called = editor.sprite.slices?.[n - 1]?.name;
-    return called ? `#${n} ${called}` : `#${n}`;
+  const LAYERS = "slices";
+  const shut = $derived(!!panels.folded[LAYERS]);
+  const last = $derived(layerCount() - 1);
+  /** They are the file's own, the same from every side; from one that goes across them none is in hand. */
+  const inHand = $derived(inDepth() ? layerNow() : null);
+  const nameOf = (n: number) => {
+    const { side, sprite, cut } = editor;
+    if (side !== cut.side) return cut.names[n];
+    return n ? sprite.slices?.[n - 1]?.name : sprite.front;
   };
-  const slicesMenu = (e: MouseEvent) =>
-    inHand && shut
-      ? openMenu(e, headingOf(inHand), sliceItems(inHand))
-      : openMenu(e, "Slices", [
-          { label: `Add a slice ${DEEPER[editor.side]}`, run: () => addSlice() },
-        ]);
+  const headingOf = (n: number) => (nameOf(n) ? `${n} ${nameOf(n)}` : String(n));
+  /** Each as the body it is drawn as, worked out only while they are in sight. */
+  const layers = $derived.by((): SpriteBody[] => {
+    if (folded || shut || !inDepth()) return [];
+    const filed = asFiled();
+    return [filed, ...(filed.slices ?? []).map((_, i) => sliceBody(filed, i + 1)!)];
+  });
+  const layersMenu = (e: MouseEvent) =>
+    inHand !== null && shut
+      ? openMenu(e, `Layer ${headingOf(inHand)}`, layerItems(inHand))
+      : openMenu(e, "Layers", [addedLast()]);
+
+  /** Draw on a layer, turning to the side the file has them from if this one goes across them. */
+  function drawOnLayer(n: number) {
+    if (!layerPath(n)) face(editor.cut.side);
+    pickLayer(n);
+  }
+
+  // Put in another order by the platform's own drag and drop, as the frames are (`Frames.svelte`).
+  let lifted = $state<number | null>(null);
+  let over = $state<{ at: number; after: boolean } | null>(null);
+  function dragOver(e: DragEvent, at: number) {
+    if (lifted === null) return;
+    e.preventDefault();
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    over = { at, after: e.clientY > box.top + box.height / 2 };
+  }
+  function drop(e: DragEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (lifted !== null && over) moveLayer(lifted, landing(lifted, over.at, over.after));
+    endDrag();
+  }
+  const endDrag = () => {
+    lifted = null;
+    over = null;
+  };
 
   /** Whether the sprite's levels and parts are folded away under its row. Each
    *  sprite opens unfolded; clicking its row again folds them, the way a second
    *  click on a folder's row closes it. */
   let folded = $state(false);
-  const inside = $derived(rows.length - 1 + levels.length + slices.length);
+  const inside = $derived(rows.length - 1 + levels.length + (inDepth() ? last + 1 : 0));
+  /** The sprite itself is what is drawn on, on whichever layer. */
+  const onSprite = $derived(!editor.path.length || onSlices());
+  /** Its row is lit unless one of its layers' is, or the one they fold under. */
+  const spriteLit = $derived(onSprite && (folded || inHand === null));
+  /** Back to the sprite, where the canvas is. */
+  const takeSprite = () => selectNode(levelOf(editor.path) === null ? stagePath() : []);
   // Never hide what the tools draw on: a part or a level selected some other
   // way — on the canvas, from a menu — unfolds the tree to show its row.
   $effect(() => {
-    if (editor.path.length) folded = false;
+    if (!onSprite) folded = false;
   });
 
   /** A click on a row draws on that node; on the sprite's own row, once it is
@@ -326,17 +404,20 @@
   function pickRow(e: MouseEvent, row: Row) {
     if (e.shiftKey) return pickNode(row.path);
     const twist = (e.target as Element).closest(".twist");
-    if (!row.path.length && inside && (twist || active === pathKey([]))) {
+    if (!row.path.length && inside && (twist || onSprite)) {
       folded = !folded;
       // Folding away the part being drawn puts you back on the sprite.
-      if (folded && editor.path.length) selectNode([]);
+      if (folded && !onSprite) takeSprite();
       return;
     }
-    selectNode(row.path);
+    if (row.path.length) selectNode(row.path);
+    else takeSprite();
   }
 </script>
 
-<div class="tree">
+<!-- Inert while a turn has the canvas: the sprite is its preview, and another row in hand would take
+     that up. -->
+<div class="tree" inert={turning.on}>
   <ul>
     {#each rows as row (pathKey(row.path))}
       {@const key = pathKey(row.path)}
@@ -344,7 +425,7 @@
       {@const missing = ref && !row.node}
       {@const picksFrame = !!row.node && row.node.frames.length > 1 && key !== active}
       {#if !row.path.length || !folded}<li
-          class:on={key === active}
+          class:on={row.path.length ? key === active : spriteLit}
           class:picked={key !== active && editor.picked.length > 1 && editor.picked.includes(key)}
           class:borrowed={ref}
           style:--depth={row.depth}
@@ -352,7 +433,7 @@
             openMenu(
               e,
               row.part ? row.path.join("/") : editor.sprite.name,
-              row.part ? partItems(row.path, { onopensprite, ondetach }) : rootItems(),
+              row.part ? partItems(row.path, { onopensprite, ondetach }) : rootItems(e),
             )}
         >
           <button
@@ -361,7 +442,7 @@
             aria-expanded={!row.path.length && inside ? !folded : undefined}
             title={ref
               ? `Draws ${(row.part as { use: string }).use} — pick it up with Move (V)`
-              : !row.path.length && inside && key === active
+              : !row.path.length && inside && onSprite
                 ? folded
                   ? `Unfold ${editor.sprite.name} — ${inside} inside`
                   : `Fold ${editor.sprite.name}`
@@ -377,10 +458,10 @@
             <span class="shot" class:borrowed={ref}>
               {#if row.node}
                 <Thumbnail
-                  node={row.node}
+                  node={row.path.length ? row.node : asFiled()}
                   frame={shownFrame(row)}
                   variant={editor.variant}
-                  assembly={row.path.length === 0}
+                  whole={row.path.length === 0}
                   height="1.4rem"
                 />
               {/if}
@@ -494,7 +575,7 @@
               {#if inDepth()}
                 <label
                   class="xy"
-                  title={`Slice it begins on, counted from the ${editor.side} (< >)`}
+                  title={`The ${sliceWord()} the part starts on (0 is the ${editor.side})`}
                 >
                   <span>z</span>
                   <input
@@ -524,7 +605,7 @@
               <IconButton
                 size="sm"
                 label={`Actions for ${editor.sprite.name}`}
-                onclick={(e) => openMenu(e, editor.sprite.name, rootItems())}
+                onclick={(e) => openMenu(e, editor.sprite.name, rootItems(e))}
               >
                 <Ellipsis size={13} />
               </IconButton>
@@ -545,7 +626,7 @@
             <button
               class="pick"
               onclick={() => selectNode(path)}
-              title={`Draw the ${level.name} level`}
+              title={`Draw on the size ${level.name}`}
             >
               <span class="twist" aria-hidden="true"></span>
               <span class="shot">
@@ -572,69 +653,86 @@
         {/each}
       {/if}
     {/each}
-    {#if !folded && slices.length}
+    {#if !folded && inDepth()}
       <!-- The subject in depth, after its parts, as there can be many. -->
-      <li class:on={shut && !!inHand} style:--depth={1} oncontextmenu={slicesMenu}>
+      <li class:on={shut && inHand !== null} style:--depth={1} oncontextmenu={layersMenu}>
         <button
           class="pick"
           aria-expanded={!shut}
-          title={shut ? "Unfold the slices" : "Fold the slices"}
-          onclick={() => toggleFold(SLICES)}
+          title={shut ? "Unfold the layers" : "Fold the layers"}
+          onclick={() => toggleFold(LAYERS)}
         >
           <span class="twist" aria-hidden="true">
             {#if shut}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
           </span>
-          <span class="name">Slices</span>
-          <span class="size">{shut && inHand ? `${headingOf(inHand)} / ` : ""}{slices.length}</span>
+          <span class="name">Layers</span>
+          <span class="size">
+            {shut && inHand !== null ? `${headingOf(inHand)} / ${last}` : last + 1}
+          </span>
         </button>
         <div class="acts end">
           <IconButton
             size="sm"
-            label={shut && inHand ? `Actions for slice ${inHand}` : "Actions for the slices"}
-            onclick={slicesMenu}
+            label={shut && inHand !== null
+              ? `Actions for layer ${inHand}`
+              : "Actions for the layers"}
+            onclick={layersMenu}
           >
             <Ellipsis size={13} />
           </IconButton>
         </div>
       </li>
     {/if}
-    {#if !folded && !shut}
-      <!-- Each slice a voxel further back than the one above it, named the way a path names it. -->
-      {#each slices as slice, i (i)}
-        {@const n = i + 1}
-        {@const path = slicePath(n)}
-        {@const called = editor.sprite.slices?.[i]?.name}
-        {@const heading = headingOf(n)}
-        <li
-          class:on={pathKey(path) === active}
-          style:--depth={2}
-          oncontextmenu={(e) => openMenu(e, heading, sliceItems(n))}
+    <!-- Each a voxel further back than the one above it, by its place, as a path names it. -->
+    {#each layers as layer, n (n)}
+      {@const called = nameOf(n)}
+      {@const end = n === 0 ? layerEnds()[0] : n === last ? layerEnds()[1] : ""}
+      <li
+        class="layer"
+        class:on={inHand === n}
+        class:lifted={lifted === n}
+        class:dropbefore={over?.at === n && !over.after}
+        class:dropafter={over?.at === n && over.after}
+        style:--depth={2}
+        draggable={last > 0}
+        ondragstart={(e) => {
+          lifted = n;
+          if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+        }}
+        ondragover={(e) => dragOver(e, n)}
+        ondragleave={() => (over?.at === n ? (over = null) : null)}
+        ondrop={drop}
+        ondragend={endDrag}
+        oncontextmenu={(e) => openMenu(e, `Layer ${headingOf(n)}`, layerItems(n))}
+      >
+        <button
+          class="pick"
+          onclick={() => drawOnLayer(n)}
+          title={`Draw on layer ${headingOf(n)}. Drag to reorder`}
         >
-          <button class="pick" onclick={() => selectNode(path)} title={`Draw ${heading}`}>
-            <span class="twist" aria-hidden="true"></span>
-            <span class="shot">
-              <Thumbnail
-                node={slice}
-                frame={Math.min(editor.frame, slice.frames.length - 1)}
-                variant={editor.variant}
-                height="1.4rem"
-              />
-            </span>
-            <span class="name">{called ?? `#${n}`}</span>
-            {#if called}<span class="size">#{n}</span>{/if}
-          </button>
-          <div class="acts end">
-            <IconButton
-              size="sm"
-              label={`Actions for slice ${n}`}
-              onclick={(e) => openMenu(e, heading, sliceItems(n))}
-            >
-              <Ellipsis size={13} />
-            </IconButton>
-          </div>
-        </li>
-      {/each}
-    {/if}
+          <span class="twist" aria-hidden="true"></span>
+          <span class="shot">
+            <Thumbnail
+              node={layer}
+              frame={Math.min(editor.frame, layer.frames.length - 1)}
+              variant={editor.variant}
+              height="1.4rem"
+            />
+          </span>
+          <span class="name">{called ?? `Layer ${n}`}</span>
+          {#if called || end}<span class="size">{called ? n : ""} {end}</span>{/if}
+        </button>
+        <div class="acts end">
+          <IconButton
+            size="sm"
+            label={`Actions for layer ${n}`}
+            onclick={(e) => openMenu(e, `Layer ${headingOf(n)}`, layerItems(n))}
+          >
+            <Ellipsis size={13} />
+          </IconButton>
+        </div>
+      </li>
+    {/each}
   </ul>
 </div>
 
@@ -644,6 +742,9 @@
     gap: 0.4rem;
     align-content: start;
     min-width: 0;
+  }
+  .tree[inert] {
+    opacity: 0.45;
   }
   ul {
     list-style: none;
@@ -694,6 +795,17 @@
      to be — and it is the same dash its picture already carries. */
   li.borrowed {
     border-style: dashed;
+  }
+  /* The one being carried goes quiet, as the browser draws it under the cursor; the line is the edge
+     the drop lands against. */
+  li.lifted {
+    opacity: 0.35;
+  }
+  li.dropbefore {
+    box-shadow: 0 -2px 0 0 var(--halo-accent);
+  }
+  li.dropafter {
+    box-shadow: 0 2px 0 0 var(--halo-accent);
   }
   li:has(.shot) .name {
     transition: opacity 0.1s;

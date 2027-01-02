@@ -30,6 +30,7 @@
     addVariant,
     adoptFromBundle,
     allNodes,
+    bodyPath,
     cellsOf,
     changedChars,
     clashingChars,
@@ -47,6 +48,7 @@
     looksApart,
     matchingChars,
     movePaletteChar,
+    nodeName,
     ownColours,
     paletteElsewhere,
     pickOwn,
@@ -67,6 +69,8 @@
     setColour,
     setMaterial,
     setPlaying,
+    swapInks,
+    takeInk,
     unusedNow,
   } from "./editor.svelte";
   import { downloadBytes } from "./files";
@@ -94,7 +98,9 @@
   const extra = $derived(ownColours());
 
   /** What the panel's colours are of: the part in hand, and the variant shown. */
-  const subject = $derived([editor.path.join("/"), look].filter(Boolean).join(" · "));
+  const subject = $derived(
+    [bodyPath().length && nodeName(bodyPath()), look].filter(Boolean).join(" · "),
+  );
 
   // Palette files: Lospec's .hex and GIMP's .gpl, in and out. A palette is
   // the soul of this format, and before these every colour was typed by hand.
@@ -292,6 +298,21 @@
       null,
   );
 
+  /** ⌘ takes a swatch as the second colour, as it draws with the second on the canvas. */
+  const asSecond = (e: MouseEvent) => e.metaKey || e.ctrlKey;
+  const secondItem = (ch: string, take = () => takeInk(ch, true)): MenuItem => ({
+    label: "Use as the second colour",
+    hint: "⌘-click",
+    disabled: editor.ink2 === ch,
+    run: take,
+  });
+  /** A colour in hand, as it is painted. */
+  const hexOf = (ch: string) =>
+    (ch === TRANSPARENT ? null : cellColour(node, ch, look)) ?? "transparent";
+  const SWAP =
+    "Hold ⌘ to draw with the second colour, and ⌘-click a colour to choose it.\nClick to swap the two (X)";
+  const nameOf = (ch: string) => (ch === TRANSPARENT ? "transparent" : ch);
+
   /** Whether a colour is light enough that its character needs dark ink. Also
    *  true of a very see-through one, which sits on the pale checker. */
   function light(hex: string): boolean {
@@ -410,6 +431,7 @@
         label: look ? `Edit the colour in ${look}…` : "Edit the colour…",
         run: () => pickAtSwatch("swatch", ch),
       },
+      secondItem(ch),
       ...(look
         ? [
             {
@@ -473,18 +495,19 @@
         label: "Edit the colour…",
         run: () => pickAtSwatch("own", ch),
       },
+      secondItem(ch, () => pickOwn(ch, true)),
       { kind: "separator" },
-      { label: "Rename character…", hint: ch, run: () => (pickOwn(ch), (renaming = ch)) },
+      { label: "Rename character…", hint: ch, run: () => (pickOwn(ch, false), (renaming = ch)) },
       {
         label: "Material…",
         hint: node.materials?.[ch] ?? "none",
-        run: () => (pickOwn(ch), editMaterial(ch)),
+        run: () => (pickOwn(ch, false), editMaterial(ch)),
       },
       {
         label: "Select the pixels",
         hint: here ? String(here) : "none on this frame",
         disabled: !here,
-        run: () => (pickOwn(ch), selectColour(ch)),
+        run: () => (pickOwn(ch, false), selectColour(ch)),
       },
       { kind: "separator" },
       {
@@ -597,15 +620,17 @@
     <button
       class="cell transparent"
       class:on={editor.ink === TRANSPARENT}
+      class:second={editor.ink2 === TRANSPARENT}
       role="option"
       aria-selected={editor.ink === TRANSPARENT}
-      onclick={() => {
-        editor.ink = TRANSPARENT;
-        runTo = null;
+      onclick={(e) => {
+        takeInk(TRANSPARENT, asSecond(e));
+        if (!asSecond(e)) runTo = null;
       }}
       oncontextmenu={(e) =>
         openMenu(e, "Transparent", [
-          { label: "Paint transparent", run: () => (editor.ink = TRANSPARENT) },
+          { label: "Paint transparent", run: () => takeInk(TRANSPARENT, false) },
+          secondItem(TRANSPARENT),
           { label: "Edit", hint: "`.` is fixed", disabled: true, run: () => {} },
         ])}
       title="Transparent"
@@ -621,6 +646,7 @@
         data-swatch={ch}
         class="cell"
         class:on={editor.ink === ch}
+        class:second={editor.ink2 === ch}
         class:in-run={inRun.has(ch)}
         class:unused={unused.has(ch)}
         class:clash={clashes.has(ch)}
@@ -636,7 +662,8 @@
         onpointercancel={drop}
         onclick={(e) => {
           if (moved) return;
-          if (e.shiftKey && editor.ink !== TRANSPARENT) runTo = ch;
+          if (asSecond(e)) takeInk(ch, true);
+          else if (e.shiftKey && editor.ink !== TRANSPARENT) runTo = ch;
           else {
             editor.ink = ch;
             runTo = null;
@@ -682,13 +709,14 @@
           <button
             class="cell"
             class:on={editor.ink === ch}
+            class:second={editor.ink2 === ch}
             class:sheer={alphaOf(hex) < 255}
             role="option"
             aria-selected={editor.ink === ch}
             style:--fill={hex}
-            onclick={() => {
-              pickOwn(ch);
-              runTo = null;
+            onclick={(e) => {
+              pickOwn(ch, asSecond(e));
+              if (!asSecond(e)) runTo = null;
             }}
             ondblclick={(e) => pick(ch, e.currentTarget)}
             oncontextmenu={(e) => openMenu(e, `Colour ${ch}, only in ${look}`, ownItems(ch))}
@@ -712,60 +740,77 @@
     </div>
   {/if}
 
-  <!-- The current colour, and everything you can do to it. One of these rather
-       than one per entry: you have already said which colour you meant. -->
+  <!-- The two colours in hand, the one that draws in front, and everything you can do to the
+       first. One of these rather than one per entry: you have already said which colour you meant. -->
+  <div class="hand">
+    <button
+      class="inks"
+      class:swapped={editor.second}
+      onclick={swapInks}
+      aria-label={`Swap the colours: ${nameOf(editor.ink)}, and ${nameOf(editor.ink2)} with ⌘`}
+      title={SWAP}
+    >
+      <span class="ink two" style:--fill={hexOf(editor.ink2)}></span>
+      <span class="ink" style:--fill={hexOf(editor.ink)}></span>
+    </button>
+    {#if current}
+      {@const [ch, base] = current}
+      {@const hex = shown(ch)}
+      <div class="now">
+        {#if renaming === ch}
+          <!-- svelte-ignore a11y_autofocus -->
+          <input
+            class="ch"
+            maxlength="1"
+            value={ch}
+            autofocus
+            onblur={(e) => commitRename(ch, e)}
+            onkeydown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+          />
+        {:else}
+          <button class="ch" onclick={() => (renaming = ch)} title="Rename this character">
+            {ch}
+          </button>
+        {/if}
+        <input
+          class="hextext"
+          value={hex}
+          spellcheck="false"
+          aria-label={`Hex for ${ch}${look ? ` in ${look}` : ""}`}
+          onchange={(e) => {
+            const v = (e.target as HTMLInputElement).value.trim();
+            if (COLOUR.test(v)) recolour(look, ch, v);
+          }}
+        />
+        <button
+          class="edit"
+          class:sheer={alphaOf(hex) < 255}
+          class:peek={peek.on}
+          style:--fill={hex}
+          title={`Edit ${ch}${look ? ` in ${look}` : ""}`}
+          aria-label={`Edit colour ${ch}`}
+          onclick={(e) => pick(ch, e.currentTarget)}
+        >
+          {#if changed.has(ch) && ch in node.palette}{@render under(base)}{/if}
+        </button>
+        <!-- The same trigger the parts rows use: one glyph for "actions",
+           everywhere it is said. -->
+        <IconButton
+          size="sm"
+          ghost
+          label={`Actions for ${ch}`}
+          onclick={(e) =>
+            openMenu(e, `Colour ${ch}`, ch in node.palette ? itemsFor(ch, base) : ownItems(ch))}
+        >
+          <Ellipsis size={13} />
+        </IconButton>
+      </div>
+    {:else}
+      <p class="note">Transparent, `.` in the file.</p>
+    {/if}
+  </div>
   {#if current}
     {@const [ch, base] = current}
-    {@const hex = shown(ch)}
-    <div class="now">
-      {#if renaming === ch}
-        <!-- svelte-ignore a11y_autofocus -->
-        <input
-          class="ch"
-          maxlength="1"
-          value={ch}
-          autofocus
-          onblur={(e) => commitRename(ch, e)}
-          onkeydown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-        />
-      {:else}
-        <button class="ch" onclick={() => (renaming = ch)} title="Rename this character">
-          {ch}
-        </button>
-      {/if}
-      <input
-        class="hextext"
-        value={hex}
-        spellcheck="false"
-        aria-label={`Hex for ${ch}${look ? ` in ${look}` : ""}`}
-        onchange={(e) => {
-          const v = (e.target as HTMLInputElement).value.trim();
-          if (COLOUR.test(v)) recolour(look, ch, v);
-        }}
-      />
-      <button
-        class="edit"
-        class:sheer={alphaOf(hex) < 255}
-        class:peek={peek.on}
-        style:--fill={hex}
-        title={`Edit ${ch}${look ? ` in ${look}` : ""}`}
-        aria-label={`Edit colour ${ch}`}
-        onclick={(e) => pick(ch, e.currentTarget)}
-      >
-        {#if changed.has(ch) && ch in node.palette}{@render under(base)}{/if}
-      </button>
-      <!-- The same trigger the parts rows use: one glyph for "actions",
-           everywhere it is said. -->
-      <IconButton
-        size="sm"
-        ghost
-        label={`Actions for ${ch}`}
-        onclick={(e) =>
-          openMenu(e, `Colour ${ch}`, ch in node.palette ? itemsFor(ch, base) : ownItems(ch))}
-      >
-        <Ellipsis size={13} />
-      </IconButton>
-    </div>
     {#if look && ch in node.palette}
       <label class="own" title={`Off: the palette's colour, ${base}`}>
         <input
@@ -805,8 +850,6 @@
         <option value={m}></option>
       {/each}
     </datalist>
-  {:else}
-    <p class="note">Transparent, `.` in the file.</p>
   {/if}
 
   {#if shared && (elsewhere.length || sendableAll)}
@@ -1001,6 +1044,11 @@
     outline: 2px solid var(--halo-accent);
     outline-offset: 1px;
   }
+  /* The second colour in hand: the same ring, without the accent of the one that draws. */
+  .cell.second:not(.on) {
+    outline: 2px solid var(--halo-text-light);
+    outline-offset: 1px;
+  }
   .cell:hover:not(.on) {
     border-color: var(--halo-text-light);
   }
@@ -1080,6 +1128,47 @@
   }
 
   /* The current colour: its character, its hex, the picker, the menu. */
+  .hand {
+    display: grid;
+    grid-template-columns: 2rem 1fr;
+    gap: 0.4rem;
+    align-items: center;
+  }
+  .inks {
+    position: relative;
+    height: 1.7rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .ink {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1.25rem;
+    height: 1.15rem;
+    border: 1px solid var(--halo-border);
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px var(--halo-bg-light);
+    background:
+      linear-gradient(var(--fill), var(--fill)),
+      repeating-conic-gradient(var(--clear) 0% 25%, var(--ground) 0% 50%) 0 0 / 6px 6px;
+  }
+  .ink.two {
+    left: auto;
+    top: auto;
+    right: 0;
+    bottom: 0;
+  }
+  .inks:hover .ink {
+    border-color: var(--halo-text-light);
+  }
+  .inks:not(.swapped) .ink:not(.two),
+  .swapped .two {
+    z-index: 1;
+    border-color: var(--halo-accent);
+  }
   .now {
     display: grid;
     grid-template-columns: 1.4rem 1fr 1.6rem 1.2rem;

@@ -5,6 +5,7 @@ import {
   addColour,
   addFrame,
   addLevel,
+  addLine,
   addOwnColour,
   addPart,
   addSlice,
@@ -24,6 +25,7 @@ import {
   moveFrame,
   movePaletteChar,
   moveParts,
+  moveSlice,
   orderPart,
   padSprite,
   recutSlices,
@@ -31,6 +33,7 @@ import {
   removeColour,
   removeFrame,
   removeLevel,
+  removeLine,
   removeParts,
   removeSlice,
   removeVariant,
@@ -392,24 +395,34 @@ export function registerEdit(server: McpServer, store: Store) {
         "front). recut: the same voxels cut to go `stack`, which changes every row of the file: for " +
         "when most of what is to be drawn lies flat on another side. The person draws on any side " +
         "whichever way it is cut. " +
-        "stack: the slices as drawn go `stack` instead, which turns the thing. add: a copy of " +
-        "slice `after` (0 the grid; the last unless given) next after it, to draw over. remove " +
-        "slice `n`. rename slice `n` to `name`, a label (empty takes it off). Draw on one as node " +
-        '"#n", whatever it is called.',
+        "stack: the slices as drawn go `stack` instead, which turns the thing. The rest count the " +
+        "slices from 0, the sprite's own grid. add: a copy of slice `after` (the last unless given; " +
+        "-1 to go before the grid) next after it, to draw over, or `blank`. move slice `n` to `to`, " +
+        "the parts on it with it. remove slice `n`. rename slice `n` to `name`, a label (empty " +
+        'takes it off). Draw on one as node "#n", whatever it is called. The editor calls them ' +
+        "layers.",
       inputSchema: {
         file: arg.file,
         version: arg.version,
-        op: z.enum(["add", "remove", "rename", "stack", "recut"]),
+        op: z.enum(["add", "move", "remove", "rename", "stack", "recut"]),
         stack: z.enum(["back", "down", "left"]).optional(),
-        after: z.number().int().min(0).optional(),
-        n: z.number().int().min(1).optional(),
+        after: z.number().int().min(-1).optional(),
+        blank: z.boolean().optional(),
+        n: z.number().int().min(0).optional(),
+        to: z.number().int().min(0).optional(),
         name: z.string().optional(),
       },
     },
     (a) => ({
       fn: (s, { label, resolve }) => {
         const count = s.slices?.length ?? 0;
-        if (a.op === "add") return addSlice(s, a.after ?? count);
+        const none = (n: number) =>
+          `${label} has no slice ${n}; ${count ? `its slices: 0–${count}` : "it has its own grid alone, 0"}`;
+        if (a.op === "add") {
+          const after = a.after ?? count;
+          if (after > count) fail(none(after));
+          return addSlice(s, after, a.blank);
+        }
         if (a.op === "stack") return stackSlices(s, need(a.stack, "stack"));
         if (a.op === "recut") {
           const way = need(a.stack, "stack");
@@ -417,9 +430,13 @@ export function registerEdit(server: McpServer, store: Store) {
           return changedOr(s, recutSlices(s, way, resolve), `cannot recut ${label}: ${why}`);
         }
         const n = need(a.n, "n");
-        const none = `${label} has no slice #${n}; ${count ? `its slices: #1–#${count}` : "it has none"}`;
-        if (a.op === "remove") return changedOr(s, removeSlice(s, n), none);
-        return n <= count ? renameSlice(s, n, need(a.name, "name")) : changedOr(s, s, none);
+        if (n > count) fail(none(n));
+        if (a.op === "remove")
+          return changedOr(s, removeSlice(s, n), `slice 0 is the only one of ${label}`);
+        if (a.op === "rename") return renameSlice(s, n, need(a.name, "name"));
+        const to = need(a.to, "to");
+        if (to > count) fail(none(to));
+        return moveSlice(s, n, to);
       },
     }),
   );
@@ -432,6 +449,8 @@ export function registerEdit(server: McpServer, store: Store) {
       description:
         "resize: the canvas to w × h — crops or pads, never scales; anchor topLeft or center. " +
         "pad: grow (or with negatives crop) by margins on each side. Parts travel with the art. " +
+        "add: an empty row or column (`line`) before line `at`, or a copy of line `like`; remove: " +
+        "line `at`. Either goes through every frame and slice. " +
         "flip: mirror `frames` (default all) on axis h or v, a sprite's slices with it. turn: " +
         "rotate one `frame` by `degrees` clockwise inside its box; samples above 1 smooth, " +
         "inventing colours as needed.",
@@ -439,7 +458,7 @@ export function registerEdit(server: McpServer, store: Store) {
         file: arg.file,
         version: arg.version,
         node: arg.node,
-        op: z.enum(["resize", "pad", "flip", "turn"]),
+        op: z.enum(["resize", "pad", "add", "remove", "flip", "turn"]),
         w: z.number().int().min(1).optional(),
         h: z.number().int().min(1).optional(),
         anchor: z.enum(["topLeft", "center"]).optional(),
@@ -447,6 +466,9 @@ export function registerEdit(server: McpServer, store: Store) {
         top: z.number().int().optional(),
         right: z.number().int().optional(),
         bottom: z.number().int().optional(),
+        line: z.enum(["row", "column"]).optional(),
+        at: z.number().int().min(0).optional(),
+        like: z.number().int().min(0).optional(),
         axis: z.enum(["h", "v"]).optional(),
         frames: z.array(arg.frame).optional(),
         frame: arg.frame.optional(),
@@ -457,9 +479,24 @@ export function registerEdit(server: McpServer, store: Store) {
     (a) => ({
       node: a.node,
       fn: (n, { label, notes }): SpriteBody => {
+        if (a.op !== "flip" && a.op !== "turn" && sliceOf(parseNode(a.node)) !== null)
+          fail("the slices are one size: leave out `node` to change them all");
         if (a.op === "resize") return resizeSprite(n, need(a.w, "w"), need(a.h, "h"), a.anchor);
         if (a.op === "pad")
           return padSprite(n, a.left ?? 0, a.top ?? 0, a.right ?? 0, a.bottom ?? 0);
+        if (a.op === "add" || a.op === "remove") {
+          const line = need(a.line, "line");
+          const at = need(a.at, "at");
+          const count = line === "row" ? n.h : n.w;
+          const lines = `${label} has ${line}s 0–${count - 1}`;
+          if (a.op === "remove")
+            return changedOr(n, removeLine(n, line, at), `${lines}, and the only one stays`);
+          return changedOr(
+            n,
+            addLine(n, line, at, a.like),
+            `${lines}: \`like\` is one of them, and \`at\` may also be ${count}, to go last`,
+          );
+        }
         if (a.op === "flip") {
           const axis = need(a.axis, "axis");
           const which = a.frames ?? n.frames.map((_, i) => i);

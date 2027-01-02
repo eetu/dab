@@ -56,6 +56,8 @@ export type SpriteBody = {
   /** What lies behind its own grid, a voxel deep each, front to back — see
    *  `Slice`. The sprite itself carries them, and a part; a level does not. */
   slices?: Slice[];
+  /** What its own grid, the slice in front, is called, as a `Slice` has its `name`. */
+  front?: string;
   /** Which way its slices go from its grid (`Way`), `back` unless given. The sprite itself says,
    *  and a part with pixels of its own goes the way its parent does. */
   stack?: Way;

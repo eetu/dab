@@ -354,7 +354,7 @@ export const wayNow = () => wayFrom(editor.side);
 
 /** Why the slices either side do not show now, or null. */
 export const noBeside = (): string | null =>
-  isTurned() ? "the slices either side show on a side: press an end of the axes" : noNeighbours();
+  isTurned() ? "shows in a flat view: click a side on the axes" : noNeighbours();
 
 /** Cut it open along the slices that go `way`, or make it whole. What is cut is what is drawn on, so
  *  another way turns the canvas with it: to the side that faces you, in 3D. */

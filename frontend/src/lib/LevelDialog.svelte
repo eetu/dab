@@ -34,7 +34,7 @@
       const box = stageBox();
       from = { w: box.w, h: box.h };
       let n = "far";
-      for (let i = 2; taken(n); i++) n = `level ${i}`;
+      for (let i = 2; taken(n); i++) n = `size ${i}`;
       name = n;
       pick(1 / 2);
     });
@@ -55,7 +55,7 @@
   }
 </script>
 
-<Modal {open} title="New level" {onclose} onconfirm={create}>
+<Modal {open} title="Add a size" {onclose} onconfirm={create}>
   <div class="fields">
     <label class="field">
       <span>Name</span>
@@ -90,7 +90,7 @@
     and animations.
   </p>
   {#if name.trim() && taken(name.trim())}
-    <p class="warn">There is already a level called <strong>{name.trim()}</strong>.</p>
+    <p class="warn">There is already a size called <strong>{name.trim()}</strong>.</p>
   {/if}
 
   {#snippet footer()}

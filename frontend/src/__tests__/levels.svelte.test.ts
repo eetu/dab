@@ -79,7 +79,7 @@ test("a level is derived from the sprite and drawn alone at its own size", async
   expect(stageNode()).toBe(editor.sprite.levels![0]);
   const canvas = host.querySelector('[data-testid="canvas"]') as HTMLCanvasElement;
   expect([canvas.width, canvas.height]).toEqual([4, 4]);
-  expect(host.querySelector('[title="Draw the far level"]')).toBeTruthy();
+  expect(host.querySelector('[title="Draw on the size far"]')).toBeTruthy();
 });
 
 test("a frame added while drawing a level is added at every size, as one undo entry", () => {
@@ -108,7 +108,7 @@ test("a level has no parts, and says so", () => {
   addLevel("far", 4, 4);
   selectNode(levelPath("far"));
   expect(addPart({ name: "antler" })).toBeNull();
-  expect(editor.status).toMatch(/a level has no parts/);
+  expect(editor.status).toMatch(/a size has no parts/);
   expect(editor.sprite.parts).toBeUndefined();
 });
 

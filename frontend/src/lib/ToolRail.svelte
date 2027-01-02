@@ -62,7 +62,7 @@
         pill
         label={t.label}
         hint={[
-          `${through ? "Select through" : t.label}: ${t.hint}${through ? ", on every slice" : ""} (${key.toUpperCase()})`,
+          `${through ? "Select through" : t.label}: ${t.hint}${through ? ", on every layer" : ""} (${key.toUpperCase()})`,
           ...toolMore(t).map(([press, does]) => `${press} ${does}`),
         ].join("\n")}
         active={editor.tool === t.id}
@@ -84,13 +84,13 @@
   <IconButton
     pill
     label="Mirror"
-    hint="Mirror: draws a mirrored copy on the other half (X)"
+    hint="Mirror: draws a mirrored copy on the other half (S)"
     disabled={turning.on || perspective.on}
     active={halvesNow().length > 0}
     onclick={toggleMirror}
   >
     <Mirror size={18} />
-    <span class="key" class:lit={halvesNow().length > 0}>x</span>
+    <span class="key" class:lit={halvesNow().length > 0}>s</span>
   </IconButton>
 
   <div class="sep"></div>

@@ -14,10 +14,15 @@
   // Cut open in 3D, a sprite has its stage laid on the cut by one CSS matrix, so what is drawn over
   // the art, and every tool, is at that angle too. A press beside the cut turns the sprite.
   import {
+    addLine,
     cellColour,
     cutAs,
     depthOf,
     gridAt,
+    groupBox,
+    levelOf,
+    type Line,
+    nodeAt,
     rowsIn,
     shapePoints,
     type SpriteBody,
@@ -28,13 +33,16 @@
   import { untrack } from "svelte";
 
   import AxisControl from "./AxisControl.svelte";
+  import { POINTERS } from "./cursors";
   import {
     activeNode,
     activeRef,
+    addLineAt,
     afloat,
     beginPerspective,
     beginTurn,
     blocked,
+    bodyPath,
     boxOn,
     brush,
     cellsNow,
@@ -46,17 +54,21 @@
     cutSelection,
     decalsNow,
     deleteSelection,
+    DRAWING,
     editor,
     endPerspective,
     fillAt,
+    fillPreview,
     flipSelection,
     frameOf,
     gesture,
     goesThrough,
+    gridName,
     gridsNow,
     hasSelection,
     imagesHere,
     inDepth,
+    inkNow,
     isHidden,
     isSelected,
     lookAtSlice,
@@ -67,12 +79,14 @@
     markSpot,
     moveParts,
     neighbourSlices,
+    nodeName,
     nodeOrigin,
     noPlay,
     noThrough,
     nudgeSelection,
     offSlice,
     ONE_SLICE,
+    onSlices,
     paint,
     partAside,
     partAt,
@@ -88,6 +102,7 @@
     pickParts,
     playLength,
     readOnly,
+    removeLineAt,
     resolvePart,
     restoreMarks,
     rewind,
@@ -104,6 +119,7 @@
     shownFrame,
     shownVariant,
     sizeOf,
+    sliceWord,
     stageBox,
     stageNode,
     stagePath,
@@ -116,11 +132,13 @@
     turning,
     undoEdit,
     wipeMarks,
+    withLineAt,
   } from "./editor.svelte";
   import { twoFingers, zoomAndPan } from "./gestures";
+  import { toolDone, toolUsed } from "./hold";
   import Loupe from "./Loupe.svelte";
   import Marks from "./Marks.svelte";
-  import { type MenuItem, openMenu, typing } from "./menu.svelte";
+  import { lineAimed, type MenuItem, openMenu, typing } from "./menu.svelte";
   import { openMirror } from "./mirror.svelte";
   import MirrorLines from "./MirrorLines.svelte";
   import { panels, toggleLoupe } from "./panels.svelte";
@@ -250,9 +268,42 @@
    *  frame being edited. */
   const surfaceFrame = $derived(shownFrame(activeNode()));
 
+  /** The row or column that the menu's item is about. */
+  const aimed = $derived(lineAimed());
+  const opens = $derived(aimed?.into === undefined ? null : { ...aimed, into: aimed.into });
+  /** What is on the stage: the sprite, or as it would be with the line that the menu would put in. */
+  const art = $derived.by((): SpriteBody => {
+    if (!opens) return sprite;
+    const next = withLineAt(opens.line, opens.into, opens.copy ? opens.of : undefined);
+    return (levelOf(editor.path) === null ? next : nodeAt(next, editor.path)) ?? sprite;
+  });
+  /** Rows of the node in hand, as they would be then. */
+  const opened = (rows: string[]): string[] => {
+    if (!opens) return rows;
+    const body = { name: "", w: node.w, h: node.h, palette: {}, frames: [rows] };
+    return addLine(body, opens.line, opens.into, opens.copy ? opens.of : undefined).frames[0];
+  };
+  /** The stage's own size, which is the box's but for that line. */
+  const size = $derived(levelOf(editor.path) === null ? groupBox(art, resolvePart) : art);
+  /** That line and the one the pointer was on, as boxes on the stage. */
+  const lines = $derived.by(() => {
+    if (!aimed) return [];
+    const { line, of, into, gone } = aimed;
+    const across = line === "row";
+    const box = (n: number, kind: string) => ({
+      kind,
+      x: origin.x + (across ? 0 : n),
+      y: origin.y + (across ? n : 0),
+      w: across ? node.w : 1,
+      h: across ? 1 : node.h,
+    });
+    if (into === undefined) return [box(of, gone ? "gone" : "")];
+    return [box(into <= of ? of + 1 : of, ""), box(into, "new")];
+  });
+
   /** The whole of what there is to draw, where it stands. */
   const stand = $derived(
-    standing(sprite, 0, {
+    standing(art, 0, {
       // The active node walks the run while playing; every other part sits on the
       // frame it was put on, or follows this one — the same rule as when stopped.
       frameOf: (path: string[], n: SpriteBody) => frameOf(pathOf(path), n, surfaceFrame),
@@ -413,6 +464,15 @@
 
   const isShape = (t: string) => t === "line" || t === "rect" || t === "ellipse";
 
+  const MAC = navigator.platform.startsWith("Mac");
+  /** ⌘ over the canvas, or Ctrl where there is none, has the second colour in hand. A stroke keeps
+   *  the one it began with. */
+  function takeSecond(e: MouseEvent | KeyboardEvent) {
+    if (drag) return;
+    const draws = picking || DRAWING.includes(editor.tool);
+    editor.second = !!over && draws && (e.metaKey || (!MAC && e.ctrlKey));
+  }
+
   function down(e: PointerEvent) {
     // A second finger takes the gesture away from the tools: abort whatever the
     // first one was drawing rather than finishing it under a pinch.
@@ -450,13 +510,17 @@
       panning = true;
       return;
     }
-    if (e.button !== 0) return;
+    // On a Mac a press with ⌃ is a right-click, and the menu's.
+    if (e.button !== 0 || (MAC && e.ctrlKey)) return;
     if (isTurned() && !stageAt(e)) {
       orbiting = { x: e.clientX, y: e.clientY, from: viewNow() };
       return;
     }
     shift = e.shiftKey;
     alt = e.altKey;
+    over = stageAt(e);
+    takeSecond(e);
+    toolUsed();
     if (editor.tool === "move") return grab(e);
     // A mark is laid on the stage and writes nothing, so it goes on a hidden or a borrowed node too.
     if (editor.tool === "mark" && !alt) {
@@ -490,7 +554,7 @@
     // Painting on something you cannot see is how a stroke ends up on the wrong
     // node without anyone noticing. Say so rather than swallowing it.
     if (nodeHidden) {
-      editor.status = `${editor.path.join("/")} is hidden, so nothing can be drawn there`;
+      editor.status = `${gridName()} is hidden, so nothing can be drawn there`;
       editor.statusBad = true;
       return;
     }
@@ -642,6 +706,7 @@
     over = stageAt(e);
     shift = e.shiftKey;
     alt = e.altKey;
+    takeSecond(e);
     // Off the grid too: a block goes over the edge with the pointer, and comes back whole.
     if (moving) {
       const to = nodeSpot(e);
@@ -673,6 +738,12 @@
   }
 
   function up(e: PointerEvent) {
+    finish(e);
+    takeSecond(e);
+    toolDone();
+  }
+
+  function finish(e: PointerEvent) {
     fingers.up(e);
     panning = false;
     const travelled = committed;
@@ -813,12 +884,56 @@
     else selectShapeAt(c.x, c.y);
   }
 
+  /** The row and the column of a cell of the node in hand: one put in on either side of it, doubled, or
+   *  taken out. In a menu of their own, eight verbs being more than the canvas menu has room for. */
+  function lineMenu(e: MouseEvent, at: Cell) {
+    const items = (line: Line, [before, after]: [string, string]): MenuItem[] => {
+      const n = line === "row" ? at.y : at.x;
+      return [
+        {
+          label: `Insert ${line} ${before}`,
+          aim: { line, of: n, into: n },
+          run: () => addLineAt(line, n),
+        },
+        {
+          label: `Insert ${line} ${after}`,
+          aim: { line, of: n, into: n + 1 },
+          run: () => addLineAt(line, n + 1),
+        },
+        {
+          label: `Duplicate ${line}`,
+          aim: { line, of: n, into: n + 1, copy: true },
+          run: () => addLineAt(line, n + 1, n),
+        },
+        {
+          label: `Remove ${line}`,
+          danger: true,
+          disabled: (line === "row" ? node.h : node.w) < 2,
+          aim: { line, of: n, gone: true },
+          run: () => removeLineAt(line, n),
+        },
+      ];
+    };
+    const all = onSlices() && inDepth() ? `, on every ${sliceWord()}` : "";
+    openMenu(e, `row ${at.y}, column ${at.x}${all}`, [
+      ...items("row", ["above", "below"]),
+      { kind: "separator" },
+      ...items("column", ["left", "right"]),
+    ]);
+  }
+  const linesItem = (e: MouseEvent, at: Cell, why: string | null, inside: boolean): MenuItem => ({
+    label: "Rows and columns…",
+    hint: why || !inside ? undefined : `row ${at.y}, column ${at.x}`,
+    disabled: !!why || !inside,
+    run: () => lineMenu(e, at),
+  });
+
   /** Whether a selection goes through the slices, to change; nothing on a flat sprite. */
   const throughItem = (): MenuItem[] =>
     editor.sprite.slices?.length
       ? [
           {
-            label: goesThrough() ? "Select on this slice only" : "Select through",
+            label: goesThrough() ? `Select on this ${sliceWord()} only` : "Select through",
             hint: noThrough() ?? "⇧M",
             disabled: !!noThrough(),
             run: toggleThrough,
@@ -864,7 +979,7 @@
     // The surround: at low zoom most of the pane is outside the stage box, and
     // the verbs that need no cell still apply there.
     if (!s) {
-      const name = editor.path.length ? editor.path.join("/") : editor.sprite.name;
+      const name = gridName();
       const why = readOnly();
       openMenu(e, name, [
         { label: "Select all", disabled: !!why, run: selectAll },
@@ -882,7 +997,7 @@
     }
     const p = { x: s.x - origin.x, y: s.y - origin.y };
     const inside = p.x >= 0 && p.y >= 0 && p.x < node.w && p.y < node.h;
-    const where = editor.path.length ? editor.path.join("/") : editor.sprite.name;
+    const where = gridName();
     const why = readOnly();
     const items: MenuItem[] = [];
 
@@ -907,7 +1022,7 @@
       disabled: !!why || !inside || !stamp,
       run: () => pasteClipboard(inside ? p : undefined),
     });
-    items.push(perspectiveItem(why));
+    items.push(perspectiveItem(why), linesItem(e, p, why, inside));
     if (hasSelection()) {
       items.push({
         label: "Delete",
@@ -927,7 +1042,7 @@
       });
       items.push({
         label: "New part from this…",
-        hint: goesThrough() ? "from this slice" : undefined,
+        hint: goesThrough() ? `from this ${sliceWord()}` : undefined,
         disabled: !!why,
         run: openPartDialog,
       });
@@ -967,6 +1082,7 @@
   function cancel(e: PointerEvent) {
     fingers.up(e);
     letGo();
+    toolDone();
   }
 
   const gestures = zoomAndPan(
@@ -974,9 +1090,15 @@
     (dx, dy) => (panView(dx, dy), true),
   );
 
+  function leave() {
+    hover = over = null;
+    if (!drag) editor.second = false;
+  }
+
   // Space held = pan, the way every editor with a canvas does it.
   function keydown(e: KeyboardEvent) {
     alt = e.altKey;
+    takeSecond(e);
     const t = e.target as HTMLElement;
     if (e.code === "Space" && !(t?.tagName === "INPUT" || t?.isContentEditable)) {
       e.preventDefault();
@@ -985,6 +1107,7 @@
   }
   const keyup = (e: KeyboardEvent) => {
     alt = e.altKey;
+    takeSecond(e);
     if (e.code === "Space") viewport.hand = false;
   };
 
@@ -992,6 +1115,7 @@
   // away and the canvas would come back armed for a pick it was never asked for.
   const blur = () => {
     alt = false;
+    editor.second = false;
     viewport.hand = false;
   };
 
@@ -1026,8 +1150,8 @@
   $effect(() => {
     const el = canvas;
     if (!el) return;
-    el.width = box.w;
-    el.height = box.h;
+    el.width = size.w;
+    el.height = size.h;
     const g = el.getContext("2d");
     if (!g) return;
 
@@ -1049,7 +1173,7 @@
     const pts = preview;
     const hint = aim?.shape ?? [];
     const mq = dragged;
-    const ink = editor.tool === "eraser" ? TRANSPARENT : editor.ink;
+    const ink = editor.tool === "eraser" ? TRANSPARENT : inkNow();
     // The variant changes what every cell looks like, and a playing cycle changes
     // it at every tick.
     const variant = shownVariant();
@@ -1067,12 +1191,12 @@
     // lightbox does it — a ghost in the art's own colours can be read as the
     // art, which after Duplicate it is. Both are the painter's business:
     // setting globalAlpha around the call did nothing, since paintRows sets it.
-    if (prev) paintRows(g, prev, node, origin.x, origin.y, variant, "ghost", 0.45);
-    if (rest) paintRows(g, rest, node, origin.x, origin.y, variant, "dim");
+    if (prev) paintRows(g, opened(prev), node, origin.x, origin.y, variant, "ghost", 0.45);
+    if (rest) paintRows(g, opened(rest), node, origin.x, origin.y, variant, "dim");
     if (beside.before)
-      paintRows(g, beside.before, node, origin.x, origin.y, variant, "ghost", 0.45);
+      paintRows(g, opened(beside.before), node, origin.x, origin.y, variant, "ghost", 0.45);
     if (beside.after)
-      paintRows(g, beside.after, node, origin.x, origin.y, variant, "ghostNext", 0.45);
+      paintRows(g, opened(beside.after), node, origin.x, origin.y, variant, "ghostNext", 0.45);
     paintShown(g, shown, -box.x, -box.y, variant, (path) =>
       pathKey(pathOf(path)) === pathKey(editor.path) ? held : panels.underlay,
     );
@@ -1094,12 +1218,16 @@
       g.globalAlpha = 1;
     }
     // Preview sits on top at full strength — it is about to be real.
-    if (pts.length && drawable) {
-      g.globalAlpha = 0.75;
-      g.fillStyle = ink === TRANSPARENT ? "#ffffff" : (cellColour(node, ink, variant) ?? "#ffffff");
-      for (const [x, y] of pts) g.fillRect(origin.x + x, origin.y + y, 1, 1);
+    const drawnIn = ink === TRANSPARENT ? "#ffffff" : (cellColour(node, ink, variant) ?? "#ffffff");
+    const sketch = (cells: [number, number][], alpha: number) => {
+      g.globalAlpha = alpha;
+      g.fillStyle = drawnIn;
+      for (const [x, y] of cells) g.fillRect(origin.x + x, origin.y + y, 1, 1);
       g.globalAlpha = 1;
-    }
+    };
+    if (pts.length && drawable) sketch(pts, 0.75);
+    // Where Fill would go, and no more than that: it is there for as long as the tool is in hand.
+    if (fills.length) sketch(fills, 0.4);
 
     const tint = (colour: string, cells: Iterable<Cell>, w = 1, h = 1) => {
       for (const { x, y } of cells) {
@@ -1135,7 +1263,7 @@
         images.map(([x, y]) => ({ x: origin.x + x, y: origin.y + y })),
       );
     const sel = selection.cells;
-    if (sel.size && drawable) {
+    if (sel.size && drawable && !opens) {
       tint(
         flashOn ? "rgba(255,255,255,0.5)" : "rgba(255,255,255,0.15)",
         [...sel.keys()].map((k) => {
@@ -1153,18 +1281,18 @@
   $effect(() => {
     const el = tiles;
     if (!el || !editor.tile) return;
-    el.width = box.w * 3;
-    el.height = box.h * 3;
+    el.width = size.w * 3;
+    el.height = size.h * 3;
     const g = el.getContext("2d");
     if (!g) return;
-    const art = shownOn(stand, slice, shownVariant());
+    const all = shownOn(stand, slice, shownVariant());
     g.clearRect(0, 0, el.width, el.height);
     // Not the middle: the stage is drawn there, and a copy under it would show
     // through every see-through colour and every dimmed part.
     for (let j = 0; j < 3; j++) {
       for (let i = 0; i < 3; i++) {
         if (i !== 1 || j !== 1)
-          paintShown(g, art, i * box.w - box.x, j * box.h - box.y, shownVariant());
+          paintShown(g, all, i * size.w - box.x, j * size.h - box.y, shownVariant());
       }
     }
   });
@@ -1195,15 +1323,25 @@
     return b && { x: origin.x + b.x0, y: origin.y + b.y0, w: b.x1 - b.x0 + 1, h: b.y1 - b.y0 + 1 };
   });
 
+  /** The node that a press with Move would take hold of. */
+  const under = $derived.by(() => {
+    if (editor.tool !== "move" || !over || marquee || moving || placing) return null;
+    if (turning.on || perspective.on || editor.playing || carries) return null;
+    return nodeUnder(over);
+  });
+
+  /** What Fill would colour under the pointer. */
+  const fills = $derived.by(() => {
+    if (editor.tool !== "fill" || !hover || !drawable || picking) return [];
+    return turning.on || perspective.on ? [] : fillPreview(hover.x, hover.y);
+  });
+
   /** What Move would take, under the pointer: a part's box, or a shape in the sprite's own
    *  cells. Seen before the click it costs nothing; seen after, an undo — and where two
    *  shapes touch by a corner, the pixel between them shows only like this. */
   const aim = $derived.by(() => {
-    if (editor.tool !== "move" || !over || marquee || moving || placing) return null;
-    if (turning.on || perspective.on || editor.playing) return null;
-    if (drawable && isSelected(over.x - origin.x, over.y - origin.y)) return null;
-    const path = nodeUnder(over);
-    if (!path || editor.picked.includes(pathKey(path))) return null;
+    const path = under;
+    if (!path || !over || editor.picked.includes(pathKey(path))) return null;
     if (!isPart(path)) {
       const drawn = gridAt(sprite, slice)?.frames[frameOf(base, sprite)];
       const rows = seen ?? (decalsNow() ? rowsInSight() : drawn) ?? [];
@@ -1223,19 +1361,38 @@
     return { cells, cross: cells.length === 1 };
   });
 
-  /** The cell under the pointer, where the grid is seen at an angle and a crosshair says it less
-   *  well; in the colour a tool that draws would give it. */
+  /** The cell under the pointer, in the colour a tool that draws would give it. In 3D for any tool, as
+   *  the grid is seen at an angle there. */
   const pointed = $derived.by(() => {
-    if (!lay || !hover || !drawable || marquee || moving || editor.tool === "mark") return null;
-    const draws = !picking && ["pencil", "fill", "line", "rect", "ellipse"].includes(editor.tool);
-    const ink = editor.ink === TRANSPARENT ? null : cellColour(node, editor.ink, shownVariant());
+    if (!hover || !drawable || marquee || moving || editor.tool === "mark") return null;
+    const draws = !picking && DRAWING.includes(editor.tool);
+    if (!lay && (SELECTING.includes(editor.tool) || turning.on || perspective.on)) return null;
+    const ink = inkNow() === TRANSPARENT ? null : cellColour(node, inkNow(), shownVariant());
     return { x: hover.x + origin.x, y: hover.y + origin.y, fill: (draws && ink) || "none" };
   });
 
   /** Whether a press would carry the selection rather than start a box. */
   const carries = $derived.by(
-    () => editor.tool === "select" && !!hover && !marquee && isSelected(hover.x, hover.y),
+    () =>
+      SELECTING.includes(editor.tool) &&
+      drawable &&
+      !!hover &&
+      !marquee &&
+      isSelected(hover.x, hover.y),
   );
+
+  /** The pointer over the grid: what a press there would do. */
+  const cursor = $derived.by(() => {
+    if (panning) return "grabbing";
+    if (viewport.hand) return "grab";
+    if (editor.playing || turning.on) return "default";
+    if (perspective.on) return "crosshair";
+    if (carries || moving || placing || under) return "move";
+    if (editor.tool === "move") return "default";
+    if (editor.tool === "mark" && !alt) return "crosshair";
+    if (!drawable) return "not-allowed";
+    return POINTERS[picking ? "picker" : editor.tool] ?? "crosshair";
+  });
 </script>
 
 <svelte:window onkeydown={keydown} onkeyup={keyup} onblur={blur} />
@@ -1246,15 +1403,13 @@
   bind:clientWidth={viewport.paneW}
   bind:clientHeight={viewport.paneH}
   class:panning={panning || viewport.hand}
-  class:picking
-  class:arrow={editor.tool === "move"}
-  class:carries
   class:orbits={isTurned()}
+  style:--pointer={cursor}
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
   onpointercancel={cancel}
-  onpointerleave={() => (hover = over = null)}
+  onpointerleave={leave}
   oncontextmenu={canvasMenu}
   ondblclick={deeper}
   {...gestures}
@@ -1266,11 +1421,11 @@
     class:backdrop={!lay}
     class:laid={!!lay}
     class:away={!!space.view && !lay}
-    style:width={`${box.w * px}px`}
-    style:height={`${box.h * px}px`}
+    style:width={`${size.w * px}px`}
+    style:height={`${size.h * px}px`}
     style:transform={lay
       ? `translate(${lay.tx}px, ${lay.ty}px) matrix(${lay.a}, ${lay.b}, ${lay.c}, ${lay.d}, ${lay.e * px}, ${lay.f * px})`
-      : `translate(-50%, -50%) translate(${viewport.tx}px, ${viewport.ty}px)`}
+      : `translate(-50%, -50%) translate(${viewport.tx + ((size.w - box.w) * px) / 2}px, ${viewport.ty + ((size.h - box.h) * px) / 2}px)`}
     style:--cell={`${px}px`}
     class:grid={editor.grid && px >= 6 && !editor.playing}
   >
@@ -1280,7 +1435,7 @@
       <canvas bind:this={tiles} class="tiles" data-testid="tiles"></canvas>
     {/if}
     <canvas bind:this={canvas} data-testid="canvas"></canvas>
-    {#each editor.playing ? [] : ghosts as g (g.key)}
+    {#each editor.playing || opens ? [] : ghosts as g (g.key)}
       <!-- A part with nothing drawn in it yet. Faint, and never over the art:
            by definition there is none of its own there to hide. -->
       <div
@@ -1302,11 +1457,11 @@
         class:borrowed
         style:left={`${origin.x * px}px`}
         style:top={`${origin.y * px}px`}
-        style:width={`${node.w * px}px`}
-        style:height={`${node.h * px}px`}
+        style:width={`${(node.w + (opens?.line === "column" ? 1 : 0)) * px}px`}
+        style:height={`${(node.h + (opens?.line === "row" ? 1 : 0)) * px}px`}
       ></div>
     {/if}
-    {#each editor.playing ? [] : company as c (c.key)}
+    {#each editor.playing || opens ? [] : company as c (c.key)}
       <div
         class="node"
         class:borrowed={c.borrowed}
@@ -1325,7 +1480,7 @@
         style:height={`${aim.part.h * px}px`}
       ></div>
     {/if}
-    {#if hasSelection() && drawable}
+    {#if hasSelection() && drawable && !opens}
       <!-- The extent, as a marching outline. Sits outside the cells by a hair so
            it never hides the edge pixels it is describing. -->
       <div
@@ -1337,8 +1492,19 @@
         style:height={`${(selection.y1 - selection.y0 + 1) * px}px`}
       ></div>
     {/if}
-    <MirrorLines {box} />
-    <Marks {box} next={nextMark} />
+    {#if !opens}
+      <MirrorLines {box} />
+      <Marks {box} next={nextMark} />
+    {/if}
+    {#each lines as l (l.kind)}
+      <div
+        class="line {l.kind}"
+        style:left={`${l.x * px}px`}
+        style:top={`${l.y * px}px`}
+        style:width={`${l.w * px}px`}
+        style:height={`${l.h * px}px`}
+      ></div>
+    {/each}
     {#if pointed}
       <svg
         class="pointed"
@@ -1358,8 +1524,8 @@
   <div class="foot">
     <p>
       {node.w}×{node.h} · ×{Math.round(px * 10) / 10}
-      {#if editor.path.length && !nodeHidden}· {editor.path.join("/")}{/if}
-      {#if seen}· selects on {gridsNow().length} slices{/if}
+      {#if bodyPath().length && !nodeHidden}· {nodeName(editor.path)}{/if}
+      {#if seen}· selects on {gridsNow().length} {sliceWord()}s{/if}
       {#if editor.playing}· frame {surfaceFrame + 1}/{node.frames.length}
       {:else if hover}· {hover.x},{hover.y}{/if}
     </p>
@@ -1372,7 +1538,7 @@
             ? "draw on the cut · drag beside it to turn the sprite"
             : space.cut
               ? "drag to turn the cut toward you, to draw on it"
-              : "drag to turn the sprite · < and > cut it at a slice, to draw there"}
+              : "drag to turn the sprite · < and > step through its layers, cut open to draw on"}
       </p>
     {:else if more.length && !editor.playing && !turning.on && !perspective.on}
       <p class="more" data-testid="more">
@@ -1401,7 +1567,7 @@
     cursor: move;
   }
   .pane.panning {
-    cursor: grab;
+    cursor: var(--pointer);
   }
   /* Faded a little, so the stage — the one drawn on — stands out from its
      copies, and a seam still reads straight across them. */
@@ -1493,6 +1659,24 @@
   .node.borrowed {
     outline: 1px dashed rgb(var(--aid) / 0.75);
   }
+  /* A row or a column the menu is about: the one pointed at, one that would be put in, greyed as it is
+     not there yet, and one that would go. */
+  .line {
+    position: absolute;
+    pointer-events: none;
+    outline: 2px solid rgb(var(--aid) / 0.9);
+    background: rgb(var(--aid) / 0.25);
+  }
+  .line.new {
+    outline: 1px dashed rgb(128 128 128);
+    background:
+      repeating-linear-gradient(45deg, rgb(128 128 128 / 0.55) 0 4px, transparent 4px 8px),
+      rgb(128 128 128 / 0.4);
+  }
+  .line.gone {
+    outline-color: var(--halo-error);
+    background: color-mix(in srgb, var(--halo-error) 35%, transparent);
+  }
   /* What a click would take: tinted as a shape under the pointer is. */
   .node.aim {
     background: rgb(var(--aid) / 0.16);
@@ -1553,25 +1737,7 @@
     height: 100%;
     image-rendering: pixelated;
     touch-action: none;
-    cursor: crosshair;
-  }
-  /* Drawn rather than named, because CSS has no eyedropper keyword and the one
-     thing this cursor has to say is which pixel the tip is on — so the hotspot
-     is the tip. Panning wins over it: the pan is already in progress. */
-  .picking canvas {
-    cursor:
-      url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M2.5 13.5l.5-2.2 6.2-6.2 1.7 1.7-6.2 6.2z" fill="%23fff" stroke="%23000" stroke-linejoin="round"/><rect x="9.6" y="2.4" width="4.4" height="3" rx="1.5" transform="rotate(45 11.8 3.9)" fill="%23fff" stroke="%23000"/></svg>')
-        2 14,
-      crosshair;
-  }
-  .arrow canvas {
-    cursor: default;
-  }
-  .carries canvas {
-    cursor: move;
-  }
-  .panning canvas {
-    cursor: grab;
+    cursor: var(--pointer);
   }
   .foot {
     position: absolute;
