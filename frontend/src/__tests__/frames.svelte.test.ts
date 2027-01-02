@@ -1,11 +1,13 @@
 // The frame strip. Its one real failure mode is a stale thumbnail: the art is
 // painted to a canvas, so nothing in the DOM says which frame — or which
 // sprite — a thumbnail is actually showing. These read the pixels back.
+import { nodeAt, type SpriteFile } from "dab-core";
 import { mount, unmount } from "svelte";
-import { expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 
 import App from "../App.svelte";
-import { editor, loadSprite } from "../lib/editor.svelte";
+import { editor, loadSprite, redoEdit, undoEdit } from "../lib/editor.svelte";
+import { menu } from "../lib/menu.svelte";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -200,4 +202,129 @@ test("the strip shows the whole subject, and each part has a row of what it show
   expect(editor.frame).toBe(1);
   unmount(app);
   host.remove();
+});
+
+describe("which frame a part shows, from its cell", () => {
+  const leg = { ...LEGGED.parts[0], frames: [["L"], ["."], ["L"], ["."]] };
+  const body = {
+    ...LEGGED,
+    frames: Array.from({ length: 4 }, () => ["AA", ".."]),
+    animations: { walk: [0, 1, 2, 3], back: [3, 2, 1] },
+  };
+  let host: HTMLDivElement;
+  let app: ReturnType<typeof mount>;
+
+  async function open(part: object = leg, more: object = {}) {
+    host = document.createElement("div");
+    host.style.cssText = "position:fixed;inset:0";
+    document.body.appendChild(host);
+    app = mount(App, { target: host });
+    onTestFinished(() => {
+      void unmount(app);
+      host.remove();
+    });
+    await sleep(40);
+    loadSprite(structuredClone({ ...body, parts: [part], ...more }) as SpriteFile, "legged.json");
+    await sleep(60);
+  }
+  const cels = () => [...host.querySelectorAll(".timeline .cel")] as HTMLButtonElement[];
+  /** The frame each cell shows, from 1. */
+  const shown = () => cels().map((c, i) => Number(c.querySelector(".celno")?.textContent ?? i + 1));
+  const items = () => [...host.querySelectorAll(".menu button")] as HTMLButtonElement[];
+  const item = (label: string) => items().find((b) => b.textContent?.includes(label));
+  const runs = () => nodeAt(editor.sprite, ["leg"])?.animations;
+  async function rightClick(at: number) {
+    cels()[at].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await sleep(30);
+  }
+  /** Right-click the cell, and pick a frame of the part, from 1. */
+  async function pick(at: number, own: number) {
+    await rightClick(at);
+    items()[0].click();
+    await sleep(40);
+    item(`Frame ${own}`)!.click();
+    await sleep(40);
+  }
+
+  test("is a step of the animation selected, as one edit", async () => {
+    await open({ ...leg, animations: { walk: [0, 1, 2, 3], turn: [1] } });
+    editor.animation = "walk";
+    await pick(2, 1);
+    expect(shown()).toEqual([1, 2, 1, 4]);
+    expect(runs()).toEqual({ walk: [0, 1, 0, 3], turn: [1] });
+    expect(editor.path).toEqual([]);
+    undoEdit();
+    await sleep(40);
+    expect(shown()).toEqual([1, 2, 3, 4]);
+    redoEdit();
+    await sleep(40);
+    expect(shown()).toEqual([1, 2, 1, 4]);
+  });
+
+  test("goes by the step a frame is at, not by its place in the strip", async () => {
+    await open({ ...leg, animations: { back: [0, 1, 2] } });
+    editor.animation = "back";
+    await pick(3, 4);
+    expect(runs()).toEqual({ back: [3, 1, 2] });
+  });
+
+  test("changes no other cell where the part's run goes round, or it has none of its own", async () => {
+    await open({ ...leg, animations: { walk: [0, 1] } });
+    editor.animation = "walk";
+    await sleep(40);
+    expect(shown()).toEqual([1, 2, 1, 2]);
+    await pick(3, 4);
+    expect(shown()).toEqual([1, 2, 1, 4]);
+
+    loadSprite(
+      { ...body, parts: [{ ...leg, frames: [["L"], ["."]] }] } as SpriteFile,
+      "short.json",
+    );
+    editor.animation = "walk";
+    await sleep(60);
+    expect(shown()).toEqual([1, 2, 2, 2]);
+    await pick(3, 1);
+    expect(shown()).toEqual([1, 2, 2, 1]);
+    expect(runs()).toEqual({ walk: [0, 1, 1, 0] });
+  });
+
+  test("is held on every frame where there is no step to change, and let go again", async () => {
+    await open();
+    editor.animation = null;
+    await rightClick(1);
+    expect(items()[0].textContent).toContain("Hold one frame…");
+    expect(items()[0].textContent).toContain("no animation selected");
+    await pick(1, 3);
+    expect(shown()).toEqual([3, 3, 3, 3]);
+    expect(runs()).toBeUndefined();
+    await rightClick(0);
+    item("Stop holding")!.click();
+    await sleep(40);
+    expect(shown()).toEqual([1, 2, 3, 4]);
+  });
+
+  test("says why there is none, with the part's own verbs after it", async () => {
+    await open();
+    editor.animation = "back";
+    await rightClick(0);
+    expect(items()[0].textContent).toContain("not in back");
+    expect(item("Rename…")).toBeTruthy();
+    loadSprite({ ...body, parts: [{ ...leg, frames: [["L"]] }] } as SpriteFile, "still.json");
+    await sleep(60);
+    await rightClick(0);
+    expect(items()[0].disabled).toBe(true);
+  });
+
+  test("the frames come with pictures, the one shown now in focus", async () => {
+    await open();
+    editor.animation = "walk";
+    await rightClick(2);
+    items()[0].click();
+    await sleep(40);
+    expect(menu.title).toBe("leg at frame 3 of walk");
+    expect(items()).toHaveLength(4);
+    expect(host.querySelectorAll(".menu canvas")).toHaveLength(4);
+    expect(document.activeElement?.textContent).toContain("Frame 3");
+    expect(document.activeElement?.textContent).toContain("shown now");
+  });
 });

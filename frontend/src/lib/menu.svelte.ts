@@ -9,7 +9,7 @@
 // only one can be on screen at a time, and it has to be able to sit outside the
 // panel it was opened from without being clipped by it.
 
-import type { Line } from "dab-core";
+import type { Line, SpriteBody } from "dab-core";
 
 /** A row or a column an item is about, as the canvas shows it while the item is pointed at: line `of`,
  *  and what becomes of it. */
@@ -31,6 +31,8 @@ export type MenuItem =
       hint?: string;
       /** A colour chip before the label, for actions that are about one. */
       swatch?: string;
+      /** A frame of the node at `base`, drawn before the label. */
+      picture?: { node: SpriteBody; frame: number; base: readonly string[] };
       danger?: boolean;
       disabled?: boolean;
       aim?: LineAim;
@@ -84,6 +86,11 @@ export function openMenu(e: MouseEvent, title: string, items: MenuItem[]): void 
   menu.items = items;
   menu.at = items.findIndex((item) => item.kind !== "separator" && !item.disabled);
   menu.open = true;
+}
+
+/** Another menu in the place of the one an item was just picked from, `at` being the item to begin on. */
+export function thenMenu(title: string, items: MenuItem[], at: number): void {
+  Object.assign(menu, { title, items, at, open: true });
 }
 
 export function closeMenu(): void {

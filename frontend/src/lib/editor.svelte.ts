@@ -7,6 +7,8 @@ export {
   animationRun,
   appendToAnimation,
   canPlay,
+  celStep,
+  letGoOfCel,
   moveAnimation,
   noPlay,
   playLength,
@@ -14,6 +16,7 @@ export {
   renameAnimation,
   rewind,
   setAnimationFrames,
+  setCel,
   setPlaying,
   shownFrame,
 } from "./editor/animations.svelte";

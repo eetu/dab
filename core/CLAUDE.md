@@ -28,8 +28,8 @@ agree. `json.ts` writes the key in a fixed place, one frame row per line.
 
 ## Layout
 
-One module per concern, re-exported by `index.ts`. `patch.ts`, `mapper.ts` and
-`sample.ts` are shared between modules and stay off the surface. A test file
+One module per concern, re-exported by `index.ts`. `patch.ts`, `mapper.ts`,
+`sample.ts` and `surface.ts` are used by other modules and stay off the surface. A test file
 per module, with shared sprites in `__tests__/fixtures.ts`; node only — the
 `DOM` lib in `tsconfig.json` is for types (`CompressionStream`, `Blob`), not for
 a browser.

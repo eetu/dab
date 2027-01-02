@@ -1,7 +1,11 @@
 <script lang="ts">
   // The popup itself. Mounted once, by App, so it can sit over any panel
   // regardless of what that panel does with overflow.
+  import { untrack } from "svelte";
+
+  import { editor } from "./editor.svelte";
   import { closeMenu, menu } from "./menu.svelte";
+  import Thumbnail from "./Thumbnail.svelte";
 
   let box: HTMLDivElement | null = $state(null);
   let w = $state(0);
@@ -20,8 +24,10 @@
   // keys work without a global key handler fighting the editor's own. The pointer takes the focus
   // along, so one item is lit whichever of the two picks it.
   $effect(() => {
-    if (!menu.open) return;
-    queueMicrotask(() => box?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
+    // For its items too, as one menu may open another.
+    if (!menu.open || !menu.items.length) return;
+    const at = untrack(() => menu.at);
+    queueMicrotask(() => box?.querySelector<HTMLButtonElement>(`[data-item="${at}"]`)?.focus());
   });
 
   function keydown(e: KeyboardEvent) {
@@ -90,6 +96,7 @@
       {:else}
         <button
           role="menuitem"
+          data-item={i}
           class:danger={item.danger}
           disabled={item.disabled}
           onclick={() => pick(item)}
@@ -98,6 +105,16 @@
           onpointerleave={unlight}
         >
           {#if item.swatch}<span class="chip" style:background={item.swatch}></span>{/if}
+          {#if item.picture}
+            <span class="picture">
+              <Thumbnail
+                {...item.picture}
+                variant={editor.variant}
+                assembly={!!item.picture.node.parts?.length}
+                height="1.9rem"
+              />
+            </span>
+          {/if}
           <span class="label">{item.label}</span>
           {#if item.hint}<span class="hint">{item.hint}</span>{/if}
         </button>
@@ -117,6 +134,8 @@
     z-index: 41;
     min-width: 11rem;
     max-width: 18rem;
+    max-height: calc(100vh - 1rem);
+    overflow-y: auto;
     padding: 0.2rem;
     display: grid;
     gap: 0.05rem;
@@ -184,6 +203,12 @@
     color: var(--halo-text-light);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  .picture {
+    flex: none;
+    width: 3rem;
+    border-radius: 3px;
+    background: var(--ground);
   }
   .chip {
     width: 0.7rem;

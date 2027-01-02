@@ -283,6 +283,19 @@ describe("rebase", () => {
     expect(await disk("ship")).toEqual(ship(["BAAB", "AA.A"]));
   });
 
+  test("says which paint has nothing left to be on", async () => {
+    await put("ship", ship(["AAA"]));
+    const { version: base } = await store.load("ship");
+    await put("ship", ship(["BAB"]));
+    await put("ship-new", ship([".AA"]));
+    const done = await edit("rebase", "ship", { base, generated: "ship-new" });
+    expect(done.text).toContain(
+      "ship.json: 1 cells painted by hand are left out, as the generated art has nothing there to " +
+        "paint: frame 0 (0,0) hand B",
+    );
+    expect(await disk("ship")).toEqual(ship([".AB"]));
+  });
+
   test("takes the hand's from git, when the script has written over them", async () => {
     const git = (...args: string[]) => execFileSync("git", ["-C", root, ...args]);
     git("init", "-q");

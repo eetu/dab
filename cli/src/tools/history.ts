@@ -8,6 +8,7 @@ import {
   frameEdits,
   fromJson,
   isPartRef,
+  type LostPaint,
   mirrorSide,
   type NodeRebase,
   opposite,
@@ -145,17 +146,23 @@ const some = (all: string[], between = "; ") =>
 /** What a rebase did at a node, past the cells it kept. */
 function settled(node: NodeRebase, file: string, prefer: "hand" | "generated"): string[] {
   const at = where(file, node.path);
-  const { moved, clashes, values, renamed, off } = node;
+  const { moved, clashes, values, renamed, off, followed, lost } = node;
   const whose = prefer === "hand" ? "the hand's" : "the generated";
-  const cells = clashes.map(({ slice, frame, variant, x, y, hand, generated }) => {
+  const spot = ({ slice, frame, variant, x, y, hand }: LostPaint) => {
     const on = [slice && `#${slice}`, `frame ${frame}`, variant !== null && `decals of ${variant}`];
-    return `${on.filter(Boolean).join(" ")} (${x},${y}) hand ${hand} generated ${generated}`;
-  });
+    return `${on.filter(Boolean).join(" ")} (${x},${y}) hand ${hand}`;
+  };
+  const cells = clashes.map((c) => `${spot(c)} generated ${c.generated}`);
   return [
     moved &&
       `${at}: the edits moved ${moved.dx},${moved.dy} with the art; ${moved.matched} of ${moved.of} cells ` +
         `around them are as they were`,
+    followed &&
+      `${at}: ${followed} painted cells went in or out with the surface, which is elsewhere now`,
     cells.length && `${at}: ${cells.length} cells changed by both, ${whose} taken: ${some(cells)}`,
+    lost.length &&
+      `${at}: ${lost.length} cells painted by hand are left out, as the generated art has nothing ` +
+        `there to paint: ${some(lost.map(spot))}`,
     values.length &&
       `${at}: changed by both, ${whose} taken: ` +
         some(values.map((v) => `${v.what} (hand ${v.hand}, generated ${v.generated})`)),
@@ -325,7 +332,8 @@ export function registerHistory(server: McpServer, store: Store) {
         "the file is now. What one side alone changed is taken: cells, colours, variants, materials, " +
         "animations, parts and where they are, levels. Of what both changed, the hand's stays unless " +
         "`prefer` says, and each is reported. Where the new art's grid has grown, the edits go to where " +
-        "the art they were on is now. Have the script write its art to another file of the folder, " +
+        "the art they were on is now. A recoloured cell in a sprite with slices goes in or out with the " +
+        "surface it was on, and one that the new art has no cell for is left out and listed. Have the script write its art to another file of the folder, " +
         "rebase, and delete that one.",
       inputSchema: {
         file: arg.file,

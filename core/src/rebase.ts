@@ -1,5 +1,5 @@
 import { type CellEdit, frameEdits } from "./carry.ts";
-import { NOTHING, type Resolve, uncuttable, wayOf } from "./cuts.ts";
+import { NOTHING, type Resolve, spanOf, uncuttable, wayOf } from "./cuts.ts";
 import { decalNames, withGrids } from "./decals.ts";
 import {
   blankFrame,
@@ -13,11 +13,13 @@ import {
 import { allChars, nextFreeChar, renameChar } from "./palette.ts";
 import { patch } from "./patch.ts";
 import { recutSlices } from "./slices.ts";
+import { surfaceOf, type Voxel } from "./surface.ts";
 
 // A sprite made by a script and then drawn on by hand, and the script run again: the new art with the
 // hand's edits on it. Three files say all there is to know, the art the hand began from, what the hand
 // made of it, and the new art. What one side alone changed is that side's. What both changed,
-// differently, is a clash: one side has it, and every one is told.
+// differently, is a clash: one side has it, and every one is told. A cell given another colour is paint
+// on it, and says nothing of whether the cell is there: that is the new art's to say.
 
 /** A cell both changed: what each has there, in the new art's cells. */
 export type CellClash = {
@@ -31,6 +33,9 @@ export type CellClash = {
   generated: string;
 };
 
+/** A cell the hand gave another colour, and what colour, where the new art has nothing to paint. */
+export type LostPaint = Omit<CellClash, "generated">;
+
 /** What a rebase did at a node that had something to settle. */
 export type NodeRebase = {
   /** As `nodeAt` takes it: `[]` the sprite. Its slices are told with it. */
@@ -38,6 +43,10 @@ export type NodeRebase = {
   /** Cells the hand had changed that are as the hand has them now. */
   kept: number;
   clashes: CellClash[];
+  /** Of the cells painted on a sprite in depth, those that went in or out with its surface. */
+  followed: number;
+  /** Paint left out, where it was in the new art's cells. */
+  lost: LostPaint[];
   /** Cells the hand had changed that the new art has no room for. */
   off: number;
   /** How far the edits went to be where the same art is now, and how much of what surrounded them
@@ -270,7 +279,9 @@ function rebased(
   const of = { ...given, hand };
   const { base, made } = of;
   const prefer = options.prefer ?? "hand";
-  const report: NodeRebase = { path, kept: 0, clashes: [], off: 0, values: [], renamed };
+  const report: NodeRebase = {
+    ...{ path, kept: 0, clashes: [], followed: 0, lost: [], off: 0, values: [], renamed },
+  };
   told.push(report);
   const settle: Settle = (what, { base, hand, made }, show = tell) => {
     if (same(hand, base) || same(hand, made)) return made;
@@ -293,7 +304,7 @@ function rebased(
       moved = place;
       if (edited.length && (place.dx || place.dy || options.at || resized))
         report.moved = { dx: place.dx, dy: place.dy, matched: place.matched, of: place.of };
-      drawn = withEdits(made, edited, place, prefer, report);
+      drawn = withEdits(of, edited, place, prefer, report);
     }
   }
 
@@ -324,7 +335,7 @@ function rebased(
     },
   );
 
-  const parts = settleParts(path, of, moved, settle, options, told);
+  const parts = settleParts(path, of, movedBy(of, moved, options), settle, options, told);
   const levels = settleAll(
     three(of, (s) => Object.fromEntries((s.levels ?? []).map((l) => [l.name, l]))),
     (name, level: Three<Level | undefined>) => {
@@ -361,14 +372,43 @@ const inStep = (drawn: SpriteBody, name: (slice: number) => string | undefined) 
   }),
 });
 
-/** `made` with the hand's edits put down at `place`. */
+/** Whether an edit is paint on a cell that is there, or else it is the cell come or gone. */
+const isPaint = (variant: string | null, { was, now }: CellEdit) =>
+  now !== TRANSPARENT && (variant !== null || was !== TRANSPARENT);
+
+/** Where the paint on a sprite in depth goes: on the surface it was on, which may be further in or out. */
+function onSurface(
+  { base, hand, made }: Three<SpriteBody>,
+  edited: readonly Edited[],
+  at: (cell: Voxel) => Voxel,
+): Map<CellEdit, Voxel | null> {
+  const goes = new Map<CellEdit, Voxel | null>();
+  if (!base.slices || !made.slices) return goes;
+  const together = new Map<string, { frame: number; paint: Map<Voxel, CellEdit> }>();
+  for (const { slice, frame, variant, edits } of edited) {
+    const key = `${frame} ${variant ?? ""}`;
+    const { paint } = together.get(key) ?? { paint: new Map<Voxel, CellEdit>() };
+    for (const e of edits) if (isPaint(variant, e)) paint.set([e.x, e.y, slice], e);
+    together.set(key, { frame, paint });
+  }
+  const solid = (s: SpriteBody, frame: number) => gridsOf(s).map((g) => g.frames[frame] ?? []);
+  for (const { frame, paint } of together.values()) {
+    const [from, painted, to] = [base, hand, made].map((s) => solid(s, frame));
+    const where = surfaceOf(from, painted, to, [...paint.keys()], at);
+    for (const [cell, on] of where) goes.set(paint.get(cell)!, on);
+  }
+  return goes;
+}
+
+/** The new art with the hand's edits put down at `place`. */
 function withEdits(
-  made: SpriteBody,
+  of: Three<SpriteBody>,
   edited: readonly Edited[],
   place: ReturnType<typeof found>,
   prefer: RebaseOptions["prefer"],
   report: NodeRebase,
 ): SpriteBody {
+  const { made } = of;
   const names = [...new Set([...decalNames(made), ...edited.flatMap((e) => e.variant ?? [])])];
   const blank = blankFrame(made.w, made.h);
   const grids = gridsOf(made).map(({ name, frames, decals }) => ({
@@ -384,24 +424,34 @@ function withEdits(
       ]),
     ),
   }));
+  const at = ([x, y, z]: Voxel): Voxel => [x + place.dx, y + place.dy, place.on.get(z) ?? z];
+  const goes = onSurface(of, edited, at);
   // The drawing first, as a decal goes only on what is drawn.
   const inTurn = [...edited].sort((a, b) => +(a.variant !== null) - +(b.variant !== null));
   for (const { slice: from, frame, variant, edits } of inTurn) {
-    const slice = place.on.get(from) ?? from;
-    const grid = grids[slice];
-    const rows = (variant === null ? grid?.drawing : grid?.decals.get(variant))?.[frame];
-    for (const { x: fromX, y: fromY, was, now } of edits) {
-      const [x, y] = [fromX + place.dx, fromY + place.dy];
-      const there = rows?.[y]?.[x];
-      if (there === undefined) {
+    for (const edit of edits) {
+      const { was, now } = edit;
+      const straight = at([edit.x, edit.y, from]);
+      const to = goes.get(edit);
+      const [x, y, slice] = to ?? straight;
+      const grid = grids[slice];
+      const rows = (variant === null ? grid?.drawing : grid?.decals.get(variant))?.[frame];
+      if (rows?.[y]?.[x] === undefined) {
         report.off++;
         continue;
       }
+      if (isPaint(variant, edit) && (to === null || grid.drawing[frame][y][x] === TRANSPARENT)) {
+        report.lost.push({ slice, frame, variant, x, y, hand: now });
+        continue;
+      }
+      // As it was made: another edit may have come to the same cell of the surface.
+      const there = rowsOf(gridsOf(made)[slice], frame, variant)[y]?.[x] ?? TRANSPARENT;
       if (there !== was && there !== now) {
         report.clashes.push({ slice, frame, variant, x, y, hand: now, generated: there });
         if (prefer === "generated") continue;
       } else report.kept++;
-      rows![y][x] = now;
+      if (!same([x, y, slice], straight)) report.followed++;
+      rows[y][x] = now;
     }
   }
   const [front, ...slices] = grids.map(({ name, drawing, decals }) => {
@@ -425,20 +475,43 @@ function withEdits(
 
 const kept = (v: unknown) => (v === undefined ? "removed" : "changed");
 
+type Place = { x: number; y: number; z?: number };
+
+/** Where a part's place on the old art is on the new. In depth it goes with the slice of its own that is
+ *  nearest to an end: a wheel stays flush with the side it is on. */
+function movedBy(
+  of: Three<SpriteBody>,
+  { dx, dy }: { dx: number; dy: number },
+  { resolve }: RebaseOptions,
+): (p: Part) => Place {
+  const { base, hand, made } = of;
+  const last = gridsOf(base).length - 1;
+  const parted = hand.parts ?? base.parts;
+  const on =
+    parted && last !== gridsOf(made).length - 1
+      ? found(thinned(wholeOf(base)), of, { at: { dx, dy } }).on
+      : undefined;
+  return (p) => {
+    const [x, y, z] = [p.x + dx, p.y + dy, p.z ?? 0];
+    if (!on) return { x, y, z: p.z };
+    const end = z + (spanOf(p, wayOf(hand), resolve)?.deep ?? 1) - 1;
+    const by = Math.min(last, Math.max(0, z + end > last ? end : z));
+    return { x, y, z: z + (on.get(by) ?? by) - by || undefined };
+  };
+}
+
 /** The parts, by name. A place is measured on the new art, which the hand's went to with what it was
  *  drawn on. */
 function settleParts(
   path: string[],
   of: Three<SpriteBody>,
-  { dx, dy }: { dx: number; dy: number },
+  moved: (p: Part) => Place,
   settle: Settle,
   options: RebaseOptions,
   told: NodeRebase[],
 ): Part[] {
   const byName = (s: SpriteBody, along: boolean) =>
-    Object.fromEntries(
-      (s.parts ?? []).map((p) => [p.name, along ? { ...p, x: p.x + dx, y: p.y + dy } : p]),
-    );
+    Object.fromEntries((s.parts ?? []).map((p) => [p.name, along ? { ...p, ...moved(p) } : p]));
   const all = {
     base: byName(of.base, true),
     hand: byName(of.hand, true),
@@ -531,7 +604,13 @@ export function rebase<T extends SpriteBody>(
   try {
     const sprite = rebased([], { base: from, hand, made: to }, options, nodes) as T;
     const some = (n: NodeRebase) =>
-      n.kept || n.off || n.moved || n.clashes.length || n.values.length || n.renamed.length;
+      n.kept ||
+      n.off ||
+      n.lost.length ||
+      n.moved ||
+      n.clashes.length ||
+      n.values.length ||
+      n.renamed.length;
     return { sprite, nodes: nodes.filter(some) };
   } catch (e) {
     if (e instanceof Unlike) return { why: e.message };

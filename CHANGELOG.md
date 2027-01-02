@@ -63,7 +63,8 @@ Notable changes to `@anarkisti/dab`. The format follows
   `transform` adds and removes rows and columns. In core: `moveSlice`, `addLine`, `removeLine`, and
   `front`, the name of a sprite's own grid, in the file.
 - **Rebase hand edits onto new generated art**, over MCP: when a script draws a sprite again, `rebase`
-  puts on it what you drew by hand since, and says where both changed the same cell or colour. `diff`, `carry`
+  puts on it what you drew by hand since, and says where both changed the same cell or colour. What you
+  painted on a sprite in depth stays on its surface when the new one is thicker or thinner. `diff`, `carry`
   and `mirror` can start from any commit too, as `git:<commit>`. In core: `rebase`.
 - **Outline and shade**, over MCP: `outline` draws a line round what is drawn or along its edge, and
   `shade` colours it from light to dark, following its form, with the light from any of eight
@@ -73,6 +74,9 @@ Notable changes to `@anarkisti/dab`. The format follows
 - **Lift a piece from a point**, over MCP: `part` `lift` takes `seeds`, and lifts only what touches them,
   followed through the frames. In core: `pieceIn`.
 - Over MCP, `palette` adds or recolours several colours in one call with `colours`.
+- **Choose which frame a part shows**: right-click its cell under the frames and pick from pictures of its
+  frames. With an animation selected, only that frame of it changes, for that part alone. With none, the
+  part is held at the frame you pick until you choose _Stop holding_.
 - **A dashed box shows the selection in 3D**, on the canvas and in the 3D panel: one slice thick, or
   through all of them.
 

@@ -12,8 +12,8 @@ core/        the format, its validator, and every pure operation on a sprite.
              One module per concern in src/ (format, tree, validate, geometry,
              blocks, colour, rotation, perspective, flatten, shapes, form, frames,
              palette, cycles, levels, parts, pieces, carry, rebase, image, json, read),
-             re-exported by index.ts; patch.ts, mapper.ts and sample.ts are
-             shared between them and stay off the surface. A test file per
+             re-exported by index.ts; patch.ts, mapper.ts, sample.ts and
+             surface.ts are shared between them and stay off the surface. A test file per
              module; node-only. Imports name their `.ts` files, so its build is
              plain ESM. Published as `@anarkisti/dab/core`.
 frontend/    the editor — Vite + Svelte 5 (runes) SPA, browser-mode vitest.
@@ -220,7 +220,9 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   alone changed is that side's, what both changed is the hand's unless told, and every clash is reported.
   Nothing in a sprite says it was generated, so a script needs no more than to write its art to another file.
   An edit goes where what surrounded it is found again, along the grid and across the slices, only as far as
-  the grid grew. Where the hand changed a size or a count and the art is new too, it refuses: which cell was
+  the grid grew. A recoloured cell is paint, and the new art says whether there is a cell to paint: in a
+  sprite in depth it goes in or out with the surface it was on (`surface.ts`), since a hull a voxel thicker
+  would bury it, and where there is none it is left out and told. Where the hand changed a size or a count and the art is new too, it refuses: which cell was
   which is then a guess.
 - **A colour cycle is generated variants, one per phase.** `name 1` … `name n`,
   each naming only the characters it turns, so the format gains no key and a
@@ -267,6 +269,10 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   shorter strip). Clicking a cell selects that part at that frame, which is
   how you get to the one leg pose you want to redraw; the canvas keeps the
   whole subject, the strip then the part's own frames. It folds away.
+  A cell's menu says which frame the part shows there (`setCel`): a step of the animation the part plays,
+  so an edit of the file, and one of its own is begun from what it shows if it has none. Its run is written
+  out as long as the sprite's first, or a part that goes round twice would change in two places. Where it
+  plays none there is no step to write, and the part is held, which is the editor's alone.
 - **Every frame operation remaps animations.** An animation left pointing past the end of a
   shortened strip is a file that fails validation the next time it is opened —
   the same surprise `removeColour` avoids by erasing the pixels it orphans.
