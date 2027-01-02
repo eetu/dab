@@ -10,8 +10,8 @@ vocabulary this follows), `../raspi` (deploy).
 ```text
 core/        the format, its validator, and every pure operation on a sprite.
              One module per concern in src/ (format, tree, validate, geometry,
-             blocks, colour, rotation, perspective, flatten, shapes, frames,
-             palette, cycles, levels, parts, carry, image, json, read),
+             blocks, colour, rotation, perspective, flatten, shapes, form, frames,
+             palette, cycles, levels, parts, pieces, carry, rebase, image, json, read),
              re-exported by index.ts; patch.ts, mapper.ts and sample.ts are
              shared between them and stay off the surface. A test file per
              module; node-only. Imports name their `.ts` files, so its build is
@@ -215,6 +215,13 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
 - **An edit both can make is one function in core.** The editor and the MCP call the same
   `mirrorSide`, `mirrorCells` and `flipBody`, so a person and a model get the same result and a fix reaches both.
   A side in them is the thing's own (`Side`, `mirror.ts`), whichever way its slices are cut.
+- **A rebase is three files and no memory.** `rebase` (`core/src/rebase.ts`) takes the art the hand began
+  from, the hand's and the new art, and settles each node, cell, colour and place by itself: what one side
+  alone changed is that side's, what both changed is the hand's unless told, and every clash is reported.
+  Nothing in a sprite says it was generated, so a script needs no more than to write its art to another file.
+  An edit goes where what surrounded it is found again, along the grid and across the slices, only as far as
+  the grid grew. Where the hand changed a size or a count and the art is new too, it refuses: which cell was
+  which is then a guess.
 - **A colour cycle is generated variants, one per phase.** `name 1` … `name n`,
   each naming only the characters it turns, so the format gains no key and a
   consumer no rule. A `cycles` key with a rate was the alternative and put timing

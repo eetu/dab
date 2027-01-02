@@ -20,14 +20,18 @@ const INSTRUCTIONS = `dab sprites: JSON files of rows of characters plus the pal
   draw to write. render is for looking — at a frame, a strip, or a lineup of sprites at one scale.
 - One write is one change in the file and one undo step in the editor, so a change made of
   several edits goes in one \`batch\`.
+- A solid form is quickest as shapes: draw it filled in one colour, \`shade\` it, then \`outline\` it.
 - A subject with pieces that move on their own (doors, wheels, debris) is easiest drawn whole,
-  so its light and outline read as one, and then cut apart with \`part\` lift.
+  so its light and outline read as one, and then cut apart with \`part\` lift, from \`seeds\` where a
+  neighbour has the same colours. \`render\` with a \`pose\` shows the pieces moved without moving them.
 - What is hidden can still be drawn: a far leg whole, a body whole under the near legs.
   order_part sets who covers whom, a part going behind its parent's grid or in front.
 - A sprite in depth is slices, each a node ("#1", "#2", …) a voxel further back than the sprite's
   own grid, slice 0. The person's editor calls them layers, and levels sizes. A part of it
   begins on one of them (\`part\` with the slice as its node, \`move_part\` z) and reaches as deep as
-  it is itself.`;
+  it is itself.
+- A sprite that a script writes may have been drawn on since. Write the script's new art to another
+  file, and \`rebase\` puts those edits on it.`;
 
 /** The tools over `store`; `open_editor` is there when there is an editor to open. */
 export function createServer(store: Store, openEditor?: OpenEditor): McpServer {
