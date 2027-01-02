@@ -63,7 +63,8 @@ Notable changes to `@anarkisti/dab`. The format follows
   `transform` adds and removes rows and columns. In core: `moveSlice`, `addLine`, `removeLine`, and
   `front`, the name of a sprite's own grid, in the file.
 - **Rebase hand edits onto new generated art**, over MCP: when a script draws a sprite again, `rebase`
-  puts on it what you drew by hand since, and says where both changed the same cell or colour. `diff`, `carry`
+  puts on it what you drew by hand since, and says where both changed the same cell or colour. What you
+  painted on a sprite in depth stays on its surface when the new one is thicker or thinner. `diff`, `carry`
   and `mirror` can start from any commit too, as `git:<commit>`. In core: `rebase`.
 - **Outline and shade**, over MCP: `outline` draws a line round what is drawn or along its edge, and
   `shade` colours it from light to dark, following its form, with the light from any of eight

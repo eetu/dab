@@ -52,7 +52,7 @@ describe("art made anew, with the hand's edits on it", () => {
     expect(sprite.frames[0]).toEqual([".....", "..ABA", "..KAA"]);
     expect(nodes[0].moved).toMatchObject({ dx: 2, dy: 1 });
     const told = done(base, hand, made, { at: { dx: 0, dy: 0 } });
-    expect(told.sprite.frames[0]).toEqual([".....", "K.ABA", "..AAA"]);
+    expect(told.nodes[0]).toMatchObject({ kept: 0, lost: [{ x: 0, y: 1, hand: "K" }] });
   });
 
   test("looks for where it went on a grid of the same size only when told how far", () => {
@@ -60,7 +60,19 @@ describe("art made anew, with the hand's edits on it", () => {
     const hand = art(["BKB..", "AAA.."]);
     const made = art(["..BAB", "..AAA"]);
     expect(done(base, hand, made, { search: 2 }).sprite.frames[0]).toEqual(["..BKB", "..AAA"]);
-    expect(done(base, hand, made).nodes[0].clashes).toHaveLength(1);
+    expect(done(base, hand, made).nodes[0].lost).toHaveLength(1);
+  });
+
+  test("leaves out paint on a cell that is gone, and keeps a cell the hand added", () => {
+    const base = art(["AAA", "..."]);
+    const hand = art(["AAK", "B.."]);
+    const made = art(["AA.", "..."]);
+    for (const prefer of ["hand", "generated"] as const) {
+      const { sprite, nodes } = done(base, hand, made, { prefer });
+      expect(sprite.frames[0]).toEqual(["AA.", "B.."]);
+      const lost = [{ slice: 0, frame: 0, variant: null, x: 2, y: 0, hand: "K" }];
+      expect(nodes).toMatchObject([{ kept: 1, clashes: [], lost }]);
+    }
   });
 
   test("cannot be when the hand's cells are not the ones there were", () => {
@@ -178,6 +190,90 @@ describe("art made anew, with the hand's edits on it", () => {
       const hand = deep(["ABK"], ["AAA"], ["KAB"]);
       const made = deep(["ABA"], ["AAA"], ["AAA"], ["BAB"]);
       expect(gridsOf(done(base, hand, made).sprite)).toEqual([["ABK"], ["AAA"], ["AAA"], ["KAB"]]);
+    });
+
+    describe("with paint on its surface", () => {
+      // The middle row of each slice, from the front to the back, between two of `A`.
+      const slab = (row: string) => (row === "..." ? [row, row, row] : ["AAA", row, "AAA"]);
+      const block = (slices: string[], more: Partial<SpriteFile> = {}) =>
+        art(slab(slices[0]), {
+          slices: slices.slice(1).map((row) => ({ frames: [slab(row)] })),
+          ...more,
+        });
+      const rows = (s: SpriteFile) => [s, ...(s.slices ?? [])].map((l) => l.frames[0][1]);
+      const base = block(["...", "AAA", "AAA", "AAA", "AAA", "..."]);
+      const hand = block(["...", "AKA", "AAA", "AAA", "ABA", "..."]);
+
+      test("takes it out with a thicker one, and in with a thinner", () => {
+        const thick = done(base, hand, block(["AAA", "AAA", "AAA", "AAA", "AAA", "AAA"]));
+        expect(rows(thick.sprite)).toEqual(["AKA", "AAA", "AAA", "AAA", "AAA", "ABA"]);
+        expect(thick.nodes).toMatchObject([{ kept: 2, followed: 2, lost: [], clashes: [] }]);
+        const thin = done(base, hand, block(["...", "...", "AAA", "AAA", "...", "..."]));
+        expect(rows(thin.sprite)).toEqual(["...", "...", "AKA", "ABA", "...", "..."]);
+      });
+
+      test("finds it on a hollow one", () => {
+        const shell = block(["AAA", "A.A", "A.A", "A.A", "A.A", "AAA"]);
+        expect(rows(done(base, hand, shell).sprite)).toEqual([
+          ...["AKA", "A.A", "A.A", "A.A", "A.A", "ABA"],
+        ]);
+      });
+
+      test("says where it met another colour, and leaves it out where no surface is near", () => {
+        const striped = done(base, hand, block(["ABA", "AAA", "AAA", "A.A", "A.A", "A.A"]));
+        const clash = { slice: 0, x: 1, y: 1, hand: "K", generated: "B" };
+        const lost = { slice: 4, x: 1, y: 1, hand: "B" };
+        expect(rows(striped.sprite)[0]).toBe("AKA");
+        expect(striped.nodes).toMatchObject([{ clashes: [clash], kept: 1, lost: [] }]);
+        const open = done(base, hand, block(["...", "AAA", "A.A", "A.A", "A.A", "A.A"]));
+        expect(open.nodes).toMatchObject([{ kept: 1, followed: 0, lost: [lost] }]);
+      });
+
+      test("stays under what now stands on the surface", () => {
+        const wall = (before: string, first = "AAA") =>
+          block([...Array(8).fill(before), first, "AAA", "AAA", "AAA"]);
+        const { sprite } = done(wall("..."), wall("...", "AKA"), wall(".A."));
+        expect(rows(sprite).slice(7, 9)).toEqual([".A.", "AKA"]);
+      });
+
+      test("stays where the hand itself put something before it", () => {
+        const both = block(["ABA", "AKA", "AAA", "AAA", "AAA", "..."]);
+        expect(done(base, both, both).sprite).toEqual(both);
+      });
+
+      test("takes decals with it", () => {
+        const variants = { rust: { R: "#883311" } };
+        const on = (s: SpriteFile, z: number): SpriteFile => ({
+          ...s,
+          slices: s.slices?.map((l, i) =>
+            i + 1 === z ? { ...l, decals: { rust: [["...", ".R.", "..."]] } } : l,
+          ),
+        });
+        const plain = block(["...", "AAA", "AAA"], { variants });
+        const made = block(["...", "...", "AAA"], { variants });
+        expect(done(plain, on(plain, 1), made).sprite).toEqual(on(made, 2));
+      });
+    });
+
+    test("has the hand's parts as deep in a deeper one", () => {
+      const wheel: Part = {
+        name: "wheel",
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+        palette: PALETTE,
+        frames: [["K"]],
+      };
+      const parts = [wheel, { ...wheel, name: "seat", z: 1 }, { ...wheel, name: "far", z: 2 }];
+      const box = (rows: string[], more: Partial<SpriteFile> = {}) =>
+        art([rows[0]], { slices: rows.slice(1).map((row) => ({ frames: [[row]] })), ...more });
+      const base = box(["AAB", "ABA", "BAA"]);
+      const made = box(["AAB", "AAA", "ABA", "AAA", "BAA"]);
+      const { sprite } = done(base, { ...base, parts }, made);
+      expect(sprite.parts?.map((p) => [p.name, p.z])).toEqual([
+        ...[["wheel", undefined], ["seat", 2], ["far", 4]], // prettier-ignore
+      ]);
     });
 
     test("is cut the way the hand cut it", () => {
