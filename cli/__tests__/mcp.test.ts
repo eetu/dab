@@ -120,8 +120,10 @@ describe("the dab MCP server", () => {
       store.save("sign", version, sign("AA")),
       store.another().save("sign", version, sign("BB")),
     ]);
-    expect(both.map((x) => x.status)).toEqual(["fulfilled", "rejected"]);
-    expect((await disk("sign")).frames[0]).toEqual(["AA"]);
+    // Either may come first.
+    expect(both.map((x) => x.status).sort()).toEqual(["fulfilled", "rejected"]);
+    const first = both[0].status === "fulfilled" ? "AA" : "BB";
+    expect((await disk("sign")).frames[0]).toEqual([first]);
   });
 
   test("a new folder is not made through a link that leads out", async () => {
