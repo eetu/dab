@@ -65,6 +65,10 @@
         lane to add or remove that frame, and click the name to reorder the steps. Repeat a step to
         hold the frame longer.
       </p>
+      <p>
+        Each part has a row of its own under the frames. Right-click a cell in the row to choose
+        which of the part's frames shows there.
+      </p>
       <h3>Layers</h3>
       <p>
         Layers stack behind the sprite and give it depth, for games that draw voxels. Add the first

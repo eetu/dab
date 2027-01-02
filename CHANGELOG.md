@@ -8,132 +8,81 @@ Notable changes to `@anarkisti/dab`. The format follows
 
 ### Added
 
-- **Parts in depth.** A sprite with slices has parts too: seats and an engine in a car, its doors. A
-  part begins on the slice in hand when you add it, ⌥↑ and ⌥↓ take it deeper and nearer, and Move (V)
-  places it on any side you turn to. With a part in hand, `<`, `>` and the cut in 3D still go from slice
-  to slice, and the part stays where it is. In 3D the part in hand shows through whatever covers it: a seat
-  through the car's door. _Transparency_ above the canvas says how clearly. A borrowed sprite fits whichever way its own slices are cut. In
-  the file a part's `z` is the slice it begins on, and its `flip` can take `d`, front for back. Over
-  MCP, `part` takes a slice as its node and `move_part` takes `z`, `dz` and `flip`. In core,
-  `voxelsOf` has the parts in it, and `solidsOf` gives each on its own.
-- **Sprites in folders.** The list groups them by folder, folded until you open one, and the filter
-  finds folders too. Right-click a sprite to move it to a folder, or a folder to add a sprite there.
-  A part that borrows a sprite by name finds it in any folder.
-- **Mirror** (S, or the button in the tool rail): what you draw, move, paste or delete on one half
-  goes on the other half too, down the middle, across it, or from front to back through the slices.
-  The row above the canvas says which halves and how many cells differ between them, and pressing
-  that number selects them. What differs already, such as lettering, stays. The MCP tools that draw
-  take `mirror` for the same.
-- **A sprite in depth turns on the canvas.** Press an end of the axes in the corner to draw on that
-  side: the front, the top and the right as before, and now the back, the bottom and the left. Drag
-  the axes to look at the whole sprite in 3D, with the slice in hand and the mirror outlined. Let go
-  near a side and the sprite turns to it.
-- **Cut a sprite open in 3D and draw on the cut**, at any angle and with every tool. Stepping to
-  another slice cuts there, as does dragging the slice's outline. A drag beside the cut turns the
-  sprite.
-- ⇧T turns to the opposite side.
-- **Draw on one variant alone.** With a variant shown, tick _Draw only in_ under the palette (D) and
-  what you draw is that variant's own: rust, lettering, a stripe. The eraser brings back what is under
-  it, and the other variants never change. The status bar says so for as long as it is on, and showing
-  another variant ends it. The variant can have colours of its own for it, which stay
-  out of the palette. In the file these are `decals`; the MCP tools that draw, `read_frame` and
-  `palette` take `variant` for the same, and core draws them wherever it takes a variant.
-- **Hold C to compare a variant with the palette.** The palette's own colours slide out over half of
-  each swatch that differs, for as long as C, or the button above the swatches, is held.
-- **Layers are dragged into another order** in the sprite's list, the front one among them, which can
-  now be named and removed too. A layer's menu duplicates it or adds an empty one on either side.
-- **Rows and columns…** in the canvas's right-click menu inserts an empty row above or below the cell, or
-  a column left or right of it, duplicates one or removes one, on every layer and frame. Point at an item
-  to see it on the canvas first: the line it is about, and in grey the new one where it would go.
-- **Two colours in hand.** Hold ⌘ (Ctrl on Windows and Linux) to draw with the second one, and press X to
-  swap the two. ⌘-click a swatch to choose it, or ⌥⌘-click a cell; until you do, it erases.
-- **A tool's key held lends the tool:** hold G, fill, let go, and the pencil is back. A tap picks the
-  tool as before.
-- **Fill shows the cells it would fill** under the pointer, and the pencil, eraser, fill and picker each
-  have a pointer of their own.
-- **Brush sizes** for the pencil, the eraser and the line: `[` and `]`, or right-click the tool.
-- **⇧-click with the pencil or the eraser** draws a straight line from the last point. ⇧ also keeps a line
-  level, upright or at 45°.
-- **Fill everywhere** (⇧G) fills every pixel of the colour you click, connected or not. _Replace with_ in a
-  swatch's menu changes a colour into the selected one on every frame and layer.
-- In Settings: pixel-perfect freehand lines, and a right-click that draws with the second colour.
-- Over MCP, `draw` fills every cell of a character with `all`, and `palette` has `replace`. In core:
-  `replaceColour`, `samePoints`, `brushPoints`, `withoutCorners`, `squareTo` and `straightTo`.
-- Over MCP, `slice` has `move`, an empty slice with `blank`, and takes 0 for the sprite's own grid;
-  `transform` adds and removes rows and columns. In core: `moveSlice`, `addLine`, `removeLine`, and
-  `front`, the name of a sprite's own grid, in the file.
-- **Rebase hand edits onto new generated art**, over MCP: when a script draws a sprite again, `rebase`
-  puts on it what you drew by hand since, and says where both changed the same cell or colour. What you
-  painted on a sprite in depth stays on its surface when the new one is thicker or thinner. `diff`, `carry`
-  and `mirror` can start from any commit too, as `git:<commit>`. In core: `rebase`.
-- **Outline and shade**, over MCP: `outline` draws a line round what is drawn or along its edge, and
-  `shade` colours it from light to dark, following its form, with the light from any of eight
-  directions. In core: `outlinePoints` and `shadeCells`.
-- **Renders of a pose**, over MCP: `render` and `render_lineup` take `pose` to show parts moved, mirrored, on
-  another frame or animation, or left out, without changing the file.
-- **Lift a piece from a point**, over MCP: `part` `lift` takes `seeds`, and lifts only what touches them,
-  followed through the frames. In core: `pieceIn`.
-- Over MCP, `palette` adds or recolours several colours in one call with `colours`.
-- **Choose which frame a part shows**: right-click its cell under the frames and pick from pictures of its
-  frames. With an animation selected, only that frame of it changes, for that part alone. With none, the
-  part is held at the frame you pick until you choose _Stop holding_.
-- **A dashed box shows the selection in 3D**, on the canvas and in the 3D panel: one slice thick, or
-  through all of them.
+- **Parts in depth:** a sprite with layers can have parts standing in it, such as the seats of a car.
+  ⌥↑ and ⌥↓ move a part deeper and nearer, and in 3D the part shows through what covers it.
+- **Turn the sprite on the canvas:** click an end of the axes in the corner to draw on any of the six
+  sides, or drag the axes to see the sprite in 3D. ⇧T turns to the opposite side.
+- **Draw on a cut in 3D:** `<` and `>` cut the sprite open at a layer, and every tool draws on the cut.
+  A dashed box shows how deep the selection goes.
+- **Mirror** (S): what you draw, move, paste or delete on one half goes on the other half too. The
+  row above the canvas counts the cells that differ.
+- **Decals:** tick _Draw only in_ under the palette (D) to draw rust, lettering or a stripe on one
+  variant without changing the others.
+- **Two colours in hand:** hold ⌘ (Ctrl on Windows and Linux) to draw with the second, and press X to
+  swap them. In Settings, a right-click can draw with the second colour too.
+- **Drawing tools:** brush sizes, straight lines with ⇧-click, _Fill everywhere_ (⇧G), a preview of
+  the cells a fill takes, and pixel-perfect lines in Settings.
+- **Hold a tool's key** to borrow the tool: hold G, fill, let go, and the pencil is back.
+- **Folders:** the list groups sprites by folder, and a right-click moves a sprite to another one.
+  Parts that borrow the sprite still find it there.
+- **Rows and columns…** in the canvas's right-click menu adds, duplicates or removes a line through
+  every layer and frame.
+- **Layers in the list** can be dragged into another order, named, duplicated and removed, the front
+  one too.
+- **Choose which frame a part shows:** right-click the part's cell under the frames.
+- **Colours:** hold C to compare a variant with the palette, and _Replace with_ in a swatch's menu
+  changes one colour into another on every frame and layer.
+- **New MCP tools:** `rebase` puts your hand edits onto a newly generated version of a sprite,
+  `outline` draws a line round the art, and `shade` colours the art from light to dark by its form.
+- **More in the MCP tools:** `mirror` and `variant` when drawing, `pose` when rendering, rows and
+  columns in `transform`, and `git:<commit>` wherever a tool takes an earlier version.
+- **In `@anarkisti/dab/core`:** the new operations, among them `rebase`, `outlinePoints`, `shadeCells`,
+  `mirrorCells` and `addLine`, and `solidsOf`, which gives each part of a model as voxels of its own.
 
 ### Changed
 
-- **One cross-section for the canvas and the 3D panel.** _Cross-section_ above the canvas is Off,
-  Front, Top or Side, and both show it. The 3D panel's own buttons, slider and eye are gone: its
-  outline is the slice you draw on, and dragging it moves the cut in both.
-- **The canvas keeps its size and zoom** whatever you select. The frames below are as high as you drag
-  their upper edge, and the row above the canvas is always one line.
-- **⇧ makes a square or a circle** with Rect and Ellipse, as in other editors. Filled ones are ⇧R and ⇧O,
-  and R and O are outlines again.
-- `[` and `]` no longer zoom; `+` and `−` do.
-- **The arrow keys move the selection, or else the part, with any tool.** Frames step with `,` and `.`
-  alone.
-- **The list of a sprite in depth shows the layers of its file**, the same ones in the same order
-  whichever side you draw on. They fold under one row, _Layers_. What another side steps through is
-  called a section, and a level is now called a size; the file and the MCP tools still say slices and
-  levels.
-- **A sprite's picture in the list is all of it**, so one whose front layer is empty is no longer blank.
-- Dragging over the editor no longer selects its labels and pictures. Inputs, errors and the help can
-  still be selected.
-- **While a variant is shown, the palette shows and edits the variant's colours**, so the swatch
-  you picked is the colour you paint. A strip at a swatch's right edge is the palette's own colour,
-  and unticking _Own colour in_ under the swatches goes back to it. The second list of colours under
-  Variants is gone.
-- A new variant follows the palette until you change a colour in it, rather than starting as a copy.
-  For a variant made before, _Drop colours that match the palette_ in its ⋯ does the same.
-- **Turning a sprite no longer changes its file.** The file keeps its slices from one side, and
-  their names, whichever side you draw on, so a diff shows only what was drawn. _Layer
-  direction…_ in the sprite's ⋯ changes that side, as `recut` does over MCP. _Set this view as…_ is for a
-  sprite drawn facing the wrong way: what you look at becomes its front, top or right.
-- **The tool rail starts with Move and Select**, then drawing, shapes, guides and the view.
-- **Select through is a switch in the row above the canvas**, for Select and Move alike, rather than a
-  button in the tool rail. ⇧M turns it on and M goes back to one slice; Select's icon and the
-  letter on it show which.
-- Revert is always in the header, greyed while there is nothing to go back to, so Undo and Redo stay
-  where they are.
-- **More in the right-click menus:** a part's row under the frames has the same menu as in the list, a
-  colour's menu opens the colour picker, and Paste is greyed when nothing has been copied.
-- Shorter tooltips, and _How dab works_ rewritten.
-- Over MCP, `read_sprite` no longer repeats the palette, variants and animations that a part or a level
-  shares with the sprite or with an earlier part.
-- _Mirror…_ on what is selected keeps either half, whichever of the two the selection is on.
+- Files with parts in depth or decals need this version to be read: 0.2.8 refuses them, or draws them
+  without what is new. [The format](https://github.com/eetu/dab/blob/main/FORMAT.md) describes both.
+- **Turning a sprite no longer changes its file.** Use _Layer direction…_ in the sprite's ⋯ menu, or
+  `recut` over MCP, to cut the file's layers another way.
+- **Keys:** the arrows always move the selection or the part, and only `,` and `.` step frames. `[` and
+  `]` set the brush size, and `+` and `−` zoom.
+- **⇧ with Rect and Ellipse** makes a square or a circle, rather than a filled shape. For filled ones,
+  press ⇧R and ⇧O.
+- **While a variant is shown, the palette is the variant's:** its swatches show and change the
+  variant's colours, and a strip at a swatch's edge is the palette's own colour.
+- A new variant follows the palette until you change a colour in it. For an older one, choose _Drop
+  colours that match the palette_ in its ⋯ menu.
+- **One cross-section** for the canvas and the 3D panel, set in the row above the canvas. The 3D
+  panel's own buttons, slider and eye are gone.
+- **Select through** (⇧M) is in the row above the canvas and works with Move too. M goes back to one
+  layer.
+- **The editor says layer for a slice and size for a level.** The file and the MCP tools keep `slices`
+  and `levels`. The list shows the layers in the file's order, whichever side you draw on.
+- The canvas keeps its size and zoom whatever you select, and the frames below are as high as you
+  drag their upper edge.
+- A sprite's picture in the list shows all of it, so one whose front layer is empty is not blank.
+- The tool rail is in groups, Move and Select first, with a pointer for each drawing tool. Tooltips are
+  shorter, and _How dab works_ is rewritten.
+- _Mirror…_ on a selection can keep either half.
+- `voxelsOf` has the sprite's parts in it.
+- `read_sprite` leaves out a palette, variants or animations that a part or a level shares.
 
 ### Fixed
 
-- Circles and ellipses are as wide and high as their box, without a single pixel sticking out at each end.
-- Safari's Adaptive Dark Mode no longer darkens the light colours in the palette.
-- A colour that only another slice is drawn in no longer counts as unused in the palette.
-- The menu on the sprite's own row changes the sprite, not the part that is in hand.
-- Part names are no longer cut short by the name of the sprite they borrow.
-- Play says that the animation has only one frame, not the sprite.
-- The list of parts under the frames stays when you step from the front to the slices behind it.
-- A pencil stroke that starts on a cell of its own colour can be undone.
-- After a reload, unsaved work on a sprite that has moved to another folder opens as that sprite, not as a
-  second one outside the folders.
+- Circles and ellipses had a single pixel sticking out at each end.
+- A pencil stroke that began on a cell of its own colour could not be undone.
+- Safari's Adaptive Dark Mode darkened the light colours in the palette.
+- The palette called a colour unused when only another layer was drawn in it.
+- The menu on the sprite's own row changed the part in hand.
+- The parts under the frames went away while a layer behind the front was in hand.
+- Dragging over the editor selected its labels and pictures.
+- A part's name was cut short by the name of the sprite it borrows.
+
+### Security
+
+- With `server.cors: true` in a project's Vite config, any page open in the browser could read and
+  change its sprites. `/__dab/api` and MCP now refuse other sites.
 
 ## [0.2.8] - 2026-12-25
 

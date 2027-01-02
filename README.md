@@ -24,7 +24,9 @@ you can point at. A game can also draw it without an image decoder.
   play on the canvas.
 - **Build from parts.** A car's doors and wheels have frames of their own, so
   opening a door doesn't mean redrawing the car. One wheel can serve every car in
-  the folder, and a seat can stand inside a car drawn in layers.
+  the folder.
+- **Draw in depth.** Stack layers behind a sprite, turn it, and draw on any side or on
+  a cut through the middle. A game can read the result as voxels.
 - **Turn things.** Rotate the art, or swing it on a hinge like a car door, and dab
   writes the frames in between.
 - **Recolour.** A variant changes palette colours without redrawing anything, and
@@ -54,8 +56,9 @@ export default defineConfig({ plugins: [dab({ sprites: "src/lib/sprites" })] });
 ```
 
 `vite dev` then serves the editor at `/__dab/`, and it edits the files in that folder.
-The package also has an MCP server, so that a model can draw in the same sprites, and
-the functions a game needs to draw them. [Its README](cli/README.md) covers both.
+The package also has an MCP server, with which a model can draw in the same sprites while
+you watch, and the functions a game needs to show them. [Its README](cli/README.md) covers
+both.
 
 [scene](https://github.com/eetu/scene) uses dab this way for the sprites in one of its
 music visualisers.
