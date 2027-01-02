@@ -1,54 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { fromJson, recutSlices, type SpriteFile, toJson } from "dab-core";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { recutSlices, type SpriteFile } from "dab-core";
+import { beforeEach, describe, expect, test } from "vitest";
 
-import { createServer } from "../src/server";
-import { Store } from "../src/store";
 import { ruled } from "../src/text";
-
-let root: string;
-let client: Client;
-let store: Store;
-
-beforeEach(async () => {
-  root = await mkdtemp(path.join(tmpdir(), "dab-mcp-"));
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  client = new Client({ name: "test", version: "0" });
-  store = await Store.open(root);
-  await Promise.all([createServer(store).connect(a), client.connect(b)]);
-});
-
-afterEach(async () => {
-  await client.close();
-  await rm(root, { recursive: true, force: true });
-});
-
-type Content = { type: string; text?: string; data?: string };
-
-async function call(name: string, args: Record<string, unknown> = {}) {
-  const r = await client.callTool({ name, arguments: args });
-  const content = r.content as Content[];
-  const text = content.flatMap((c) => (c.type === "text" ? [c.text!] : [])).join("\n");
-  return { text, error: !!r.isError, content };
-}
-
-/** The version a result ends on: a read's, or a write's new one. */
-const versionIn = (text: string) => [...text.matchAll(/\b([0-9a-f]{12})\b/g)].at(-1)![1];
-
-const put = (name: string, s: SpriteFile) => writeFile(path.join(root, `${name}.json`), toJson(s));
-const disk = async (name: string) => {
-  const read = fromJson(await readFile(path.join(root, `${name}.json`), "utf8"));
-  if ("errors" in read) throw new Error(read.errors.join("; "));
-  return read.sprite;
-};
-
-const PAL = { A: "#ff0000", B: "#0000ff" };
+import { call, disk, PAL, put, root, store, versionIn } from "./client";
 
 describe("the dab MCP server", () => {
   test("drawn with `mirror`, it goes on the other half too, and a letter there stays", async () => {

@@ -27,8 +27,11 @@ export type FlattenView = {
   resolve?: (name: string) => SpriteBody | null;
   /** The frame a node shows while output frame `frame` is built. The node
    *  being flattened always shows `frame`; this is asked for its parts.
-   *  Default: the parts play along, clamped to their own strips. */
-  frameOf?: (path: string[], node: SpriteBody, frame: number) => number;
+   *  Default: the parts play along, clamped to their own strips. `step` is how many output frames
+   *  there are before this one. */
+  frameOf?: (path: string[], node: SpriteBody, frame: number, step: number) => number;
+  /** The node's frames to bake, in the order given and as often: all of them unless given. */
+  frames?: readonly number[];
   /** Whether a node's own grid is left out — the editor's eye toggles. */
   hidden?: (path: string[]) => boolean;
   /** The colourway to bake in, matched by name at every node as the renderer
@@ -77,7 +80,8 @@ export function flattenSprite(node: SpriteBody, view: FlattenView = {}): Flatten
   const box = groupBox(node, view.resolve);
   const { pal, added, charFor } = paletteMapper(node.palette, view.tolerance);
 
-  const frames = node.frames.map((_, f) => {
+  const { frameOf } = view;
+  const frames = (view.frames ?? node.frames.map((_, f) => f)).map((f, step) => {
     const grid: (string | null)[][] = Array.from({ length: box.h }, () =>
       new Array<string | null>(box.w).fill(null),
     );
@@ -97,7 +101,7 @@ export function flattenSprite(node: SpriteBody, view: FlattenView = {}): Flatten
     };
     const walk = layers(node, f, {
       resolve: view.resolve,
-      frameOf: view.frameOf,
+      frameOf: frameOf && ((path, n, frame) => frameOf(path, n, frame, step)),
       hidden: view.hidden,
       slice: view.slice,
     });

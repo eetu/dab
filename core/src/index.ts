@@ -67,6 +67,7 @@ export {
 } from "./decals.ts";
 export * from "./flatten.ts";
 export * from "./folders.ts";
+export * from "./form.ts";
 export * from "./format.ts";
 export * from "./frames.ts";
 export * from "./geometry.ts";
@@ -77,7 +78,9 @@ export * from "./mirror.ts";
 export * from "./palette.ts";
 export * from "./parts.ts";
 export * from "./perspective.ts";
+export * from "./pieces.ts";
 export * from "./read.ts";
+export * from "./rebase.ts";
 export * from "./rotation.ts";
 export * from "./shapes.ts";
 export * from "./sides.ts";

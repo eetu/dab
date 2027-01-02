@@ -62,6 +62,17 @@ Notable changes to `@anarkisti/dab`. The format follows
 - Over MCP, `slice` has `move`, an empty slice with `blank`, and takes 0 for the sprite's own grid;
   `transform` adds and removes rows and columns. In core: `moveSlice`, `addLine`, `removeLine`, and
   `front`, the name of a sprite's own grid, in the file.
+- **Rebase hand edits onto new generated art**, over MCP: when a script draws a sprite again, `rebase`
+  puts on it what you drew by hand since, and says where both changed the same cell or colour. `diff`, `carry`
+  and `mirror` can start from any commit too, as `git:<commit>`. In core: `rebase`.
+- **Outline and shade**, over MCP: `outline` draws a line round what is drawn or along its edge, and
+  `shade` colours it from light to dark, following its form, with the light from any of eight
+  directions. In core: `outlinePoints` and `shadeCells`.
+- **Renders of a pose**, over MCP: `render` and `render_lineup` take `pose` to show parts moved, mirrored, on
+  another frame or animation, or left out, without changing the file.
+- **Lift a piece from a point**, over MCP: `part` `lift` takes `seeds`, and lifts only what touches them,
+  followed through the frames. In core: `pieceIn`.
+- Over MCP, `palette` adds or recolours several colours in one call with `colours`.
 - **A dashed box shows the selection in 3D**, on the canvas and in the 3D panel: one slice thick, or
   through all of them.
 
@@ -103,6 +114,8 @@ Notable changes to `@anarkisti/dab`. The format follows
 - **More in the right-click menus:** a part's row under the frames has the same menu as in the list, a
   colour's menu opens the colour picker, and Paste is greyed when nothing has been copied.
 - Shorter tooltips, and _How dab works_ rewritten.
+- Over MCP, `read_sprite` no longer repeats the palette, variants and animations that a part or a level
+  shares with the sprite or with an earlier part.
 - _Mirror…_ on what is selected keeps either half, whichever of the two the selection is on.
 
 ### Fixed

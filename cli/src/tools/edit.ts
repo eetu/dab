@@ -2,11 +2,9 @@ import path from "node:path";
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
-  addColour,
   addFrame,
   addLevel,
   addLine,
-  addOwnColour,
   addPart,
   addSlice,
   allChars,
@@ -18,6 +16,8 @@ import {
   dropVariantColour,
   duplicateFrame,
   flipBody,
+  flipPart,
+  gridAt,
   isPaletteKey,
   levelOf,
   liftPart,
@@ -28,6 +28,8 @@ import {
   moveSlice,
   orderPart,
   padSprite,
+  PALETTE_CHARS,
+  pieceIn,
   recutSlices,
   refreshCycles,
   removeColour,
@@ -51,12 +53,11 @@ import {
   stackSlices,
   TRANSPARENT,
   uncuttable,
-  withNode,
 } from "dab-core";
 import { z } from "zod";
 
 import { fail, type Store } from "../store";
-import { checkFrame, checkVariant, findNode, ownerOf, parseNode, where } from "../text";
+import { checkFrame, checkVariant, findNode, findPart, ownerOf, parseNode, where } from "../text";
 import { arg, flip, guard, type Plan, registerWrite, say } from "./common";
 
 const hex = z.string().describe("#rrggbb, or #rrggbbaa to see through it");
@@ -70,6 +71,11 @@ function checkHex(value: string | undefined): string {
 function need<T>(value: T | undefined, what: string): T {
   if (value === undefined) fail(`this needs \`${what}\``);
   return value;
+}
+
+function checkKey(ch: string): void {
+  if (!isPaletteKey(ch))
+    fail(`${JSON.stringify(ch)} cannot be a palette key: one printable ASCII character, not .`);
 }
 
 /** Refuse an edit core declined, with the reason it would have had. */
@@ -97,10 +103,7 @@ export function registerEdit(server: McpServer, store: Store) {
       const name = path.posix.basename(a.file).replace(/\.json$/, "");
       let s: SpriteFile = blankSprite(name, a.w, a.h);
       for (const [ch, colour] of Object.entries(a.palette ?? {})) {
-        if (!isPaletteKey(ch))
-          fail(
-            `${JSON.stringify(ch)} cannot be a palette key: one printable ASCII character, not .`,
-          );
+        checkKey(ch);
         s = setColour(s, ch, checkHex(colour));
       }
       for (let i = 1; i < (a.frames ?? 1); i++) s = addFrame(s);
@@ -154,7 +157,7 @@ export function registerEdit(server: McpServer, store: Store) {
     {
       description:
         "Edit a node's palette. add: a colour under `ch`, or the next free key. set: recolour `ch` " +
-        "(in `variant` if given, which creates it). remove: drop `ch` and erase its pixels (or just " +
+        "(in `variant` if given, which creates it). Either takes several at once as `colours`. remove: drop `ch` and erase its pixels (or just " +
         "the variant's override). With `variant`, add gives that variant a colour of its own for its " +
         "decals, which remove takes with the decals in it; remove without `ch` is the whole variant, " +
         "decals and all. rename: move `ch`'s pixels and colour to key `to`. move: reorder " +
@@ -168,6 +171,11 @@ export function registerEdit(server: McpServer, store: Store) {
         op: z.enum(["add", "set", "remove", "rename", "move", "replace", "material"]),
         ch: z.string().optional(),
         hex: hex.optional(),
+        colours: z
+          .array(z.object({ hex, ch: z.string().optional() }))
+          .min(1)
+          .optional()
+          .describe("add and set: several colours, in place of `hex` and `ch`"),
         to: z.string().optional().describe("rename: the new key. replace: the key to draw with"),
         material: z.string().optional().describe("material: what `ch` is made of; empty for none"),
         index: z.number().int().min(0).optional().describe("move: the new position"),
@@ -185,6 +193,14 @@ export function registerEdit(server: McpServer, store: Store) {
             );
           return k;
         };
+        if (a.colours && (a.hex !== undefined || a.ch !== undefined))
+          fail("pass either `colours`, or `hex` and `ch`");
+        if (a.colours && a.op !== "add" && a.op !== "set")
+          fail(`${a.op} takes one \`ch\`; \`colours\` is for add and set`);
+        /** The colours given to add and set. */
+        const colours = ["add", "set"].includes(a.op)
+          ? (a.colours ?? [a]).map(({ hex, ch }) => ({ hex: checkHex(hex), ch }))
+          : [];
         /** A colour the palette has, or `variant` has for its own. */
         const inPalette = (c: string | undefined, variant?: string) => {
           const k = known(c);
@@ -193,59 +209,48 @@ export function registerEdit(server: McpServer, store: Store) {
             fail(`${k} is a colour of ${owner} alone, not in ${label}'s palette`);
           return k;
         };
-        if (a.op === "add" && a.variant !== undefined) {
-          const colour = checkHex(a.hex);
-          const own = n.variants?.[a.variant];
-          if (own) checkVariant(n, label, a.variant);
-          if (a.ch === undefined) {
-            const next = changedOr(
-              n,
-              addOwnColour(n, a.variant, colour),
-              `${label}'s palette has every key in use`,
-            );
-            const ch = Object.keys(next.variants![a.variant]).find((c) => !(c in (own ?? {})));
-            notes.push(`the new colour's key is ${ch}, in ${a.variant} alone`);
-            return next;
-          }
-          if (!isPaletteKey(a.ch))
-            fail(
-              `${JSON.stringify(a.ch)} cannot be a palette key: one printable ASCII character, not .`,
-            );
-          if (a.ch in n.palette || a.ch in (own ?? {}))
-            fail(`${label} already has ${a.ch}; use op set to recolour it in ${a.variant}`);
-          return { ...n, variants: { ...n.variants, [a.variant]: { ...own, [a.ch]: colour } } };
-        }
         if (a.op === "add") {
-          const colour = checkHex(a.hex);
-          if (a.ch === undefined) {
-            const next = changedOr(
-              n,
-              addColour(n, colour),
-              `${label}'s palette has every key in use`,
-            );
-            notes.push(
-              `the new colour's key is ${Object.keys(next.palette).find((c) => !(c in n.palette))}`,
-            );
-            return next;
+          const own = a.variant === undefined ? undefined : n.variants?.[a.variant];
+          if (own) checkVariant(n, label, a.variant!);
+          const taken = allChars(n);
+          const given = colours.flatMap(({ ch }) => ch ?? []);
+          const twice = given.find((ch, i) => given.indexOf(ch) !== i);
+          if (twice) fail(`${twice} is given to two of the colours`);
+          for (const ch of given) {
+            checkKey(ch);
+            const owner = ownerOf(n, ch);
+            if (ch in (own ?? {}))
+              fail(`${label} already has ${ch}; use op set to recolour it in ${a.variant}`);
+            if (ch in n.palette)
+              fail(`${label} already has ${ch} (${n.palette[ch]}); use op set to recolour it`);
+            if (owner && a.variant === undefined)
+              fail(`${ch} is a colour of ${owner} alone; take another key`);
+            taken.add(ch);
           }
-          if (!isPaletteKey(a.ch))
-            fail(
-              `${JSON.stringify(a.ch)} cannot be a palette key: one printable ASCII character, not .`,
-            );
-          if (a.ch in n.palette)
-            fail(`${label} already has ${a.ch} (${n.palette[a.ch]}); use op set to recolour it`);
-          const owner = ownerOf(n, a.ch);
-          if (owner) fail(`${a.ch} is a colour of ${owner} alone; take another key`);
-          return setColour(n, a.ch, colour);
+          const added = colours.map(({ ch, hex }) => {
+            const key =
+              ch ??
+              [...PALETTE_CHARS].find((c) => !taken.has(c)) ??
+              fail(`${label}'s palette has every key in use`);
+            taken.add(key);
+            return [key, hex] as const;
+          });
+          const keys = added.map(([key]) => key);
+          const alone = a.variant === undefined ? "" : `, in ${a.variant} alone`;
+          if (a.colours)
+            notes.push(`the new colours' keys, in their order: ${keys.join(" ")}${alone}`);
+          else if (a.ch === undefined) notes.push(`the new colour's key is ${keys[0]}${alone}`);
+          const more = Object.fromEntries(added);
+          return a.variant === undefined
+            ? { ...n, palette: { ...n.palette, ...more } }
+            : { ...n, variants: { ...n.variants, [a.variant]: { ...own, ...more } } };
         }
         if (a.op === "set") {
-          const k = inPalette(a.ch, a.variant);
-          const colour = checkHex(a.hex);
-          if (!a.variant) return refreshCycles(setColour(n, k, colour));
-          const variants = {
-            ...n.variants,
-            [a.variant]: { ...n.variants?.[a.variant], [k]: colour },
-          };
+          const set = Object.fromEntries(
+            colours.map(({ ch, hex }) => [inPalette(ch, a.variant), hex]),
+          );
+          if (!a.variant) return refreshCycles({ ...n, palette: { ...n.palette, ...set } });
+          const variants = { ...n.variants, [a.variant]: { ...n.variants?.[a.variant], ...set } };
           return { ...n, variants };
         }
         if (a.op === "remove" && a.variant !== undefined) {
@@ -265,10 +270,7 @@ export function registerEdit(server: McpServer, store: Store) {
         if (a.op === "rename") {
           const k = known(a.ch);
           const to = need(a.to, "to");
-          if (!isPaletteKey(to))
-            fail(
-              `${JSON.stringify(to)} cannot be a palette key: one printable ASCII character, not .`,
-            );
+          checkKey(to);
           if (allChars(n).has(to)) fail(`${label} already has ${to}; rename it away first`);
           return renameChar(n, k, to);
         }
@@ -560,25 +562,12 @@ export function registerEdit(server: McpServer, store: Store) {
       fn: (s, { label }) => {
         const p = parseNode(a.part);
         if (levelOf(p) !== null) fail("a level has no placement to move");
-        const parent = findNode(s, label, p.slice(0, -1));
-        const name = p[p.length - 1];
-        const placed = parent.parts?.find((q) => q.name === name);
-        if (!placed) {
-          const names = (parent.parts ?? []).map((q) => q.name);
-          fail(
-            `${where(label, p.slice(0, -1))} has no part ${name}; ${names.length ? `its parts: ${names.join(", ")}` : "it has none"}`,
-          );
-        }
+        const placed = findPart(s, label, p);
         const dx = a.x !== undefined ? a.x - placed.x : (a.dx ?? 0);
         const dy = a.y !== undefined ? a.y - placed.y : (a.dy ?? 0);
         const dz = a.z !== undefined ? a.z - (placed.z ?? 0) : (a.dz ?? 0);
         const moved = moveParts(s, [p], dx, dy, dz);
-        if (a.flip === undefined) return moved;
-        const mirrored = a.flip || undefined;
-        return withNode(moved, p.slice(0, -1), (n) => ({
-          ...n,
-          parts: n.parts!.map((q) => (q.name === name ? { ...q, flip: mirrored } : q)),
-        }));
+        return a.flip === undefined ? moved : flipPart(moved, p, a.flip || undefined);
       },
     }),
   );
@@ -605,14 +594,7 @@ export function registerEdit(server: McpServer, store: Store) {
       fn: (s, { label }) => {
         const p = parseNode(a.part);
         if (levelOf(p) !== null) fail("a level has no place among parts");
-        const parent = findNode(s, label, p.slice(0, -1));
-        const name = p[p.length - 1];
-        if (!parent.parts?.some((q) => q.name === name)) {
-          const names = (parent.parts ?? []).map((q) => q.name);
-          fail(
-            `${where(label, p.slice(0, -1))} has no part ${name}; ${names.length ? `its parts: ${names.join(", ")}` : "it has none"}`,
-          );
-        }
+        findPart(s, label, p);
         return orderPart(s, p, a.to, a.steps);
       },
     }),
@@ -627,7 +609,8 @@ export function registerEdit(server: McpServer, store: Store) {
         "Make or remove parts of the node named. add: a blank w × h grid at x,y with the " +
         "node's palette, or `use` another sprite there, whichever way its slices go. lift: cut what is drawn in the " +
         "rectangle x,y,w,h out of the node into a new part, placed where it was — frame by " +
-        "frame, so a piece that moves is taken from wherever it is in each. `chars` takes only " +
+        "frame, so a piece that moves is taken from wherever it is in each. With `seeds`, take only " +
+        "what touches those cells, which leaves a neighbour of the same colour where it is. `chars` takes only " +
         "cells of those characters, `attach` adds cells of others touching the piece (a leg's " +
         "hooves), `keep` leaves them in the node too. The part gets the node's animations. A " +
         "piece that moves on its own (a leg, a door, a hull section that falls) is drawn in " +
@@ -645,12 +628,23 @@ export function registerEdit(server: McpServer, store: Store) {
         h: z.number().int().min(1).optional(),
         use: z.string().optional().describe("add: draw this sprite from the folder instead"),
         flip: flip.optional(),
+        seeds: z
+          .array(
+            z.object({ x: z.number().int(), y: z.number().int(), frame: arg.frame.optional() }),
+          )
+          .min(1)
+          .optional()
+          .describe(
+            "lift: take the piece each of these cells is part of, corners counted as touching; the " +
+              "rectangle then only limits it. A frame (default 0) without a seed is followed to from " +
+              "the nearest with one, by overlap",
+          ),
         chars: z.string().optional().describe("lift: only cells of these characters"),
         attach: z
           .string()
           .optional()
           .describe(
-            "lift: and cells of these characters touching the piece, inside the rectangle — a leg's hooves",
+            "lift: and cells of these characters touching the piece, inside the rectangle if there is one — a leg's hooves",
           ),
         keep: z.boolean().optional().describe("lift: leave the cells in the node as well"),
       },
@@ -662,13 +656,7 @@ export function registerEdit(server: McpServer, store: Store) {
         // Taking a part away is an edit to the tree above it: planned on the sprite.
         return {
           fn: (s, { label }) => {
-            const parent = findNode(s, label, path.slice(0, -1));
-            if (!parent.parts?.some((p) => p.name === path.at(-1))) {
-              const names = (parent.parts ?? []).map((p) => p.name).join(", ") || "none";
-              fail(
-                `${where(label, path.slice(0, -1))} has no part ${path.at(-1)}; its parts: ${names}`,
-              );
-            }
+            findPart(s, label, path);
             return removeParts(s, [path]);
           },
         };
@@ -688,48 +676,44 @@ export function registerEdit(server: McpServer, store: Store) {
             notes.push(`the new part is ${[...on, made.name].join("/")}`);
             return made.node;
           }
-          const x0 = need(a.x, "x");
-          const y0 = need(a.y, "y");
-          const w = need(a.w, "w");
-          const h = need(a.h, "h");
-          const only = a.chars ? new Set(a.chars) : null;
-          const attach = a.attach ? new Set(a.attach) : null;
-          // Each frame's own cells: a piece that moves is wherever it is in that
-          // frame, and a cell it covers in another frame is not its to take.
-          const pick = (_: number, rows: readonly string[]) => {
-            const got = new Map<string, [number, number]>();
-            for (let y = y0; y < y0 + h; y++) {
-              for (let x = x0; x < x0 + w; x++) {
-                const ch = rows[y]?.[x];
-                if (ch && ch !== "." && (!only || only.has(ch))) got.set(`${x},${y}`, [x, y]);
-              }
-            }
-            // And what hangs off it in the attached characters — a leg's hoof, a
-            // haunch drawn in the body's colour — inside the rectangle, which
-            // is what keeps "the body's colour" from meaning the whole body.
-            const inRect = (x: number, y: number) => x >= x0 && x < x0 + w && y >= y0 && y < y0 + h;
-            const queue = attach ? [...got.values()] : [];
-            while (queue.length) {
-              const [x, y] = queue.pop()!;
-              for (let j = -1; j <= 1; j++) {
-                for (let i = -1; i <= 1; i++) {
-                  const key = `${x + i},${y + j}`;
-                  if (got.has(key) || !inRect(x + i, y + j)) continue;
-                  if (!attach!.has(rows[y + j]?.[x + i] ?? ".")) continue;
-                  got.set(key, [x + i, y + j]);
-                  queue.push([x + i, y + j]);
-                }
-              }
-            }
-            return got.values();
-          };
-          const opts = { cut: !a.keep, slice: slice ?? 0 };
-          const made = liftPart(n, need(a.name, "name"), pick, opts);
+          const drawn = gridAt(n, slice ?? 0)!;
+          const here = where(label, slice === null ? [] : path);
+          const sides = [a.x, a.y, a.w, a.h];
+          const box = { x: a.x!, y: a.y!, w: a.w!, h: a.h! };
+          if (sides.includes(undefined) && (!a.seeds || sides.some((side) => side !== undefined)))
+            fail("a lift takes a rectangle, `x`, `y`, `w` and `h`, or `seeds`, or both");
+          for (const { x, y, frame = 0 } of a.seeds ?? []) {
+            checkFrame(drawn, here, frame);
+            const ch = drawn.frames[frame][y]?.[x];
+            if (ch === undefined) fail(`seed (${x},${y}) is off ${here}, which is ${n.w}×${n.h}`);
+            if (ch === TRANSPARENT || (a.chars && !a.chars.includes(ch)))
+              fail(
+                `seed (${x},${y}) on frame ${frame} of ${here} is on ${ch === TRANSPARENT ? "nothing" : ch}` +
+                  (a.chars
+                    ? `, not on ${[...a.chars].join(" or ")}`
+                    : ", and a piece is what is drawn"),
+              );
+          }
+          const { cells, lost } = pieceIn(drawn.frames, {
+            box: a.x === undefined ? undefined : box,
+            chars: a.chars || undefined,
+            attach: a.attach,
+            seeds: a.seeds,
+          });
+          const made = liftPart(n, need(a.name, "name"), (f) => cells[f], {
+            cut: !a.keep,
+            slice: slice ?? 0,
+          });
           if (!made)
-            fail(
-              `nothing is drawn there in ${where(label, slice === null ? [] : path)} to lift${only ? ` in ${a.chars}` : ""}`,
-            );
+            fail(`nothing is drawn there in ${here} to lift${a.chars ? ` in ${a.chars}` : ""}`);
           notes.push(`the new part is ${[...on, made.name].join("/")}`);
+          if (a.seeds)
+            notes.push(`cells taken, frame by frame: ${cells.map((of) => of.length).join(" ")}`);
+          if (lost.length)
+            notes.push(
+              `some of it was not found on frame ${lost.join(", ")}, clear of where it was: lift it ` +
+                `with a seed there too`,
+            );
           return made.node;
         },
       };

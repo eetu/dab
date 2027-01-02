@@ -57,8 +57,8 @@ export function registerRead(server: McpServer, store: Store) {
     {
       description:
         "A sprite's outline as text: palette, materials, variants, colour cycles, animations, the parts tree " +
-        "with placements, levels, and the version every write must quote. No pixels — read_frame " +
-        "for those.",
+        "with placements, levels, and the version every write must quote. Of a part or a level, what " +
+        "is as the sprite's is only named. No pixels — read_frame for those.",
       inputSchema: { file: arg.file },
     },
     guard(async ({ file }) => {
@@ -143,10 +143,13 @@ function outline(loaded: Loaded, resolve: Resolve): string {
   if (s.parts?.length) {
     const sliced = depthOf(s) > 1 && ", the slices they take counted from its own grid, 0";
     lines.push(`parts, in drawing order (x,y in the parent's pixels${sliced || ""}):`);
-    lines.push(...parts(s, "  ", resolve, wayOf(s), !!sliced));
+    lines.push(...parts({ node: s, whose: "the sprite's" }, "  ", resolve, wayOf(s), !!sliced));
   }
   for (const l of s.levels ?? []) {
-    lines.push(`level @${l.name}: ${l.w}×${l.h}`, ...body(l, "  "));
+    lines.push(
+      `level @${l.name}: ${l.w}×${l.h}`,
+      ...body(l, "  ", [{ node: s, whose: "the sprite's" }]),
+    );
   }
   if (s.slices?.length)
     lines.push(
@@ -173,55 +176,93 @@ const sliceNames = (s: SpriteBody): string =>
     ...(s.slices ?? []).map((l, i) => (l.name ? `#${i + 1} ${l.name}` : `#${i + 1}`)),
   ].join(", ");
 
-function body(n: SpriteBody, indent: string): string[] {
-  const out = [
-    `${indent}palette: ${
-      Object.entries(n.palette)
-        .map(([c, h]) => `${c} ${h}`)
-        .join("  ") || "(empty)"
-    }`,
-  ];
+/** A node another is compared with: most of what was lifted or derived from it is the same. */
+type Like = { node: SpriteBody; whose: string };
+
+/** Colours as `c #hex`s, or by what they have apart from `like`'s where that says it shorter. */
+function colours(
+  own: Record<string, string>,
+  like?: { of?: Record<string, string>; whose: string },
+) {
+  const list = (chars: string[]) => chars.map((c) => `${c} ${own[c]}`).join("  ");
+  const keys = Object.keys(own);
+  const theirs = like?.of ?? {};
+  const apart = keys.filter((c) => own[c] !== theirs[c]);
+  const gone = Object.keys(theirs).filter((c) => !(c in own));
+  if (!like || (apart.length + gone.length) * 2 > keys.length) return list(keys);
+  const without = gone.length ? `, without ${gone.join("")}` : "";
+  return `${like.whose}${apart.length ? `, but ${list(apart)}` : ""}${without}`;
+}
+
+/** What a node's cells mean and play, a line each. What one of `likes` has the same, the first its
+ *  parent, is only named. */
+function body(n: SpriteBody, indent: string, likes: readonly Like[] = []): string[] {
+  const shared = new Map<string, string[]>();
+  /** Whether one of them has the same; said, as `what`, if so. */
+  const same = (what: string, of: (b: SpriteBody) => unknown, name = "") => {
+    const own = of(n);
+    if (own === undefined) return false;
+    const like = likes.find((l) => JSON.stringify(of(l.node)) === JSON.stringify(own));
+    if (!like) return false;
+    const said = shared.get(like.whose) ?? [];
+    shared.set(like.whose, said);
+    const at = said.findIndex((w) => name && w.startsWith(`${what} `));
+    if (at < 0) said.push(name ? `${what} ${name}` : what);
+    else said[at] += `, ${name}`;
+    return true;
+  };
+  const sorted = (of?: Record<string, string>) => of && Object.entries(of).sort();
+  const [parent] = likes;
+  const out: string[] = [];
+  if (!same("palette", (b) => sorted(b.palette))) {
+    const like = parent && { of: parent.node.palette, whose: parent.whose };
+    out.push(`palette: ${colours(n.palette, like) || "(empty)"}`);
+  }
   const made = Object.entries(n.materials ?? {});
-  if (made.length) out.push(`${indent}made of: ${made.map(([c, m]) => `${c} ${m}`).join("  ")}`);
+  if (made.length && !same("materials", (b) => sorted(b.materials)))
+    out.push(`made of: ${made.map(([c, m]) => `${c} ${m}`).join("  ")}`);
   const cycles = cyclesOf(n);
   const phases = new Set(cycles.flatMap((c) => c.phases));
   for (const c of cycles) {
+    const turning = (b: SpriteBody) => {
+      const cycle = cyclesOf(b).find((k) => k.name === c.name);
+      return cycle && [cycle, cycle.phases.map((phase) => b.variants?.[phase])];
+    };
+    if (same("cycle", turning, c.name)) continue;
     out.push(
-      `${indent}cycle ${c.name}: turns ${c.chars.join("")}${c.reverse ? " backwards" : ""}, ` +
+      `cycle ${c.name}: turns ${c.chars.join("")}${c.reverse ? " backwards" : ""}, ` +
         `variants ${phaseName(c.name, 0)} … ${phaseName(c.name, c.phases.length - 1)}`,
     );
   }
   for (const [name, v] of Object.entries(n.variants ?? {})) {
     if (phases.has(name)) continue;
-    const list = (own: boolean) =>
-      Object.entries(v)
-        .filter(([c]) => own !== c in n.palette)
-        .map(([c, h]) => `${c} ${h}`)
-        .join("  ");
     const decals = decalCount(n, name);
+    if (!decals && same("variant", (b) => sorted(b.variants?.[name]), name)) continue;
+    const some = (own: boolean) =>
+      Object.fromEntries(Object.entries(v).filter(([c]) => own !== c in n.palette));
+    const theirs = parent?.node.variants?.[name];
+    const own = colours(some(true));
     const said = [
-      list(false),
-      list(true) && `its own ${list(true)}`,
+      colours(some(false), theirs && { of: theirs, whose: parent.whose }),
+      own && `its own ${own}`,
       decals && `${decals} cells of decals`,
     ];
-    out.push(`${indent}variant ${name}: ${said.filter(Boolean).join("; ") || "as the palette"}`);
+    out.push(`variant ${name}: ${said.filter(Boolean).join("; ") || "as the palette"}`);
   }
   for (const [name, f] of Object.entries(n.animations ?? {})) {
-    out.push(`${indent}animation ${name}: [${f.join(" ")}]`);
+    if (!same("animation", (b) => b.animations?.[name], name))
+      out.push(`animation ${name}: [${f.join(" ")}]`);
   }
-  return out;
+  const as = [...shared].map(([whose, what]) => `as ${whose}: ${what.join("; ")}`);
+  return [...as, ...out].map((line) => indent + line);
 }
 
 /** A node's parts in the order they draw; with any behind it, its own grid among them. In a sprite
  *  in depth, with the slices each takes. */
-function parts(
-  node: SpriteBody,
-  indent: string,
-  resolve: Resolve,
-  way: Way,
-  deep: boolean,
-): string[] {
-  const order = drawOrder(node);
+function parts(parent: Like, indent: string, resolve: Resolve, way: Way, deep: boolean): string[] {
+  const order = drawOrder(parent.node);
+  /** Those before it, whose own are said already. */
+  const likes = [parent];
   return order.flatMap((p) => {
     if (!p) return order[0] ? [`${indent}(its own grid)`] : [];
     const flags = [p.behind && "behind", p.flip && `flip ${p.flip}`].filter(Boolean).join(", ");
@@ -232,10 +273,13 @@ function parts(
     const on = deep && span ? ` on ${z}${span.deep > 1 ? `–${z + span.deep - 1}` : ""}` : "";
     const head = `${indent}${p.name} at ${p.x},${p.y}${on}:`;
     if (isPartRef(p)) return [`${head} borrows ${p.use}.json, ${size}${tail}`];
+    const own = body(p, `${indent}  `, likes);
+    const like = { node: p, whose: `${p.name}'s` };
+    likes.push(like);
     return [
       `${head} ${size}, ${p.frames.length} frame${p.frames.length === 1 ? "" : "s"}${tail}`,
-      ...body(p, `${indent}  `),
-      ...parts(p, `${indent}  `, resolve, way, deep),
+      ...own,
+      ...parts(like, `${indent}  `, resolve, way, deep),
     ];
   });
 }
