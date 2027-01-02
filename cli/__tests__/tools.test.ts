@@ -1,7 +1,9 @@
+import { execFileSync } from "node:child_process";
+
 import { liftPart, type SpriteFile } from "dab-core";
 import { describe, expect, test } from "vitest";
 
-import { call, disk, edit, PAL, put, store } from "./client";
+import { call, disk, edit, PAL, put, root, store } from "./client";
 
 describe("palette", () => {
   const sign = { name: "sign", w: 2, h: 1, palette: PAL, frames: [["AB"]] };
@@ -259,5 +261,59 @@ describe("outline and shade", () => {
     );
     await put("hull", { ...hull, w: 2, h: 1, frames: [["A."]] });
     expect((await edit("outline", "hull", line)).text).toContain("3 cells were off the 2×1");
+  });
+});
+
+describe("rebase", () => {
+  const ship = (rows: string[], more: Partial<SpriteFile> = {}): SpriteFile => ({
+    ...{ name: "ship", w: rows[0].length, h: rows.length, palette: PAL, frames: [rows] },
+    ...more,
+  });
+
+  test("puts the hand's edits on new art from another file, and says where both changed", async () => {
+    await put("ship", ship(["AAAA", "AAAA"]));
+    const { version: base } = await store.load("ship");
+    await put("ship", ship(["BAAA", "AA.A"]));
+    await put("ship-new", ship(["AAAB", "AABA"]));
+    const done = await edit("rebase", "ship", { base, generated: "ship-new" });
+    expect(done.text).toContain("1 cells drawn by hand are on the new art");
+    expect(done.text).toContain(
+      "ship.json: 1 cells changed by both, the hand's taken: frame 0 (2,1) hand . generated B",
+    );
+    expect(await disk("ship")).toEqual(ship(["BAAB", "AA.A"]));
+  });
+
+  test("takes the hand's from git, when the script has written over them", async () => {
+    const git = (...args: string[]) => execFileSync("git", ["-C", root, ...args]);
+    git("init", "-q");
+    const commit = async (s: SpriteFile) => {
+      await put("ship", s);
+      git("add", ".");
+      const who = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+      git(...who, "commit", "-qm", "ship");
+    };
+    await commit(ship(["AA"]));
+    await commit(ship(["BA"]));
+    await put("ship", ship([".....", "..AAB"]));
+    const done = await edit("rebase", "ship", {
+      base: "git:HEAD~1",
+      hand: "committed",
+      dx: 2,
+      dy: 1,
+    });
+    expect(done.text).toContain("the edits moved 2,1 with the art");
+    expect(await disk("ship")).toEqual(ship([".....", "..BAB"]));
+    const gone = await edit("rebase", "ship", { base: "git:nowhere", hand: "committed" });
+    expect(gone.text).toContain("ship is not in git's commit nowhere");
+  });
+
+  test("refuses what it cannot tell apart, and a call with no side left out", async () => {
+    await put("ship", ship(["AA"]));
+    const { version: base } = await store.load("ship");
+    await put("ship", ship(["AAB"]));
+    await put("new", ship(["AB"]));
+    const wide = await edit("rebase", "ship", { base, generated: "new" });
+    expect(wide.text).toContain("the sprite had its size changed from 2×1 to 3×1 by hand");
+    expect((await edit("rebase", "ship", { base })).text).toContain("pass `hand` or `generated`");
   });
 });

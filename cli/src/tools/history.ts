@@ -9,7 +9,9 @@ import {
   fromJson,
   isPartRef,
   mirrorSide,
+  type NodeRebase,
   opposite,
+  rebase,
   recutSlices,
   type Resolve,
   type Side,
@@ -28,16 +30,15 @@ import { fail, type Store } from "../store";
 import { checkFrame, findNode, parseNode, ruled, where } from "../text";
 import { arg, guard, registerWrite, say, summarise } from "./common";
 
-// What changed, and carrying it: the two questions a model has after a person
-// has drawn in the editor. Both are measured from a version this server has
-// read or written — the one the model last saw — since that is what "what did
-// they change" means.
+// What changed, and carrying it: to other frames, to the other half, or to art made anew. All are
+// measured from a version this server has read or written, the one the model last saw, since that is
+// what "what did they change" means; or from one that git has.
 
-/** In place of a version: the file as git last committed it. */
+/** In place of a version: the file as git last committed it, or as a commit has it. */
 const COMMITTED = "committed";
-const since = z
-  .string()
-  .describe(`A version you read or wrote earlier, or "${COMMITTED}": as git has it`);
+const COMMIT = "git:";
+const EARLIER = `A version you read or wrote earlier, "${COMMITTED}" for the file as git has it, or "${COMMIT}<commit>"`;
+const since = z.string().describe(EARLIER);
 
 /** The file as it was at `version`, from what this server has seen. */
 function earlier(store: Store, file: string, version: string): SpriteFile {
@@ -135,12 +136,52 @@ function frameDiff(a: SpriteBody, b: SpriteBody, shown: { n: number }): string[]
   return out;
 }
 
+/** Up to this many of a kind are said one by one. */
+const TOLD = 12;
+const some = (all: string[], between = "; ") =>
+  all.slice(0, TOLD).join(between) +
+  (all.length > TOLD ? `${between}and ${all.length - TOLD} more` : "");
+
+/** What a rebase did at a node, past the cells it kept. */
+function settled(node: NodeRebase, file: string, prefer: "hand" | "generated"): string[] {
+  const at = where(file, node.path);
+  const { moved, clashes, values, renamed, off } = node;
+  const whose = prefer === "hand" ? "the hand's" : "the generated";
+  const cells = clashes.map(({ slice, frame, variant, x, y, hand, generated }) => {
+    const on = [slice && `#${slice}`, `frame ${frame}`, variant !== null && `decals of ${variant}`];
+    return `${on.filter(Boolean).join(" ")} (${x},${y}) hand ${hand} generated ${generated}`;
+  });
+  return [
+    moved &&
+      `${at}: the edits moved ${moved.dx},${moved.dy} with the art; ${moved.matched} of ${moved.of} cells ` +
+        `around them are as they were`,
+    cells.length && `${at}: ${cells.length} cells changed by both, ${whose} taken: ${some(cells)}`,
+    values.length &&
+      `${at}: changed by both, ${whose} taken: ` +
+        some(values.map((v) => `${v.what} (hand ${v.hand}, generated ${v.generated})`)),
+    renamed.length &&
+      `${at}: colours the hand added have other keys, as the generated art has theirs: ` +
+        some(
+          renamed.map(({ from, to }) => `${from} is ${to}`),
+          ", ",
+        ),
+    off && `${at}: ${off} cells drawn by hand are off the new art`,
+  ].filter((line) => typeof line === "string");
+}
+
 export function registerHistory(server: McpServer, store: Store) {
   const from = async (file: string, version: string): Promise<SpriteFile> => {
-    if (version !== COMMITTED) return earlier(store, file, version);
-    const text = await store.committed(file);
-    return parsedAt(text ?? fail(`${file} is not committed in git`, "missing"), file, version);
+    const commit = version.startsWith(COMMIT) ? version.slice(COMMIT.length) : undefined;
+    if (version !== COMMITTED && commit === undefined) return earlier(store, file, version);
+    const text = await store.committed(file, commit);
+    const where = commit === undefined ? "committed in git" : `in git's commit ${commit}`;
+    return parsedAt(text ?? fail(`${file} is not ${where}`, "missing"), file, version);
   };
+  /** The same, or another sprite of the folder. */
+  const art = async (file: string, of: string): Promise<SpriteFile> =>
+    /^[0-9a-f]{12}$/.test(of) || of === COMMITTED || of.startsWith(COMMIT)
+      ? from(file, of)
+      : (await store.load(of)).sprite;
 
   server.registerTool(
     "diff",
@@ -272,6 +313,76 @@ export function registerHistory(server: McpServer, store: Store) {
       };
     },
   );
+  registerWrite(
+    server,
+    store,
+    "rebase",
+    {
+      description:
+        "Put the edits made by hand to a generated sprite on the art generated anew, so that running " +
+        "its script again loses none of them. `base` is the art as it was generated before the hand " +
+        "drew on it, `hand` the sprite with the edits, `generated` the new art; leave out the one that " +
+        "the file is now. What one side alone changed is taken: cells, colours, variants, materials, " +
+        "animations, parts and where they are, levels. Of what both changed, the hand's stays unless " +
+        "`prefer` says, and each is reported. Where the new art's grid has grown, the edits go to where " +
+        "the art they were on is now. Have the script write its art to another file of the folder, " +
+        "rebase, and delete that one.",
+      inputSchema: {
+        file: arg.file,
+        version: arg.version,
+        base: z.string().describe(`${EARLIER}; or another sprite of the folder`),
+        hand: z.string().optional().describe("As `base`; default the file as it is now"),
+        generated: z.string().optional().describe("As `base`; default the file as it is now"),
+        prefer: z
+          .enum(["hand", "generated"])
+          .optional()
+          .describe("Whose is taken where both changed the same; default hand"),
+        search: z
+          .number()
+          .int()
+          .min(0)
+          .max(16)
+          .optional()
+          .describe(
+            "How many cells the art may have moved on a grid of the same size; default 0, where it was",
+          ),
+        dx: z.number().int().optional().describe("How far right it moved, in place of looking"),
+        dy: z.number().int().optional(),
+      },
+    },
+    async (a) => {
+      if ((a.hand === undefined) === (a.generated === undefined))
+        fail("pass `hand` or `generated`: the file as it is now is the other");
+      const [base, other] = [
+        await art(a.file, a.base),
+        await art(a.file, (a.hand ?? a.generated)!),
+      ];
+      const theirs = await Promise.all(
+        [base, other].map((sprite) => store.resolver({ file: a.file, sprite })),
+      );
+      return {
+        borrows: true,
+        fn: (n, { label, notes, resolve }) => {
+          const done = rebase(base, a.hand ? other : n, a.hand ? n : other, {
+            prefer: a.prefer,
+            search: a.search,
+            ...((a.dx ?? a.dy) !== undefined && { at: { dx: a.dx ?? 0, dy: a.dy ?? 0 } }),
+            resolve: (name) => resolve(name) ?? theirs[0](name) ?? theirs[1](name),
+          });
+          if ("why" in done)
+            fail(
+              `${label} cannot be rebased: ${done.why} by hand, and its art is new too, so which cell was ` +
+                `which is not known. \`diff\` from the base shows what was drawn, to draw on the new art`,
+            );
+          const kept = done.nodes.reduce((sum, node) => sum + node.kept, 0);
+          notes.push(`${kept} cells drawn by hand are on the new art`);
+          notes.push(...done.nodes.flatMap((node) => settled(node, label, a.prefer ?? "hand")));
+          return done.sprite;
+        },
+      };
+    },
+  );
+
   registerWrite(
     server,
     store,

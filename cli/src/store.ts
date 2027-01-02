@@ -110,10 +110,13 @@ export class Store {
     return this.seen.get(rel)?.get(version) ?? null;
   }
 
-  /** `file` as git last committed it, or null: no repository, or never committed. */
-  async committed(file: string): Promise<string | null> {
+  /** `file` as a commit has it, git's last unless given, or null: no repository, no such commit, or
+   *  not in it. */
+  async committed(file: string, commit = "HEAD"): Promise<string | null> {
     const { abs } = await this.locate(file);
-    const args = ["cat-file", "blob", `HEAD:./${path.basename(abs)}`];
+    // Git would take one that starts with a dash for an option.
+    if (commit.startsWith("-")) return null;
+    const args = ["cat-file", "blob", `${commit}:./${path.basename(abs)}`];
     const options = { cwd: path.dirname(abs), maxBuffer: 1 << 26 };
     return promisify(execFile)("git", args, options).then(
       (r) => r.stdout,

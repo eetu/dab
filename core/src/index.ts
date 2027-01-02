@@ -80,6 +80,7 @@ export * from "./parts.ts";
 export * from "./perspective.ts";
 export * from "./pieces.ts";
 export * from "./read.ts";
+export * from "./rebase.ts";
 export * from "./rotation.ts";
 export * from "./shapes.ts";
 export * from "./sides.ts";
