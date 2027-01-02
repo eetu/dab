@@ -26,10 +26,10 @@ folder that dab serves from a project.
   - Both answer requests from the same machine only, and only when they are addressed
     to `localhost` or a loopback address. Neither the local network (`vite --host`) nor
     DNS rebinding gets through.
+  - A request from a page of another site is refused by its `Origin`, whatever CORS
+    setting the dev server has.
   - A path that leads out of the folder is refused, through a symlink too. Only valid
     sprites are written, and a write must name the version it replaces.
-  - dab sends no CORS headers, so the browser keeps other sites out. The API in a dev
-    server also has that server's CORS setting, as described under accepted risks.
 - **Files opened in the editor** are parsed as data and never evaluated, whether they
   are sprites (`.json`) or palettes (`.hex`, `.gpl`). A sprite that fails validation is
   refused with its errors.
@@ -52,9 +52,6 @@ its log level, and `backend/.env` is gitignored. The container runs as UID 1000 
   third party.
 - **Any program on the machine can use a served folder.** Such a program can usually
   write the files directly as well.
-- **A dev server with CORS open to every site opens the sprite folder too.** Vite allows
-  only local origins by default, but with `server.cors: true` any page in the same
-  browser can read and change the sprites while the dev server runs.
 
 ## Out of scope
 

@@ -79,6 +79,11 @@ Notable changes to `@anarkisti/dab`. The format follows
 - Dragging over the editor selected its labels and pictures.
 - A part's name was cut short by the name of the sprite it borrows.
 
+### Security
+
+- With `server.cors: true` in a project's Vite config, any page open in the browser could read and
+  change its sprites. `/__dab/api` and MCP now refuse other sites.
+
 ## [0.2.8] - 2026-12-25
 
 ### Added
