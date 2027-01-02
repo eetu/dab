@@ -97,7 +97,7 @@
         <button
           role="menuitem"
           data-item={i}
-          class:danger={item.danger}
+          class={{ danger: item.danger }}
           disabled={item.disabled}
           onclick={() => pick(item)}
           onfocus={() => (menu.at = i)}

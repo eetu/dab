@@ -72,11 +72,7 @@
 </script>
 
 <button
-  class:on={active}
-  class:danger
-  class:ghost
-  class:pill
-  class:held={onpress}
+  class={{ on: active, danger, ghost, pill, held: onpress }}
   data-size={size}
   {disabled}
   title={hint ?? label}

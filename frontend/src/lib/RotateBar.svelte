@@ -144,7 +144,7 @@
 
     <!-- The number that decides whether this is worth doing: a sprite has 69
          characters in total, and a smooth turn can want dozens of them. -->
-    <span class="cost" class:none={turning.added === 0} data-testid="cost">
+    <span class={["cost", { none: turning.added === 0 }]} data-testid="cost">
       {turning.added === 0
         ? "no new colours"
         : `+${turning.added} colour${turning.added > 1 ? "s" : ""}`}

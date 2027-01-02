@@ -72,7 +72,7 @@
 </script>
 
 {#if points}
-  <polygon class="slice" class:cut={space.cut} class:sliding {points} data-testid="slice-plane" />
+  <polygon class={["slice", { cut: space.cut, sliding }]} {points} data-testid="slice-plane" />
   {#if !still && depthOf(editor.sprite) > 1}
     <!-- Wide enough to take hold of; < and > do the same from the keyboard. -->
     <polygon

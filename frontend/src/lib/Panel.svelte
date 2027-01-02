@@ -39,7 +39,7 @@
   const folded = $derived(!fixed && !!panels.folded[id]);
 </script>
 
-<section class:folded data-layout={layout}>
+<section class={{ folded }} data-layout={layout}>
   <header>
     {#if fixed}
       <h2>{title}</h2>

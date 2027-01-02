@@ -562,19 +562,23 @@
     <!-- The frames themselves, one per column. Everything below lines up with
          these, which is the whole point of the arrangement. -->
     {#each frames as _, i (i)}
-      {@const mark = marks("frame", i)}
+      {const mark = $derived(marks("frame", i))}
       <!-- The whole thumbnail is the drag: the browser picks it up, draws it
            under the cursor and cancels on Escape, and the click inside it still
            selects the frame, because that is what `draggable` is for. -->
       <div
-        class="frame"
-        class:on={i === editor.frame}
-        class:playing={editor.playing && i === playFrame}
-        class:linked={linked === i}
-        class:turned={turning.marked.includes(i)}
-        class:lifted={mark.lifted}
-        class:dropbefore={mark.before}
-        class:dropafter={mark.after}
+        class={[
+          "frame",
+          {
+            on: i === editor.frame,
+            playing: editor.playing && i === playFrame,
+            linked: linked === i,
+            turned: turning.marked.includes(i),
+            lifted: mark.lifted,
+            dropbefore: mark.before,
+            dropafter: mark.after,
+          },
+        ]}
         style:grid-column={i + 2}
         draggable={frames.length > 1}
         oncontextmenu={(e) => frameMenu(e, i)}
@@ -622,11 +626,10 @@
       </button>
       {#if tracksOpen}
         {#each tracks as t, r (pathKey(t.path))}
-          {@const row = 3 + r}
-          {@const name = t.path.at(-1)}
+          {const row = $derived(3 + r)}
+          {const name = $derived(t.path.at(-1))}
           <div
-            class="name track"
-            class:on={pathKey(t.path) === pathKey(editor.path)}
+            class={["name track", { on: pathKey(t.path) === pathKey(editor.path) }]}
             style:grid-row={row}
             style:padding-left={`${0.4 + t.depth * 0.6}rem`}
             title={t.path.join("/")}
@@ -640,11 +643,9 @@
                  rule the canvas draws by, asked for this column. A number only
                  when it is not the column's own frame — a hold, a shorter
                  strip, a run in another order. -->
-            {@const f = t.node ? frameOf(t.path, t.node, i, stepOf(i)) : 0}
+            {const f = $derived(t.node ? frameOf(t.path, t.node, i, stepOf(i)) : 0)}
             <button
-              class="cel"
-              class:on={i === editor.frame}
-              class:hidden={!!editor.hidden[pathKey(t.path)]}
+              class={["cel", { on: i === editor.frame, hidden: !!editor.hidden[pathKey(t.path)] }]}
               style:grid-column={i + 2}
               style:grid-row={row}
               title={(t.borrowed ? `${name} borrows another sprite` : `${name}, frame ${f + 1}`) +
@@ -672,15 +673,14 @@
     {/if}
 
     {#each lanes as [name, list], lane (name)}
-      {@const run = runOf(name, list)}
-      {@const row = laneRows[lane]}
-      {@const playing = editor.animation === name && editor.playing}
-      {@const numbered = !ascending(run)}
+      {const run = $derived(runOf(name, list))}
+      {const row = $derived(laneRows[lane])}
+      {const playing = $derived(editor.animation === name && editor.playing)}
+      {const numbered = $derived(!ascending(run))}
       <!-- The name, in the gutter: it stays put while the frames scroll, and a
            long one does not have to fit inside a three-frame bar. -->
       <div
-        class="name"
-        class:on={editor.animation === name}
+        class={["name", { on: editor.animation === name }]}
         style:grid-row={row}
         oncontextmenu={(e) => laneMenu(e, name, list)}
         role="presentation"
@@ -707,13 +707,17 @@
       </div>
 
       {#each frames as _, i (i)}
-        {@const at = run.filter((f) => f === i)}
-        {@const held = at.length > 1}
+        {const at = $derived(run.filter((f) => f === i))}
+        {const held = $derived(at.length > 1)}
         <button
-          class="cell"
-          class:in={at.length > 0}
-          class:head={playing && playFrame === i}
-          class:sweeping={sweep?.name === name && sweep.moved}
+          class={[
+            "cell",
+            {
+              in: at.length > 0,
+              head: playing && playFrame === i,
+              sweeping: sweep?.name === name && sweep.moved,
+            },
+          ]}
           style:grid-column={i + 2}
           style:grid-row={row}
           aria-label={at.length
@@ -746,13 +750,17 @@
              frames, this answers in what order. -->
         <div class="seq" style:grid-row={row + 1} role="list">
           {#each list as f, j (j)}
-            {@const mark = marks("step", j, name)}
+            {const mark = $derived(marks("step", j, name))}
             <button
-              class="step"
-              class:lifted={mark.lifted}
-              class:dropbefore={mark.before}
-              class:dropafter={mark.after}
-              class:head={playing && editor.playhead % list.length === j}
+              class={[
+                "step",
+                {
+                  lifted: mark.lifted,
+                  dropbefore: mark.before,
+                  dropafter: mark.after,
+                  head: playing && editor.playhead % list.length === j,
+                },
+              ]}
               title={`Step ${j + 1}, frame ${f + 1} — drag to reorder`}
               draggable="true"
               ondragstart={(e) => liftStep(e, name, j)}

@@ -89,7 +89,7 @@
       onchange={(id) => setPlane({ smooth: Number(id) })}
     />
 
-    <span class="cost" class:none={!under?.added.length} data-testid="cost">
+    <span class={["cost", { none: !under?.added.length }]} data-testid="cost">
       {#if !perspective.at}
         point at the art
       {:else if !under}

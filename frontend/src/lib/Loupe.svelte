@@ -232,8 +232,7 @@
         <Minus size={11} />
       </button>
       <span
-        class="chip"
-        class:capped
+        class={["chip", { capped }]}
         title={capped ? `×${want} does not fit this window` : "The size it is drawn at"}
       >
         ×{zoom}

@@ -182,7 +182,7 @@
         <ChevronRight size={14} />
       </IconButton>
     </div>
-    <div class="cut" class:off={!!noCut}>
+    <div class={["cut", { off: !!noCut }]}>
       <CutIcon size={13} /> <span class="word">Cross-section</span>
       <SegmentedControl
         label="Cross-section"
@@ -220,8 +220,7 @@
         </IconButton>
       </div>
       <label
-        class="clear"
-        class:off={!!flat}
+        class={["clear", { off: !!flat }]}
         title={flat ?? "How see-through whatever covers the selected part is, in 3D"}
       >
         <span class="first">Transparency</span>
@@ -241,7 +240,7 @@
       </label>
     {:else}
       <button
-        class:on={editor.neighbours && !noBeside()}
+        class={{ on: editor.neighbours && !noBeside() }}
         aria-label={`Adjacent ${word}s`}
         aria-pressed={editor.neighbours && !noBeside()}
         disabled={!!noBeside()}
@@ -252,7 +251,7 @@
         <Layers size={13} /> <span class="word">Adjacent {word}s</span>
       </button>
       <button
-        class:on={through}
+        class={{ on: through }}
         aria-label="Select through"
         aria-pressed={through}
         disabled={!!noThrough()}
@@ -266,7 +265,7 @@
   <!-- At the far end, and growing to the left, so that nothing shifts under the pointer. -->
   <div class="guides">
     <button
-      class:on={marks.shown && marks.list.length}
+      class={{ on: marks.shown && marks.list.length }}
       aria-label="Marks"
       aria-pressed={marks.shown && !!marks.list.length}
       disabled={!marks.list.length}
@@ -291,7 +290,7 @@
       {/if}
       <span class="title" title="Draws a mirrored copy on the other half (S)">Mirror</span>
       {#each halvesOf(mirrorNode()) as halves (halves)}
-        {@const { label, icon: Icon } = HALVES[halves]}
+        {const { label, icon: Icon } = $derived(HALVES[halves])}
         <IconButton
           size="sm"
           {label}

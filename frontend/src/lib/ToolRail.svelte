@@ -95,11 +95,11 @@
   {#each TOOL_GROUPS as group, i (i)}
     {#if i}<div class="sep"></div>{/if}
     {#each group as t (t.id)}
-      {@const Icon = ICONS[t.id]}
-      {@const through = t.id === "select" && editor.through && onSlices()}
-      {@const other = !!t.other && !!editor.other[t.id]}
-      {@const now = toolNow(t)}
-      {@const size = brushSize(t.id)}
+      {const Icon = $derived(ICONS[t.id])}
+      {const through = $derived(t.id === "select" && editor.through && onSlices())}
+      {const other = $derived(!!t.other && !!editor.other[t.id])}
+      {const now = $derived(toolNow(t))}
+      {const size = $derived(brushSize(t.id))}
       <IconButton
         pill
         label={t.label}
@@ -123,7 +123,7 @@
         {#if size > 1}<span class="size">{size}</span>{/if}
         <!-- The shortcut, on the button. Ten icons in a rail is past the point
              where a tooltip is discovery: the letter is how these get learned. -->
-        <span class="key" class:lit={editor.tool === t.id}>{now.key}</span>
+        <span class={["key", { lit: editor.tool === t.id }]}>{now.key}</span>
       </IconButton>
     {/each}
   {/each}
@@ -138,7 +138,7 @@
     onclick={toggleMirror}
   >
     <Mirror size={18} />
-    <span class="key" class:lit={halvesNow().length > 0}>s</span>
+    <span class={["key", { lit: halvesNow().length > 0 }]}>s</span>
   </IconButton>
 
   <div class="sep"></div>

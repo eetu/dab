@@ -629,17 +629,17 @@
     red by looking.
   -->
   <div
-    class="grid"
-    class:peek={peek.on}
+    class={["grid", { peek: peek.on }]}
     bind:this={list}
     role="listbox"
     aria-label="Palette"
     tabindex="-1"
   >
     <button
-      class="cell transparent"
-      class:on={editor.ink === TRANSPARENT}
-      class:second={editor.ink2 === TRANSPARENT}
+      class={[
+        "cell transparent",
+        { on: editor.ink === TRANSPARENT, second: editor.ink2 === TRANSPARENT },
+      ]}
       role="option"
       aria-selected={editor.ink === TRANSPARENT}
       onclick={(e) => {
@@ -659,19 +659,23 @@
     </button>
 
     {#each entries as [ch, base], i (ch)}
-      {@const hex = shown(ch)}
-      {@const apart = changed.has(ch)}
+      {const hex = $derived(shown(ch))}
+      {const apart = $derived(changed.has(ch))}
       <button
         data-swatch={ch}
-        class="cell"
-        class:on={editor.ink === ch}
-        class:second={editor.ink2 === ch}
-        class:in-run={inRun.has(ch)}
-        class:unused={unused.has(ch)}
-        class:clash={clashes.has(ch)}
-        class:sheer={alphaOf(hex) < 255}
-        class:lifted={drag?.ch === ch}
-        class:over={drag && drag.ch !== ch && drag.over === i}
+        class={[
+          "cell",
+          {
+            on: editor.ink === ch,
+            second: editor.ink2 === ch,
+            "in-run": inRun.has(ch),
+            unused: unused.has(ch),
+            clash: clashes.has(ch),
+            sheer: alphaOf(hex) < 255,
+            lifted: drag?.ch === ch,
+            over: drag && drag.ch !== ch && drag.over === i,
+          },
+        ]}
         role="option"
         aria-selected={editor.ink === ch}
         style:--fill={hex}
@@ -694,14 +698,14 @@
         aria-label={`Colour ${ch}, ${hex}${apart ? ` in ${look}` : ""}`}
       >
         {#if apart}{@render under(base)}{/if}
-        <span class="tag" class:dark={light(hex)}>{ch}</span>
+        <span class={["tag", { dark: light(hex) }]}>{ch}</span>
       </button>
     {/each}
   </div>
 
   {#if look}
     <!-- What the variant alone has: whether it is drawn on, and the colours only it knows. -->
-    <div class="alone" class:on={decalsNow()}>
+    <div class={["alone", { on: decalsNow() }]}>
       <label title="Draw decals, such as rust or lettering, that only this variant has (D)">
         <input
           type="checkbox"
@@ -726,10 +730,10 @@
       <div class="grid" role="listbox" aria-label={`Colours only ${look} has`} tabindex="-1">
         {#each extra as { ch, hex } (ch)}
           <button
-            class="cell"
-            class:on={editor.ink === ch}
-            class:second={editor.ink2 === ch}
-            class:sheer={alphaOf(hex) < 255}
+            class={[
+              "cell",
+              { on: editor.ink === ch, second: editor.ink2 === ch, sheer: alphaOf(hex) < 255 },
+            ]}
             role="option"
             aria-selected={editor.ink === ch}
             style:--fill={hex}
@@ -743,7 +747,7 @@
             aria-label={`Colour ${ch}, ${hex}, only in ${look}`}
             data-own={ch}
           >
-            <span class="tag" class:dark={light(hex)}>{ch}</span>
+            <span class={["tag", { dark: light(hex) }]}>{ch}</span>
           </button>
         {/each}
       </div>
@@ -763,8 +767,7 @@
        first. One of these rather than one per entry: you have already said which colour you meant. -->
   <div class="hand">
     <button
-      class="inks"
-      class:swapped={editor.second}
+      class={["inks", { swapped: editor.second }]}
       onclick={swapInks}
       aria-label={`Swap the colours: ${nameOf(editor.ink)}, and ${nameOf(editor.ink2)} with ⌘`}
       title={SWAP}
@@ -773,8 +776,8 @@
       <span class="ink" style:--fill={hexOf(editor.ink)}></span>
     </button>
     {#if current}
-      {@const [ch, base] = current}
-      {@const hex = shown(ch)}
+      {const [ch, base] = $derived(current)}
+      {const hex = $derived(shown(ch))}
       <div class="now">
         {#if renaming === ch}
           <!-- svelte-ignore a11y_autofocus -->
@@ -802,9 +805,7 @@
           }}
         />
         <button
-          class="edit"
-          class:sheer={alphaOf(hex) < 255}
-          class:peek={peek.on}
+          class={["edit", { sheer: alphaOf(hex) < 255, peek: peek.on }]}
           style:--fill={hex}
           title={`Edit ${ch}${look ? ` in ${look}` : ""}`}
           aria-label={`Edit colour ${ch}`}
@@ -829,7 +830,7 @@
     {/if}
   </div>
   {#if current}
-    {@const [ch, base] = current}
+    {const [ch, base] = $derived(current)}
     {#if look && ch in node.palette}
       <label class="own" title={`Off: the palette's colour, ${base}`}>
         <input
@@ -885,7 +886,7 @@
 
 <!-- The palette's own colour, at the edge of the variant's. -->
 {#snippet under(base: string)}
-  <span class="base" class:sheer={alphaOf(base) < 255} style:--base={base}></span>
+  <span class={["base", { sheer: alphaOf(base) < 255 }]} style:--base={base}></span>
 {/snippet}
 
 <!-- The palette file picker, opened from the palette's menu. -->
@@ -911,9 +912,9 @@
 
 <!-- One look of the sprite: a press anywhere on it shows it, and its name is typed over in place. -->
 {#snippet chip(c: Chip)}
-  <li class="chip" class:on={c.on} oncontextmenu={c.menu}>
+  <li class={["chip", { on: c.on }]} oncontextmenu={c.menu}>
     {#if c.rename && naming === c.label}
-      {@const rename = c.rename}
+      {const rename = $derived(c.rename)}
       <span class="swatch" style:background={c.fill}></span>
       <!-- svelte-ignore a11y_autofocus -->
       <input
@@ -981,7 +982,7 @@
     })}
     {#each rows as row (row.kind === "cycle" ? `cycle ${row.cycle.name}` : row.name)}
       {#if row.kind === "cycle"}
-        {@const c = row.cycle}
+        {const c = $derived(row.cycle)}
         {@render chip({
           label: c.name,
           says: `Show cycle ${c.name}`,
@@ -993,7 +994,7 @@
           phases: c.phases.length,
         })}
       {:else}
-        {@const name = row.name}
+        {const name = $derived(row.name)}
         {@render chip({
           label: name,
           says: `Show variant ${name}`,

@@ -110,10 +110,12 @@
       </svg>
       {#each ends as { side, x, y, near } (side)}
         <button
-          class:solid={SOLID.includes(side)}
-          class:on={side === marked}
-          class:catching={!flat && side === marked}
-          class:far={near < -0.1}
+          class={{
+            solid: SOLID.includes(side),
+            on: side === marked,
+            catching: !flat && side === marked,
+            far: near < -0.1,
+          }}
           aria-label={nameOf(side)}
           aria-pressed={flat && side === editor.side}
           title={hintOf(side)}

@@ -89,7 +89,7 @@
   {#snippet footer()}
     <span class="gap"></span>
     <button onclick={onclose}>Cancel</button>
-    <button class="go" class:danger={losing} disabled={!ready} onclick={create}>
+    <button class={["go", { danger: losing }]} disabled={!ready} onclick={create}>
       {losing ? "Discard and create" : "Create"}
     </button>
   {/snippet}

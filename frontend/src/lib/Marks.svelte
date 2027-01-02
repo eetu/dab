@@ -34,11 +34,11 @@
 
 {#snippet drawn(cells: Cell[], cross: boolean)}
   {#if cross}
-    {@const d = across(cells[0])}
+    {const d = $derived(across(cells[0]))}
     <path class="halo faint" {d} />
     <path class="faint" {d} />
   {/if}
-  {@const d = edge(cells)}
+  {const d = $derived(edge(cells))}
   <path class="halo" {d} />
   <path {d} />
 {/snippet}

@@ -179,7 +179,7 @@
     <span class="was">was {node.w}×{node.h}</span>
   </div>
 
-  <div class="stage backdrop" class:draggable={changed && (grows || crops)}>
+  <div class={["stage backdrop", { draggable: changed && (grows || crops) }]}>
     <!-- The guides are DOM rather than drawn: one unit on that canvas is one
            sprite pixel, so a stroked line would be as thick as the art. -->
     <div class="frame" style:width={`${view.w * scale}px`} style:height={`${view.h * scale}px`}>
@@ -192,8 +192,8 @@
         onpointerup={up}
         onpointercancel={up}
       ></canvas>
-      <div class="guide v" class:on={onMidX} style:left={`${(-view.x + w / 2) * scale}px`}></div>
-      <div class="guide h" class:on={onMidY} style:top={`${(-view.y + h / 2) * scale}px`}></div>
+      <div class={["guide v", { on: onMidX }]} style:left={`${(-view.x + w / 2) * scale}px`}></div>
+      <div class={["guide h", { on: onMidY }]} style:top={`${(-view.y + h / 2) * scale}px`}></div>
     </div>
   </div>
 

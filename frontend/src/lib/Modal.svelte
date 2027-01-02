@@ -60,8 +60,7 @@
     oncontextmenu={(e) => e.preventDefault()}
   ></div>
   <div
-    class="box"
-    class:wide
+    class={["box", { wide }]}
     role="dialog"
     aria-modal="true"
     aria-label={title}
