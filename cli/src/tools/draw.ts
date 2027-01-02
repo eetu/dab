@@ -4,6 +4,7 @@ import {
   floodPoints,
   linePoints,
   rectPoints,
+  samePoints,
   setPixels,
   type SpriteBody,
   TRANSPARENT,
@@ -111,7 +112,7 @@ export function registerDraw(server: McpServer, store: Store) {
       description:
         "Draw a shape on one frame with one character, as the editor's tools do: a line from " +
         "(x0,y0) to (x1,y1), a rect or an ellipse inside that box (filled or outline), or a fill " +
-        "of the 4-connected area of one character at (x0,y0).",
+        "of the 4-connected area of one character at (x0,y0), or with `all` of every cell of it.",
       inputSchema: {
         file: arg.file,
         version: arg.version,
@@ -123,6 +124,10 @@ export function registerDraw(server: McpServer, store: Store) {
         x1: z.number().int().optional(),
         y1: z.number().int().optional(),
         filled: z.boolean().optional().describe("rect and ellipse: fill the inside; default false"),
+        all: z
+          .boolean()
+          .optional()
+          .describe("fill: every cell of that character on the frame, connected or not"),
         ch,
         mirror: arg.mirror,
         variant: arg.variant,
@@ -211,10 +216,11 @@ function shape(
     x1?: number;
     y1?: number;
     filled?: boolean;
+    all?: boolean;
   },
 ): [number, number][] {
   if (a.shape === "fill") {
-    const pts = floodPoints(rows, a.x0, a.y0);
+    const pts = (a.all ? samePoints : floodPoints)(rows, a.x0, a.y0);
     if (!pts.length) fail(`(${a.x0},${a.y0}) is off the grid; a fill starts inside it`);
     return pts;
   }

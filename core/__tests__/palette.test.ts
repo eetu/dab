@@ -12,6 +12,7 @@ import {
   readPaletteFile,
   removeColour,
   renameChar,
+  replaceColour,
   setMaterial,
   toJson,
   unusedChars,
@@ -32,6 +33,26 @@ describe("palette", () => {
     const out = removeColour(sprite(["AB.", "BA."], { A: "#000000", B: "#ffffff" }), "B");
     expect(out.frames[0]).toEqual(["A..", ".A."]);
     expect(out.palette).toEqual({ A: "#000000" });
+  });
+
+  test("a colour is replaced on every frame, slice and decal, and stays in the palette", () => {
+    const s = {
+      ...sprite(["AB."], { A: "#000000", B: "#ffffff" }),
+      slices: [{ frames: [["BB."]] }],
+      variants: { old: { B: "#333333" } },
+      decals: { old: [["B.."]] },
+    };
+    const out = replaceColour(s, "B", "A");
+    expect([out.frames, out.slices?.[0].frames, out.decals?.old]).toEqual([
+      [["AA."]],
+      [["AA."]],
+      [["A.."]],
+    ]);
+    expect([out.palette, out.variants]).toEqual([s.palette, s.variants]);
+    expect(replaceColour(s, "A", ".").frames).toEqual([[".B."]]);
+    // Refused: a colour that is not there to draw with, and one that nothing is drawn in.
+    expect(replaceColour(s, "B", "Z")).toBe(s);
+    expect(replaceColour(out, "B", "A")).toBe(out);
   });
 
   test("renaming a character rewrites every pixel that used it", () => {

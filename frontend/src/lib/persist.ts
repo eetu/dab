@@ -285,6 +285,10 @@ export type Prefs = {
   grid?: boolean;
   tile?: boolean;
   fps?: number;
+  brush?: Record<string, number>;
+  other?: Record<string, boolean>;
+  pixelPerfect?: boolean;
+  rightDraws?: boolean;
   backdrop?: string;
   theme?: "auto" | "dark" | "light";
   /** The help dialog opens itself once, on a first visit. */

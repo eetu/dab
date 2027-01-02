@@ -49,6 +49,7 @@
     matchingChars,
     movePaletteChar,
     nodeName,
+    onSlices,
     ownColours,
     paletteElsewhere,
     pickOwn,
@@ -64,6 +65,7 @@
     renameChar,
     renameCycle,
     renameVariant,
+    replaceColour,
     reverseCycle,
     selectColour,
     setColour,
@@ -306,6 +308,22 @@
     disabled: editor.ink2 === ch,
     run: take,
   });
+  /** Draw the whole colour in the one in hand, or in the second where it is the one in hand. */
+  function replaceItem(ch: string): MenuItem {
+    const to = editor.ink === ch ? editor.ink2 : editor.ink;
+    const why = unused.has(ch)
+      ? "nothing is drawn in it"
+      : to === ch || !(to in node.palette)
+        ? "select another colour first"
+        : null;
+    return {
+      label: why ? "Replace with…" : `Replace with ${to}`,
+      hint: why ?? "every frame" + (onSlices() ? " and layer" : ""),
+      swatch: why ? undefined : hexOf(to),
+      disabled: !!why,
+      run: () => replaceColour(ch, to),
+    };
+  }
   /** A colour in hand, as it is painted. */
   const hexOf = (ch: string) =>
     (ch === TRANSPARENT ? null : cellColour(node, ch, look)) ?? "transparent";
@@ -456,6 +474,7 @@
         disabled: !cellsOf(ch),
         run: () => selectColour(ch),
       },
+      replaceItem(ch),
       cycleItem(ch),
       ...(send.length
         ? [

@@ -11,6 +11,7 @@ import {
   refreshCycles,
   removeColour as removeColourFrom,
   renameChar as renameCharIn,
+  replaceColour as replaceColourIn,
   setColour as setColourIn,
   setMaterial as setMaterialIn,
   type SpriteBody,
@@ -75,6 +76,21 @@ export function removeColour(ch: string) {
   commitColours((n) => refreshCycles(removeColourFrom(n, ch), cyclesOf(n)));
   dropInks((gone) => gone === ch);
 }
+
+/** Draw every pixel of `ch` in `to` instead, on every frame and slice, decals too. */
+export function replaceColour(ch: string, to: string) {
+  const node = nodeAt(editor.sprite, bodyPath()) ?? activeNode();
+  if (blocked()) return;
+  if (replaceColourIn(node, ch, to) === node) {
+    editor.status = `nothing is drawn in ${ch}`;
+    editor.statusBad = true;
+    return;
+  }
+  commitColours((n) => replaceColourIn(n, ch, to));
+  editor.status = `${ch} replaced with ${to}`;
+  editor.statusBad = false;
+}
+
 /** Set a colour. `fresh` opens the undo entry; a picker drag streams the rest
  *  through it live, so a sweep across a hundred hues is ONE edit — the same
  *  rule a paint stroke follows, and what stops one drag flushing the stack. */

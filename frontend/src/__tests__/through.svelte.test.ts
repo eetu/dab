@@ -274,7 +274,7 @@ test("M selects on this slice, ⇧M through every one, and the button in the rai
   const shown = () => [button().querySelector(".key")!.textContent, button().title.split("\n")[0]];
   const says = "Select: takes a box of pixels, to move, copy or delete";
   expect(shown()).toEqual([
-    "⇧m",
+    "⇧M",
     "Select through: takes a box of pixels, to move, copy or delete, on every layer (⇧M)",
   ]);
   const icon = button().querySelector("svg")!.innerHTML;
@@ -282,7 +282,7 @@ test("M selects on this slice, ⇧M through every one, and the button in the rai
   press("m");
   await sleep(20);
   expect([editor.tool, editor.through, selection.cells.size]).toEqual(["select", false, 6]);
-  expect(shown()).toEqual(["m", `${says} (M)`]);
+  expect(shown()).toEqual(["M", `${says} (M)`]);
   expect(button().querySelector("svg")!.innerHTML).not.toBe(icon);
   nudgeSelection(-1, 0);
   expect(row(1)).toEqual(["...AA...", ...PILLARS.slice(1)]);
@@ -360,14 +360,16 @@ test("< and > step the slices, the selection kept, and stop at the ends", async 
 test("under the canvas is what else the tool in hand does", async () => {
   const more = () => host.querySelector('[data-testid="more"]')?.textContent?.trim();
   expect(more()).toBe(
-    "Select: M this layer only · ⇧ adds · ⌥ painted cells only · drag the selection moves the pixels",
+    "Select through: M this layer only · ⇧ adds · ⌥ painted cells only · drag the selection moves the pixels",
   );
   setTool("pencil");
   await sleep(20);
-  expect(more()).toBe("Pencil: ⌘ second colour · X swaps the two");
-  setTool("eraser");
+  expect(more()).toBe(
+    "Pencil: [ ] brush size · ⇧ straight line from the last point · ⌘ second colour",
+  );
+  setTool("rect", true);
   await sleep(20);
-  expect(more()).toBe(undefined);
+  expect(more()).toBe("Filled rect: R outline · ⇧ square · ⌘ second colour");
 });
 
 test("seen in 3D, the selection is a box one slice thick, or through them all", async () => {

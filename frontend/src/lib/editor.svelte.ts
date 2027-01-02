@@ -65,15 +65,23 @@ export {
   stepSlice,
 } from "./editor/document.svelte";
 export {
+  beginStroke,
+  brushSize,
+  drawShape,
   fillAt,
   fillPreview,
+  lastEnd,
   paint,
   pickAt,
   selectHere,
+  setBrush,
   setTool,
+  stepBrush,
   strokePoints,
+  strokeTo,
   toggleThrough,
   toolMore,
+  toolNow,
 } from "./editor/drawing.svelte";
 export { exportImage, type ExportKind, exportPlan } from "./editor/export.svelte";
 export { addFrame, duplicateFrame, moveFrame, removeFrame } from "./editor/frames.svelte";
@@ -127,6 +135,7 @@ export {
   removeColour,
   removeUnusedColours,
   renameChar,
+  replaceColour,
   setColour,
   setMaterial,
   unusedNow,

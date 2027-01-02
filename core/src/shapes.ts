@@ -49,6 +49,10 @@ export function rectPoints(
   return pts;
 }
 
+/** How far past the middle of its outermost cells an ellipse reaches, in cells. At none, each end is a
+ *  single cell or is missing; at much more, a circle 3 across is a square. */
+const REACH = 0.24;
+
 /** Midpoint ellipse inscribed in the dragged box, so a square drag is a circle. */
 export function ellipsePoints(
   x0: number,
@@ -63,8 +67,8 @@ export function ellipsePoints(
   const yb = Math.max(y0, y1);
   const cx = (xa + xb) / 2;
   const cy = (ya + yb) / 2;
-  const rx = (xb - xa) / 2 + 0.001;
-  const ry = (yb - ya) / 2 + 0.001;
+  const rx = (xb - xa) / 2 + REACH;
+  const ry = (yb - ya) / 2 + REACH;
   const pts: [number, number][] = [];
   for (let y = ya; y <= yb; y++) {
     for (let x = xa; x <= xb; x++) {
@@ -85,6 +89,73 @@ function insideRing(x: number, y: number, cx: number, cy: number, rx: number, ry
     return nx * nx + ny * ny <= 1;
   };
   return inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1);
+}
+
+type At = { x: number; y: number };
+
+/** Where a drag ends for its box to be a square: the longer side is both, the way it was dragged. */
+export function squareTo(from: At, to: At): At {
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  const side = Math.max(Math.abs(dx), Math.abs(dy));
+  return { x: from.x + (dx < 0 ? -side : side), y: from.y + (dy < 0 ? -side : side) };
+}
+
+/** Where a line ends for it to be level, upright or at 45°, whichever it is nearest to. */
+export function straightTo(from: At, to: At): At {
+  const [dx, dy] = [Math.abs(to.x - from.x), Math.abs(to.y - from.y)];
+  if (dx > 2 * dy) return { x: to.x, y: from.y };
+  if (dy > 2 * dx) return { x: from.x, y: to.y };
+  return squareTo(from, to);
+}
+
+/** Where a brush `size` cells across begins, from the cell it is put on: an even one has its odd cell
+ *  after it. */
+export const brushStart = (size: number): number => -Math.floor((size - 1) / 2);
+
+/** A line of cells drawn with a square brush `size` cells across, each cell once. */
+export function brushPoints(points: [number, number][], size: number): [number, number][] {
+  if (size <= 1) return points;
+  const start = brushStart(size);
+  const seen = new Set<string>();
+  const out: [number, number][] = [];
+  for (const [px, py] of points) {
+    for (let y = py + start; y < py + start + size; y++) {
+      for (let x = px + start; x < px + start + size; x++) {
+        const key = `${x},${y}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push([x, y]);
+      }
+    }
+  }
+  return out;
+}
+
+/** A freehand line without the cells that make an L of a diagonal step: what pixel editors call
+ *  pixel-perfect. `points` go cell to cell. */
+export function withoutCorners(points: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < points.length; i++) {
+    const [was, at, next] = [out.at(-1), points[i], points[i + 1]];
+    const corner =
+      was &&
+      next &&
+      Math.abs(was[0] - next[0]) === 1 &&
+      Math.abs(was[1] - next[1]) === 1 &&
+      (at[0] === was[0] || at[1] === was[1]) &&
+      (at[0] === next[0] || at[1] === next[1]);
+    if (!corner) out.push(at);
+  }
+  return out;
+}
+
+/** Every cell like the one at a seed, connected to it or not. */
+export function samePoints(frame: string[], x: number, y: number): [number, number][] {
+  const ch = frame[y]?.[x];
+  if (ch === undefined) return [];
+  return frame.flatMap((row, j) =>
+    [...row].flatMap((c, i): [number, number][] => (c === ch ? [[i, j]] : [])),
+  );
 }
 
 /** 4-connected flood fill from a seed, bounded by the frame. */

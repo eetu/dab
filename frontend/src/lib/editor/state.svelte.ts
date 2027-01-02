@@ -17,10 +17,21 @@ export type Tool =
 /** What another key or press does with a tool in hand: `["⇧", "adds"]`. */
 export type More = [press: string, does: string];
 
-export type ToolEntry = { id: Tool; label: string; key: string; hint: string; more?: More[] };
+export type ToolEntry = {
+  id: Tool;
+  label: string;
+  key: string;
+  hint: string;
+  more?: More[];
+  /** The tool's other way, on ⇧ and its key: what the tool is called then and does, and the two ways
+   *  in a word, the tool's own first. */
+  other?: { label: string; hint: string; words: [own: string, other: string] };
+};
 
 /** What draws with one of the two colours in hand. */
 const SECOND: More = ["⌘", "second colour"];
+const SIZE: More = ["[ ]", "brush size"];
+const JOIN: More = ["⇧", "straight line from the last point"];
 
 /** The rail, group by group: what takes hold of what is drawn, what draws, shapes, guides. `key` is the
  *  single-press shortcut, as in nib. `hint` follows the label and a colon, so it starts with what the
@@ -55,15 +66,26 @@ export const TOOL_GROUPS: ToolEntry[][] = [
       label: "Pencil",
       key: "b",
       hint: "draws with the selected colour",
-      more: [SECOND, ["X", "swaps the two"]],
+      more: [SIZE, JOIN, SECOND],
     },
-    { id: "eraser", label: "Eraser", key: "e", hint: "makes pixels transparent" },
+    {
+      id: "eraser",
+      label: "Eraser",
+      key: "e",
+      hint: "makes pixels transparent",
+      more: [SIZE, JOIN],
+    },
     {
       id: "fill",
       label: "Fill",
       key: "g",
       hint: "colours a connected area with the selected colour",
-      more: [SECOND, ["hold G", "fills, then goes back to the last tool"]],
+      more: [SECOND, ["hold G", "for one fill"]],
+      other: {
+        label: "Fill everywhere",
+        hint: "colours every pixel of the colour you click, connected or not",
+        words: ["connected pixels", "every pixel of the colour"],
+      },
     },
     {
       id: "picker",
@@ -77,20 +99,36 @@ export const TOOL_GROUPS: ToolEntry[][] = [
     },
   ],
   [
-    { id: "line", label: "Line", key: "l", hint: "draws a straight line", more: [SECOND] },
+    {
+      id: "line",
+      label: "Line",
+      key: "l",
+      hint: "draws a straight line",
+      more: [SIZE, ["⇧", "level, upright or 45°"], SECOND],
+    },
     {
       id: "rect",
       label: "Rect",
       key: "r",
       hint: "draws a rectangle",
-      more: [["⇧", "filled"], SECOND],
+      more: [["⇧", "square"], SECOND],
+      other: {
+        label: "Filled rect",
+        hint: "draws a filled rectangle",
+        words: ["outline", "filled"],
+      },
     },
     {
       id: "ellipse",
       label: "Ellipse",
       key: "o",
       hint: "draws an ellipse",
-      more: [["⇧", "filled"], SECOND],
+      more: [["⇧", "circle"], SECOND],
+      other: {
+        label: "Filled ellipse",
+        hint: "draws a filled ellipse",
+        words: ["outline", "filled"],
+      },
     },
   ],
   [
@@ -114,6 +152,10 @@ export const SELECTING: readonly Tool[] = ["select", "move"];
 
 /** The tools that draw with a colour in hand. */
 export const DRAWING: readonly Tool[] = ["pencil", "fill", "line", "rect", "ellipse"];
+
+/** How wide each tool that has a size draws, in cells. */
+export type Brush = { pencil: number; eraser: number; line: number };
+export const WIDEST = 16;
 
 export type Mirrors = Record<string, { on: boolean; over: Halves[] }>;
 
@@ -163,6 +205,13 @@ export const editor = $state({
    *  over the canvas. */
   ink2: TRANSPARENT,
   second: false,
+  brush: { pencil: 1, eraser: 1, line: 1 } as Brush,
+  /** The tools set to their other way. */
+  other: {} as Partial<Record<Tool, boolean>>,
+  /** Freehand lines a cell wide go without the corner cells of their diagonal steps. */
+  pixelPerfect: false,
+  /** The right button draws with the second colour, rather than opening the menu. */
+  rightDraws: false,
   grid: true,
   /** Draw the stage wrapped 3×3 around itself, so the seams of a tile show
    *  while they are being drawn. A desk pref, like the grid. */
