@@ -1,7 +1,7 @@
 import { liftPart, type SpriteFile } from "dab-core";
 import { describe, expect, test } from "vitest";
 
-import { call, disk, edit, PAL, put } from "./client";
+import { call, disk, edit, PAL, put, store } from "./client";
 
 describe("palette", () => {
   const sign = { name: "sign", w: 2, h: 1, palette: PAL, frames: [["AB"]] };
@@ -209,5 +209,55 @@ describe("posed renders", () => {
     expect(both.text).toContain(
       "2. car.json frame 0: 4×2, x 6–9, posed for the picture: door moved 1,-1",
     );
+  });
+});
+
+describe("outline and shade", () => {
+  const palette = { ...PAL, K: "#000000", L: "#ffffff", D: "#333333" };
+  const hull = {
+    ...{ name: "hull", w: 5, h: 5, palette },
+    frames: [[".....", ".AAA.", ".ABA.", ".AAA.", "....."]],
+  };
+
+  test("make a shaded hull with a line round it, in one batch", async () => {
+    await put("hull", hull);
+    const { version } = await store.load("hull");
+    const ops = [
+      { tool: "shade", args: { frame: 0, bands: "LAD", chars: "A" } },
+      { tool: "outline", args: { frame: 0, ch: "K" } },
+    ];
+    const done = await call("batch", { file: "hull", version, ops });
+    expect(done.error).toBe(false);
+    expect((await disk("hull")).frames[0]).toEqual([".KKK.", "KLLLK", "KABAK", "KDDDK", ".KKK."]);
+  });
+
+  test("draw on the other half too, and only on what they are about", async () => {
+    await put("hull", hull);
+    const mirror = ["left-right"];
+    const shaded = { frame: 0, bands: "D", chars: "A", x: 0, w: 2, mirror };
+    await edit("shade", "hull", shaded);
+    expect((await disk("hull")).frames[0][2]).toBe(".DBD.");
+    await edit("outline", "hull", { frame: 0, ch: "K", side: "inside", x: 0, w: 2, mirror });
+    expect((await disk("hull")).frames[0]).toEqual([".....", ".KAK.", ".KBK.", ".KAK.", "....."]);
+  });
+
+  test("say so where there is nothing to draw, or some of it is off the grid", async () => {
+    await put("hull", { ...hull, w: 1, h: 1, frames: [["A"]] });
+    const line = { frame: 0, ch: "K" };
+    const refused = async (tool: string, args: object) =>
+      (await edit(tool, "hull", args as never)).text;
+    expect(await refused("outline", line)).toContain("no empty cell beside it on the 1×1 grid");
+    expect(await refused("outline", { ...line, chars: "B" })).toContain("nothing in B on frame 0");
+    expect(await refused("shade", { frame: 0, bands: "LD", chars: "B" })).toContain("nothing in B");
+    expect(await refused("shade", { frame: 0, bands: "LD", widths: [1] })).toContain(
+      "2 bands and 1",
+    );
+    expect(await refused("shade", { frame: 0, bands: "LZ" })).toContain(`"Z" is not in`);
+    await put("hull", { ...hull, w: 2, h: 1, frames: [["AB"]] });
+    expect(await refused("outline", { ...line, chars: "A" })).toContain(
+      "`over` over what is beside it",
+    );
+    await put("hull", { ...hull, w: 2, h: 1, frames: [["A."]] });
+    expect((await edit("outline", "hull", line)).text).toContain("3 cells were off the 2×1");
   });
 });

@@ -67,6 +67,7 @@ export {
 } from "./decals.ts";
 export * from "./flatten.ts";
 export * from "./folders.ts";
+export * from "./form.ts";
 export * from "./format.ts";
 export * from "./frames.ts";
 export * from "./geometry.ts";
