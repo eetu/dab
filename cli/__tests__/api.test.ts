@@ -126,18 +126,25 @@ describe("the files API", () => {
     expect((await fetch(`${base}/files/sign.json`)).status).toBe(404);
   });
 
-  test("answers only a request addressed to this machine", async () => {
-    const status = await new Promise<number>((done) => {
+  const ask = (headers: Record<string, string>) =>
+    new Promise<number>((done) => {
       const port = (server.address() as AddressInfo).port;
-      request(
-        { host: "127.0.0.1", port, path: "/files", headers: { host: "evil.example" } },
-        (r) => {
-          r.resume();
-          done(r.statusCode!);
-        },
-      ).end();
+      request({ host: "127.0.0.1", port, path: "/files", headers }, (r) => {
+        r.resume();
+        done(r.statusCode!);
+      }).end();
     });
-    expect(status).toBe(403);
+
+  test("answers only a request addressed to this machine", async () => {
+    expect(await ask({ host: "evil.example" })).toBe(403);
+  });
+
+  // A dev server with `cors: true` lets every site read what is answered.
+  test("answers a page of this machine, and no other site's", async () => {
+    for (const origin of ["http://localhost:5190", "https://app.localhost", "http://[::1]:5190"])
+      expect(await ask({ origin }), origin).toBe(200);
+    for (const origin of ["https://evil.example", "http://localhost.evil.example", "null"])
+      expect(await ask({ origin }), origin).toBe(403);
   });
 
   /** The change feed, as a tab listens to it: `until` reads on until `want` has been said, and

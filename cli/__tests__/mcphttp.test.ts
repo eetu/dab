@@ -31,6 +31,13 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
+test("a page of another site gets no answer", async () => {
+  const client = new Client({ name: "test", version: "0" });
+  const requestInit = { headers: { origin: "https://evil.example" } };
+  const transport = new StreamableHTTPClientTransport(url, { requestInit });
+  await expect(client.connect(transport)).rejects.toThrow("only on this machine");
+});
+
 test("the tools answer over HTTP, and write through the same store", async () => {
   const client = new Client({ name: "test", version: "0" });
   await client.connect(new StreamableHTTPClientTransport(url));

@@ -63,7 +63,7 @@ async function handle(
     return next ? next() : send(res, 404, { error: "not found" });
   }
   // The API writes files: it answers this machine, and only under a name for
-  // it, so neither the LAN (`vite --host`) nor a rebinding page can reach it.
+  // it, so neither the LAN (`vite --host`) nor another site's page can reach it.
   if (!local(req)) return send(res, 403, { error: "dab's files answer only on this machine" });
   const meant = url.searchParams.get("root");
   if (meant !== null && meant !== store.root) {
@@ -217,14 +217,24 @@ function precondition(req: IncomingMessage): string | null {
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
-/** A request from this machine, addressed to it by name: what everything
- *  here that can write a file answers, and nothing else. */
+/** Whether `host`, with a port or without, is a name for this machine. */
+function here(host: string): boolean {
+  const name = host.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
+  return name === "localhost" || name.endsWith(".localhost") || LOOPBACK.has(name);
+}
+
+/** A request from this machine, addressed to it by name, and from no other
+ *  site's page: what everything here that can write a file answers, and
+ *  nothing else. */
 export function local(req: IncomingMessage): boolean {
   if (!LOOPBACK.has(req.socket.remoteAddress ?? "")) return false;
   // Over https Vite speaks HTTP/2, which says the host as `:authority`.
-  const said = req.headers.host ?? (req.headers[":authority"] as string | undefined) ?? "";
-  const host = said.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
-  return host === "localhost" || host.endsWith(".localhost") || LOOPBACK.has(host);
+  if (!here(req.headers.host ?? (req.headers[":authority"] as string | undefined) ?? ""))
+    return false;
+  // A browser says whose page asks. Its own rules would keep the answer from
+  // another site, but a dev server with `cors: true` waives them.
+  const { origin } = req.headers;
+  return origin === undefined || here(origin.replace(/^https?:\/\//, ""));
 }
 
 async function body(req: IncomingMessage): Promise<string> {
