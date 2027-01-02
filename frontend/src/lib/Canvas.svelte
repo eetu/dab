@@ -14,11 +14,15 @@
   // Cut open in 3D, a sprite has its stage laid on the cut by one CSS matrix, so what is drawn over
   // the art, and every tool, is at that angle too. A press beside the cut turns the sprite.
   import {
+    addLine,
     cellColour,
     cutAs,
     depthOf,
     gridAt,
+    groupBox,
+    levelOf,
     type Line,
+    nodeAt,
     rowsIn,
     shapePoints,
     type SpriteBody,
@@ -124,11 +128,12 @@
     turning,
     undoEdit,
     wipeMarks,
+    withLineAt,
   } from "./editor.svelte";
   import { twoFingers, zoomAndPan } from "./gestures";
   import Loupe from "./Loupe.svelte";
   import Marks from "./Marks.svelte";
-  import { type MenuItem, openMenu, typing } from "./menu.svelte";
+  import { lineAimed, type MenuItem, openMenu, typing } from "./menu.svelte";
   import { openMirror } from "./mirror.svelte";
   import MirrorLines from "./MirrorLines.svelte";
   import { panels, toggleLoupe } from "./panels.svelte";
@@ -258,9 +263,42 @@
    *  frame being edited. */
   const surfaceFrame = $derived(shownFrame(activeNode()));
 
+  /** The row or column that the menu's item is about. */
+  const aimed = $derived(lineAimed());
+  const opens = $derived(aimed?.into === undefined ? null : { ...aimed, into: aimed.into });
+  /** What is on the stage: the sprite, or as it would be with the line that the menu would put in. */
+  const art = $derived.by((): SpriteBody => {
+    if (!opens) return sprite;
+    const next = withLineAt(opens.line, opens.into, opens.copy ? opens.of : undefined);
+    return (levelOf(editor.path) === null ? next : nodeAt(next, editor.path)) ?? sprite;
+  });
+  /** Rows of the node in hand, as they would be then. */
+  const opened = (rows: string[]): string[] => {
+    if (!opens) return rows;
+    const body = { name: "", w: node.w, h: node.h, palette: {}, frames: [rows] };
+    return addLine(body, opens.line, opens.into, opens.copy ? opens.of : undefined).frames[0];
+  };
+  /** The stage's own size, which is the box's but for that line. */
+  const size = $derived(levelOf(editor.path) === null ? groupBox(art, resolvePart) : art);
+  /** That line and the one the pointer was on, as boxes on the stage. */
+  const lines = $derived.by(() => {
+    if (!aimed) return [];
+    const { line, of, into, gone } = aimed;
+    const across = line === "row";
+    const box = (n: number, kind: string) => ({
+      kind,
+      x: origin.x + (across ? 0 : n),
+      y: origin.y + (across ? n : 0),
+      w: across ? node.w : 1,
+      h: across ? 1 : node.h,
+    });
+    if (into === undefined) return [box(of, gone ? "gone" : "")];
+    return [box(into <= of ? of + 1 : of, ""), box(into, "new")];
+  });
+
   /** The whole of what there is to draw, where it stands. */
   const stand = $derived(
-    standing(sprite, 0, {
+    standing(art, 0, {
       // The active node walks the run while playing; every other part sits on the
       // frame it was put on, or follows this one — the same rule as when stopped.
       frameOf: (path: string[], n: SpriteBody) => frameOf(pathOf(path), n, surfaceFrame),
@@ -827,13 +865,26 @@
     const items = (line: Line, [before, after]: [string, string]): MenuItem[] => {
       const n = line === "row" ? at.y : at.x;
       return [
-        { label: `Add a ${line} ${before}`, run: () => addLineAt(line, n) },
-        { label: `Add a ${line} ${after}`, run: () => addLineAt(line, n + 1) },
-        { label: `Duplicate the ${line}`, run: () => addLineAt(line, n + 1, n) },
+        {
+          label: `Add a ${line} ${before}`,
+          aim: { line, of: n, into: n },
+          run: () => addLineAt(line, n),
+        },
+        {
+          label: `Add a ${line} ${after}`,
+          aim: { line, of: n, into: n + 1 },
+          run: () => addLineAt(line, n + 1),
+        },
+        {
+          label: `Duplicate the ${line}`,
+          aim: { line, of: n, into: n + 1, copy: true },
+          run: () => addLineAt(line, n + 1, n),
+        },
         {
           label: `Remove the ${line}`,
           danger: true,
           disabled: (line === "row" ? node.h : node.w) < 2,
+          aim: { line, of: n, gone: true },
           run: () => removeLineAt(line, n),
         },
       ];
@@ -1065,8 +1116,8 @@
   $effect(() => {
     const el = canvas;
     if (!el) return;
-    el.width = box.w;
-    el.height = box.h;
+    el.width = size.w;
+    el.height = size.h;
     const g = el.getContext("2d");
     if (!g) return;
 
@@ -1106,12 +1157,12 @@
     // lightbox does it — a ghost in the art's own colours can be read as the
     // art, which after Duplicate it is. Both are the painter's business:
     // setting globalAlpha around the call did nothing, since paintRows sets it.
-    if (prev) paintRows(g, prev, node, origin.x, origin.y, variant, "ghost", 0.45);
-    if (rest) paintRows(g, rest, node, origin.x, origin.y, variant, "dim");
+    if (prev) paintRows(g, opened(prev), node, origin.x, origin.y, variant, "ghost", 0.45);
+    if (rest) paintRows(g, opened(rest), node, origin.x, origin.y, variant, "dim");
     if (beside.before)
-      paintRows(g, beside.before, node, origin.x, origin.y, variant, "ghost", 0.45);
+      paintRows(g, opened(beside.before), node, origin.x, origin.y, variant, "ghost", 0.45);
     if (beside.after)
-      paintRows(g, beside.after, node, origin.x, origin.y, variant, "ghostNext", 0.45);
+      paintRows(g, opened(beside.after), node, origin.x, origin.y, variant, "ghostNext", 0.45);
     paintShown(g, shown, -box.x, -box.y, variant, (path) =>
       pathKey(pathOf(path)) === pathKey(editor.path) ? held : panels.underlay,
     );
@@ -1174,7 +1225,7 @@
         images.map(([x, y]) => ({ x: origin.x + x, y: origin.y + y })),
       );
     const sel = selection.cells;
-    if (sel.size && drawable) {
+    if (sel.size && drawable && !opens) {
       tint(
         flashOn ? "rgba(255,255,255,0.5)" : "rgba(255,255,255,0.15)",
         [...sel.keys()].map((k) => {
@@ -1192,18 +1243,18 @@
   $effect(() => {
     const el = tiles;
     if (!el || !editor.tile) return;
-    el.width = box.w * 3;
-    el.height = box.h * 3;
+    el.width = size.w * 3;
+    el.height = size.h * 3;
     const g = el.getContext("2d");
     if (!g) return;
-    const art = shownOn(stand, slice, shownVariant());
+    const all = shownOn(stand, slice, shownVariant());
     g.clearRect(0, 0, el.width, el.height);
     // Not the middle: the stage is drawn there, and a copy under it would show
     // through every see-through colour and every dimmed part.
     for (let j = 0; j < 3; j++) {
       for (let i = 0; i < 3; i++) {
         if (i !== 1 || j !== 1)
-          paintShown(g, art, i * box.w - box.x, j * box.h - box.y, shownVariant());
+          paintShown(g, all, i * size.w - box.x, j * size.h - box.y, shownVariant());
       }
     }
   });
@@ -1305,11 +1356,11 @@
     class:backdrop={!lay}
     class:laid={!!lay}
     class:away={!!space.view && !lay}
-    style:width={`${box.w * px}px`}
-    style:height={`${box.h * px}px`}
+    style:width={`${size.w * px}px`}
+    style:height={`${size.h * px}px`}
     style:transform={lay
       ? `translate(${lay.tx}px, ${lay.ty}px) matrix(${lay.a}, ${lay.b}, ${lay.c}, ${lay.d}, ${lay.e * px}, ${lay.f * px})`
-      : `translate(-50%, -50%) translate(${viewport.tx}px, ${viewport.ty}px)`}
+      : `translate(-50%, -50%) translate(${viewport.tx + ((size.w - box.w) * px) / 2}px, ${viewport.ty + ((size.h - box.h) * px) / 2}px)`}
     style:--cell={`${px}px`}
     class:grid={editor.grid && px >= 6 && !editor.playing}
   >
@@ -1319,7 +1370,7 @@
       <canvas bind:this={tiles} class="tiles" data-testid="tiles"></canvas>
     {/if}
     <canvas bind:this={canvas} data-testid="canvas"></canvas>
-    {#each editor.playing ? [] : ghosts as g (g.key)}
+    {#each editor.playing || opens ? [] : ghosts as g (g.key)}
       <!-- A part with nothing drawn in it yet. Faint, and never over the art:
            by definition there is none of its own there to hide. -->
       <div
@@ -1341,11 +1392,11 @@
         class:borrowed
         style:left={`${origin.x * px}px`}
         style:top={`${origin.y * px}px`}
-        style:width={`${node.w * px}px`}
-        style:height={`${node.h * px}px`}
+        style:width={`${(node.w + (opens?.line === "column" ? 1 : 0)) * px}px`}
+        style:height={`${(node.h + (opens?.line === "row" ? 1 : 0)) * px}px`}
       ></div>
     {/if}
-    {#each editor.playing ? [] : company as c (c.key)}
+    {#each editor.playing || opens ? [] : company as c (c.key)}
       <div
         class="node"
         class:borrowed={c.borrowed}
@@ -1364,7 +1415,7 @@
         style:height={`${aim.part.h * px}px`}
       ></div>
     {/if}
-    {#if hasSelection() && drawable}
+    {#if hasSelection() && drawable && !opens}
       <!-- The extent, as a marching outline. Sits outside the cells by a hair so
            it never hides the edge pixels it is describing. -->
       <div
@@ -1376,8 +1427,19 @@
         style:height={`${(selection.y1 - selection.y0 + 1) * px}px`}
       ></div>
     {/if}
-    <MirrorLines {box} />
-    <Marks {box} next={nextMark} />
+    {#if !opens}
+      <MirrorLines {box} />
+      <Marks {box} next={nextMark} />
+    {/if}
+    {#each lines as l (l.kind)}
+      <div
+        class="line {l.kind}"
+        style:left={`${l.x * px}px`}
+        style:top={`${l.y * px}px`}
+        style:width={`${l.w * px}px`}
+        style:height={`${l.h * px}px`}
+      ></div>
+    {/each}
     {#if pointed}
       <svg
         class="pointed"
@@ -1531,6 +1593,24 @@
      colour is already busy saying which node is active. */
   .node.borrowed {
     outline: 1px dashed rgb(var(--aid) / 0.75);
+  }
+  /* A row or a column the menu is about: the one pointed at, one that would be put in, greyed as it is
+     not there yet, and one that would go. */
+  .line {
+    position: absolute;
+    pointer-events: none;
+    outline: 2px solid rgb(var(--aid) / 0.9);
+    background: rgb(var(--aid) / 0.25);
+  }
+  .line.new {
+    outline: 1px dashed rgb(128 128 128);
+    background:
+      repeating-linear-gradient(45deg, rgb(128 128 128 / 0.55) 0 4px, transparent 4px 8px),
+      rgb(128 128 128 / 0.4);
+  }
+  .line.gone {
+    outline-color: var(--halo-error);
+    background: color-mix(in srgb, var(--halo-error) 35%, transparent);
   }
   /* What a click would take: tinted as a shape under the pointer is. */
   .node.aim {

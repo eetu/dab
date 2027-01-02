@@ -127,7 +127,8 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   would let renaming break what a consumer holds. The front's own name is `front`, so that
   `moveSlice` and `removeSlice` can take the sprite's own grid as any other (`slicesOf`, `madeOf`).
 - **A row or a column goes in or out of everything at once** (`addLine`, `removeLine`): every frame,
-  slice and decal, the parts past it moving on.
+  slice and decal, the parts past it moving on. The menu item pointed at says which (`MenuItem.aim`), and
+  the stage is then the sprite as it would be (`art`, `withLineAt`), the rest of it where it was.
 - **One solid, three ways to cut a file.** `recutSlices` cuts the slices anew along another axis
   without moving a voxel; `stackSlices` only says which way the slices as drawn go. Where a cut's
   cells lie in the box is `cuts.ts` alone, which `voxelsOf` reads too. A slice's name goes with the

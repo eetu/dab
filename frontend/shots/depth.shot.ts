@@ -82,6 +82,14 @@ test("the list of layers: one in hand, one carried to another place, from across
   const lines = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
   lines.find((el) => el.textContent!.includes("Rows and columns"))!.click();
   await rig.shot("64-layers-rows");
+  const point = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((el) => el.textContent!.includes(label))!
+      .dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+  for (const label of ["Duplicate the row", "Add a column before", "Remove the column"]) {
+    point(label);
+    await rig.shot(`64-layers-${label.split(" ").join("-").toLowerCase()}`);
+  }
   closeMenu();
   await rig.click('[aria-label="Sides"] [aria-label=Top]');
   hurry();

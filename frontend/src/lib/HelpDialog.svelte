@@ -77,7 +77,8 @@
       <h3>Rows and columns</h3>
       <p>
         Right-click a cell and choose <em>Rows and columns…</em> to add, duplicate or remove the row or
-        the column of that cell. It goes through every frame and layer, and parts past it move along.
+        the column of that cell. The canvas shows what each item would do as you point at it. It goes
+        through every frame and layer, and parts past it move along.
       </p>
       <h3>Sides and 3D</h3>
       <p>

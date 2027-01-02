@@ -43,7 +43,8 @@ Notable changes to `@anarkisti/dab`. The format follows
 - **Layers are dragged into another order** in the sprite's list, the front one among them, which can
   now be named and removed too. A layer's menu duplicates it or adds an empty one on either side.
 - **Rows and columns…** in the canvas's right-click menu adds an empty row above or below the cell, or
-  a column before or after it, duplicates one or takes one out, on every layer and frame.
+  a column before or after it, duplicates one or takes one out, on every layer and frame. Point at an item to see it on the canvas
+  first: the line it is about, and in grey the new one where it would go.
 - Over MCP, `slice` has `move`, an empty slice with `blank`, and takes 0 for the sprite's own grid;
   `transform` adds and removes rows and columns. In core: `moveSlice`, `addLine`, `removeLine`, and
   `front`, the name of a sprite's own grid, in the file.

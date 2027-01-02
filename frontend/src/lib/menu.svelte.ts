@@ -9,6 +9,20 @@
 // only one can be on screen at a time, and it has to be able to sit outside the
 // panel it was opened from without being clipped by it.
 
+import type { Line } from "dab-core";
+
+/** A row or a column an item is about, as the canvas shows it while the item is pointed at: line `of`,
+ *  and what becomes of it. */
+export type LineAim = {
+  line: Line;
+  of: number;
+  /** A line goes in before this one, empty or a copy of `of`. */
+  into?: number;
+  copy?: boolean;
+  /** Line `of` goes. */
+  gone?: boolean;
+};
+
 export type MenuItem =
   | {
       kind?: "item";
@@ -19,6 +33,7 @@ export type MenuItem =
       swatch?: string;
       danger?: boolean;
       disabled?: boolean;
+      aim?: LineAim;
       run: () => void;
     }
   | { kind: "separator" };
@@ -31,7 +46,15 @@ export const menu = $state({
    *  name. Without it a menu of four verbs says nothing about its subject. */
   title: "",
   items: [] as MenuItem[],
+  /** Which item is pointed at, or has the keys. */
+  at: 0,
 });
+
+/** What the item pointed at would do to a row or a column. */
+export function lineAimed(): LineAim | null {
+  const item = menu.items[menu.at];
+  return item && item.kind !== "separator" && !item.disabled ? (item.aim ?? null) : null;
+}
 
 /** Whether an event target is somewhere a person types. Text fields keep the
  *  BROWSER's menu — paste and spellcheck live there — and that exception has to
@@ -59,6 +82,7 @@ export function openMenu(e: MouseEvent, title: string, items: MenuItem[]): void 
   menu.y = e.clientY;
   menu.title = title;
   menu.items = items;
+  menu.at = items.findIndex((item) => item.kind !== "separator" && !item.disabled);
   menu.open = true;
 }
 

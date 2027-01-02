@@ -2,7 +2,7 @@
 // is looked at, put in another order by hand; and the rows and columns of them all.
 import { type SpriteFile, toJson } from "dab-core";
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
 
 import App from "../App.svelte";
 import {
@@ -189,6 +189,86 @@ test("a row and a column go in and out of every layer", () => {
   removeLineAt("column", 0);
   removeLineAt("row", 1);
   expect(toJson(asFiled())).toBe(BOX);
+});
+
+test("the canvas shows what the menu would do to a row or a column before it does", async () => {
+  editor.neighbours = false;
+  onTestFinished(() => void (editor.neighbours = true));
+  const canvas = host.querySelector<HTMLCanvasElement>('[data-testid="canvas"]')!;
+  const stage = canvas.parentElement!;
+  /** The green of each cell, by which the letters differ, and -1 for an empty one. */
+  const cells = () => {
+    flushSync();
+    const { width: w, height: h } = canvas;
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, w, h);
+    return Array.from({ length: h }, (_, y) =>
+      Array.from({ length: w }, (_, x) => {
+        const i = (y * w + x) * 4;
+        return data[i + 3] ? data[i + 1] : -1;
+      }),
+    );
+  };
+  const corner = () => {
+    const { left, top } = canvas.getBoundingClientRect();
+    return [Math.round(left), Math.round(top)];
+  };
+  const lines = () =>
+    [...stage.querySelectorAll<HTMLElement>(".line")].map((el) => {
+      const at = (v: string) => Math.round(Number.parseFloat(v) / cell);
+      const { left, top, width, height } = el.style;
+      const kind = ["new", "gone"].find((k) => el.classList.contains(k)) ?? "";
+      return [kind, at(left), at(top), at(width), at(height)];
+    });
+  const box = canvas.getBoundingClientRect();
+  const cell = box.width / 3;
+  canvas.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      ...{ bubbles: true, cancelable: true },
+      ...{ clientX: box.left + cell * 1.5, clientY: box.top + cell * 1.5 },
+    }),
+  );
+  const item = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
+      el.textContent!.includes(label),
+    )!;
+  flushSync();
+  const was = cells();
+  expect(lines()).toEqual([]);
+  item("Rows and columns").click();
+  await sleep(30);
+
+  const point = (label: string) =>
+    item(label).dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+  const [top, low] = was;
+  const at = corner();
+  const none = [-1, -1, -1];
+  point("Add a row above");
+  expect([cells(), lines()]).toEqual([
+    [top, none, low],
+    [
+      ["", 0, 2, 3, 1],
+      ["new", 0, 1, 3, 1],
+    ],
+  ]);
+  point("Add a row below");
+  expect([cells(), lines()[0]]).toEqual([
+    [top, low, none],
+    ["", 0, 1, 3, 1],
+  ]);
+  expect(corner(), "the rest stays where it is").toEqual(at);
+  point("Duplicate the row");
+  expect(cells()).toEqual([top, low, low]);
+  point("Add a column before");
+  expect([cells(), lines()[1]]).toEqual([
+    was.map(([a, b, c]) => [a, -1, b, c]),
+    ["new", 1, 0, 1, 2],
+  ]);
+  point("Remove the column");
+  expect([cells(), lines()]).toEqual([was, [["gone", 1, 0, 1, 2]]]);
+
+  point("Add a row above");
+  closeMenu();
+  expect([cells(), lines(), history.undo]).toEqual([was, [], 0]);
 });
 
 test("seen from the top a row is a layer, put in without a name and taken out with its own", () => {

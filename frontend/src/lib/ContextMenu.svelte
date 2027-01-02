@@ -17,7 +17,8 @@
   const y = $derived(menu.y + h + PAD > vh ? Math.max(PAD, menu.y - h) : menu.y);
 
   // Opening moves focus into the menu, which is what makes Escape and the arrow
-  // keys work without a global key handler fighting the editor's own.
+  // keys work without a global key handler fighting the editor's own. The pointer takes the focus
+  // along, so one item is lit whichever of the two picks it.
   $effect(() => {
     if (!menu.open) return;
     queueMicrotask(() => box?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
@@ -82,6 +83,8 @@
           class:danger={item.danger}
           disabled={item.disabled}
           onclick={() => pick(item)}
+          onfocus={() => (menu.at = i)}
+          onpointerenter={(e) => e.currentTarget.focus()}
         >
           {#if item.swatch}<span class="chip" style:background={item.swatch}></span>{/if}
           <span class="label">{item.label}</span>

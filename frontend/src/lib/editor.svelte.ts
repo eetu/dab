@@ -151,6 +151,7 @@ export {
   setPartFlip,
   spriteFromPart,
   usePartInstead,
+  withLineAt,
 } from "./editor/parts.svelte";
 export {
   beginPerspective,

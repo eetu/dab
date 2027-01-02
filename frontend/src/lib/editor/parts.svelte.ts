@@ -367,6 +367,13 @@ export function padNode(path: readonly string[], l: number, t: number, r: number
   commit(next, part ? undefined : shiftMarks(l, t, levelOf(path)));
 }
 
+/** The node whose rows and columns are in hand: every slice's are the sprite's. */
+const lined = () => (sliceOf(editor.path) === null ? editor.path : []);
+
+/** The sprite as it would be with a row or a column put in, for the canvas to show before it is. */
+export const withLineAt = (line: Line, at: number, like?: number) =>
+  withNode(editor.sprite, lined(), (n) => addLine(n, line, at, like));
+
 /** A row or a column put in before line `at` of the node in hand, empty or a copy of line `like`. */
 export const addLineAt = (line: Line, at: number, like?: number) =>
   reline(line, at, true, (n) => addLine(n, line, at, like));
@@ -378,7 +385,7 @@ export const removeLineAt = (line: Line, at: number) =>
 function reline(line: Line, at: number, added: boolean, fn: (n: SpriteBody) => SpriteBody) {
   if (blocked()) return;
   clearSelection();
-  const path = sliceOf(editor.path) === null ? editor.path : [];
+  const path = lined();
   const node = nodeAt(editor.sprite, path);
   if (!node || fn(node) === node) return;
   // Seen from another side, a line can be a layer of the file's, and takes its name with it.
