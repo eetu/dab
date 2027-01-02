@@ -42,8 +42,21 @@ test("the car from each side", async () => {
   await page.viewport(1440, 800);
   await rig.shot("60-depth-wide");
   await page.viewport(1200, 800);
+  // A resize closes a menu.
+  await rig.settle();
   await rig.click('[aria-label="Actions for car"]');
   await rig.shot("61-depth-menu");
+  const choose = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((el) => el.textContent!.includes(label))!
+      .click();
+  choose("Layer direction");
+  await rig.shot("61-depth-menu-direction");
+  closeMenu();
+  await rig.click('[aria-label="Actions for car"]');
+  choose("Set this view as");
+  await rig.shot("61-depth-menu-view");
+  closeMenu();
 });
 
 test("the list of layers: one in hand, one carried to another place, from across, and the menus", async () => {
@@ -86,7 +99,7 @@ test("the list of layers: one in hand, one carried to another place, from across
     [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
       .find((el) => el.textContent!.includes(label))!
       .dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
-  for (const label of ["Duplicate the row", "Add a column before", "Remove the column"]) {
+  for (const label of ["Duplicate row", "Insert column left", "Remove column"]) {
     point(label);
     await rig.shot(`64-layers-${label.split(" ").join("-").toLowerCase()}`);
   }

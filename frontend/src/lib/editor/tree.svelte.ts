@@ -103,7 +103,7 @@ export function offSlice(): string | null {
   const at = stageSlice();
   const name = (n: number) => `${sliceWord()} ${n}`;
   if (at === ownSlice(on)) return null;
-  return `${editor.path.join("/")} is drawn on ${name(ownSlice(on))}, and this is ${name(at)}`;
+  return `${editor.path.join("/")} is on ${name(ownSlice(on))}, and you are on ${name(at)}: go there to draw on it`;
 }
 
 /** The path of the grid that the canvas has under the parts: a level's, a slice's or the sprite's. */
@@ -172,8 +172,12 @@ export const knownPart = (name: string): SpriteFile | null => {
 };
 
 /** Why a sprite, the open one unless said, cannot be drawn on from another side, or null. */
-export const unturnable = (sprite: SpriteFile = editor.sprite): string | null =>
-  uncuttable(sprite, knownPart);
+export const unturnable = (sprite: SpriteFile = editor.sprite): string | null => {
+  const why = uncuttable(sprite, knownPart);
+  // Of a sprite in depth, core speaks of its levels there, which a person knows as its sizes.
+  const sizes = sprite.levels?.length && (depthOf(sprite) > 1 || sprite.stack);
+  return why && sizes ? "its other sizes are drawn from this side only" : why;
+};
 
 /** The frame a node shows: the active one follows the frame strip, the rest sit
  *  where they were put. Clamped, because a part's strip is its own length. */

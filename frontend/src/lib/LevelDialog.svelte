@@ -55,7 +55,7 @@
   }
 </script>
 
-<Modal {open} title="Another size" {onclose} onconfirm={create}>
+<Modal {open} title="Add a size" {onclose} onconfirm={create}>
   <div class="fields">
     <label class="field">
       <span>Name</span>

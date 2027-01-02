@@ -19,9 +19,12 @@
     ["⌥↑ / ⌥↓ (⇧ ×10)", "Move the part deeper · nearer"],
     ["P / N", "Play · onion skin"],
     ["T / ⇧T", "Turn to the next side · to the opposite side"],
-    ["⇧N", "Show the layers before and after"],
+    ["⇧N", "Onion skin for layers: show the ones before and after"],
     ["M / ⇧M", "Select on this layer · Select through: on every layer"],
-    ["X", "Mirror"],
+    ["⌘-click", "Draw with the second colour. On a swatch, choose it"],
+    ["X", "Swap the two colours"],
+    ["Hold a tool's key", "Use that tool, then go back to the last one"],
+    ["S", "Mirror"],
     ["C (hold)", "Compare the variant with the palette"],
     ["D", "Draw only in the variant shown"],
     ["⇧K / ⌥K", "Hide the marks · clear them, or bring them back"],
@@ -85,8 +88,13 @@
         The axes in the corner of the canvas turn the sprite. Click an end to draw on that side, or
         drag the axes to see the sprite in 3D. Let go near a side and the sprite snaps to it. From
         another side you draw on a section, which goes across the layers. Turning changes only what
-        you see: the layers stay as the file has them. To store them from another side, choose
-        <em>Cut the layers from the top</em> in the sprite's ⋯ menu.
+        you see: the layers stay as the file has them.
+      </p>
+      <p>
+        Two items in the sprite's ⋯ menu change the file. <em>Set this view as…</em> is for a sprite
+        drawn from the wrong side: call what you see the top, and the sprite turns to match.
+        <em>Layer direction…</em> restacks the layers front to back, top to bottom or right to left, and
+        the sprite looks the same.
       </p>
       <p>
         The 3D panel on the right shows the whole sprite while you draw on a side. Drag the picture
@@ -117,11 +125,16 @@
       </p>
       <h3>Mirror</h3>
       <p>
-        Press X to draw a mirrored copy on the other half. The row above the canvas sets which
+        Press S to draw a mirrored copy on the other half. The row above the canvas sets which
         halves are mirrored and counts the cells that differ; click the count to select them, or
         <em>Copy a half…</em> to make the halves alike.
       </p>
-      <h3>Colours</h3>
+      <h3>Two colours</h3>
+      <p>
+        Hold ⌘ (Ctrl on Windows and Linux) to draw with a second colour. ⌘-click a swatch to choose
+        it; until you do, it is transparent, so ⌘ erases. X swaps the two.
+      </p>
+      <h3>Variants and colours</h3>
       <p>
         A variant recolours the sprite without redrawing it. While a variant is shown, the palette
         shows and edits the variant's colours. A strip at a swatch's right edge is the palette's own
@@ -141,7 +154,7 @@
       <h3>Sizes</h3>
       <p>
         A sprite can be drawn again at another size, for a subject seen near and far. Choose
-        <em>Another size…</em> in the sprite's ⋯ menu.
+        <em>Add a size…</em> in the sprite's ⋯ menu.
       </p>
       <h3>Perspective</h3>
       <p>

@@ -9,19 +9,25 @@ import {
   addLayer,
   addLineAt,
   asFiled,
+  beginTurn,
+  cancelTurn,
   editor,
   gridName,
   history,
   loadSprite,
   marks,
+  marksHere,
   markSpot,
   moveLayer,
+  padNode,
   redoEdit,
   removeLayer,
   removeLineAt,
   renameLayer,
   resetMarks,
   selectNode,
+  setTurn,
+  turning,
   turnTo,
   undoEdit,
 } from "../lib/editor.svelte";
@@ -162,12 +168,12 @@ test("the front is a layer like the rest: its menu names it, adds beside it and 
     menu.items.find(
       (i): i is Extract<typeof i, { label: string }> => i.kind !== "separator" && i.label === label,
     )!;
-  expect([menu.title, item("Move nearer").disabled, item("Remove").disabled]).toEqual([
+  expect([menu.title, item("Move up").disabled, item("Remove").disabled]).toEqual([
     "Layer 0 face",
     true,
     false,
   ]);
-  item("Add an empty one in front").run();
+  item("Add an empty layer in front").run();
   expect([order(), editor.path, lit()]).toEqual([".AGM", [], 0]);
   undoEdit();
   item("Remove").run();
@@ -242,7 +248,7 @@ test("the canvas shows what the menu would do to a row or a column before it doe
   const [top, low] = was;
   const at = corner();
   const none = [-1, -1, -1];
-  point("Add a row above");
+  point("Insert row above");
   expect([cells(), lines()]).toEqual([
     [top, none, low],
     [
@@ -250,23 +256,23 @@ test("the canvas shows what the menu would do to a row or a column before it doe
       ["new", 0, 1, 3, 1],
     ],
   ]);
-  point("Add a row below");
+  point("Insert row below");
   expect([cells(), lines()[0]]).toEqual([
     [top, low, none],
     ["", 0, 1, 3, 1],
   ]);
   expect(corner(), "the rest stays where it is").toEqual(at);
-  point("Duplicate the row");
+  point("Duplicate row");
   expect(cells()).toEqual([top, low, low]);
-  point("Add a column before");
+  point("Insert column left");
   expect([cells(), lines()[1]]).toEqual([
     was.map(([a, b, c]) => [a, -1, b, c]),
     ["new", 1, 0, 1, 2],
   ]);
-  point("Remove the column");
+  point("Remove column");
   expect([cells(), lines()]).toEqual([was, [["gone", 1, 0, 1, 2]]]);
 
-  point("Add a row above");
+  point("Insert row above");
   closeMenu();
   expect([cells(), lines(), history.undo]).toEqual([was, [], 0]);
 });
@@ -350,4 +356,102 @@ test("a layer is called one wherever it is named, and the palette is the sprite'
   expect(host.textContent).not.toContain("#2");
   turnTo("top");
   expect(gridName()).toBe("section 0");
+});
+
+test("while a turn is on, the layers wait for it, and so does the whole list", () => {
+  beginTurn(true);
+  setTurn(90);
+  moveLayer(0, 2);
+  turnTo("top");
+  expect([editor.side, history.undo, editor.status]).toEqual([
+    "front",
+    0,
+    "apply or cancel the rotation first",
+  ]);
+  flushSync();
+  expect(host.querySelector(".tree")!.hasAttribute("inert")).toBe(true);
+  cancelTurn();
+  expect([turning.on, toJson(asFiled())]).toEqual([false, BOX]);
+  flushSync();
+  expect(host.querySelector(".tree")!.hasAttribute("inert")).toBe(false);
+  moveLayer(0, 2);
+  expect(order()).toBe("GMA");
+});
+
+test("from across the layers, each keeps its name as the canvas grows, shrinks or has a line more", () => {
+  const names = () => [asFiled().front, ...asFiled().slices!.map((l) => l.name)];
+  turnTo("top");
+  // The last row of the top is the front of the thing.
+  padNode([], 0, 0, 0, 1);
+  expect([order(), names()]).toEqual([".AGM", [undefined, "face", undefined, "far"]]);
+  addLineAt("column", 1);
+  expect(names()).toEqual([undefined, "face", undefined, "far"]);
+  padNode([], 0, -1, 0, -1);
+  expect([order(), names()]).toEqual(["AG", ["face", undefined]]);
+  for (let i = 0; i < 3; i++) undoEdit();
+  expect(toJson(asFiled())).toBe(BOX);
+});
+
+test("a mark on a layer taken out is on it again once that is undone", () => {
+  selectNode(["#1"]);
+  markSpot({ x: 0, y: 0 });
+  turnTo("top");
+  const at = () => marksHere()[0].cells;
+  const had = at();
+  removeLayer(1);
+  undoEdit();
+  expect(at()).toEqual(had);
+});
+
+test("what the view is called turns the sprite; the way its layers go does not", () => {
+  const pick = (label: string) => {
+    const it = menu.items.find((i) => "label" in i && i.label === label);
+    if (!it || !("run" in it)) throw new Error(`no ${label}`);
+    return it;
+  };
+  const open = () =>
+    host
+      .querySelector(".tree li")!
+      .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  open();
+  expect(pick("Layer direction…").hint).toBe("front to back");
+  pick("Layer direction…").run();
+  expect([menu.title, pick("Front to back").disabled]).toEqual(["Layers go", true]);
+  pick("Top to bottom").run();
+  expect([editor.sprite.frames[0], asFiled().stack, asFiled().frames[0]]).toEqual([
+    ["ABC", "DEF"],
+    "down",
+    ["MNO", "GHI", "ABC"],
+  ]);
+  undoEdit();
+  open();
+  pick("Set this view as…").run();
+  pick("Top").run();
+  expect([editor.side, editor.sprite.frames[0], editor.status]).toEqual([
+    "top",
+    ["ABC", "DEF"],
+    "this view is the top now",
+  ]);
+});
+
+test("pointing at a greyed item, the canvas shows nothing of the one before it", async () => {
+  loadSprite({ ...box(), h: 1, frames: [["ABC"]], slices: [{ frames: [["GHI"]] }] }, "low.json");
+  await sleep(60);
+  const canvas = host.querySelector("[data-testid=canvas]")!;
+  const b = canvas.getBoundingClientRect();
+  const at = { clientX: b.left + 4, clientY: b.top + 4, bubbles: true, cancelable: true };
+  canvas.dispatchEvent(new MouseEvent("contextmenu", at));
+  await sleep(20);
+  const rowsAndColumns = menu.items.find((i) => "label" in i && /^Rows and/.test(i.label));
+  if (rowsAndColumns && "run" in rowsAndColumns) rowsAndColumns.run();
+  await sleep(20);
+  const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  const item = (label: string) => items.find((el) => el.textContent!.trim().startsWith(label))!;
+  item("Duplicate row").dispatchEvent(new PointerEvent("pointerenter"));
+  await sleep(20);
+  expect(host.querySelectorAll(".line").length).toBe(2);
+  expect(item("Remove row").disabled).toBe(true);
+  item("Duplicate row").dispatchEvent(new PointerEvent("pointerleave"));
+  await sleep(20);
+  expect(host.querySelectorAll(".line").length).toBe(0);
 });

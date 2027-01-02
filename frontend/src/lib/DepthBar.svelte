@@ -89,19 +89,19 @@
       id: "back",
       label: "Front",
       short: "F",
-      hint: "Cut open from the front, where the canvas is, in 3D",
+      hint: "In 3D, the sprite is cut open where you draw, from the front",
     },
     {
       id: "down",
       label: "Top",
       short: "T",
-      hint: "Cut open from the top, where the canvas is, in 3D",
+      hint: "In 3D, the sprite is cut open where you draw, from the top",
     },
     {
       id: "left",
       label: "Side",
       short: "S",
-      hint: "Cut open from the side, where the canvas is, in 3D",
+      hint: "In 3D, the sprite is cut open where you draw, from the side",
     },
   ];
   /** Cut another way, the canvas turns with it, which not every sprite can. */
@@ -162,7 +162,7 @@
         <ChevronLeft size={14} />
       </IconButton>
       <output
-        title={`The ${word} you ${held ? "look at" : "draw on"}, counted from the ${editor.side}` +
+        title={`The ${word} you ${held ? "look at" : "draw on"} (0 is the ${editor.side})` +
           (beside.length ? `. Mirrored on ${beside.join(" and ")}` : "")}
       >
         {at}{#each beside as b (b)}<span class="beside">+ {b}</span>{/each} / {last}{#if name}<span
@@ -203,7 +203,9 @@
         >
           <ArrowDownLeft size={14} />
         </IconButton>
-        <output title={`${Word}s that ${held.name} ${pickedPaths().length > 1 ? "take" : "takes"}`}>
+        <output
+          title={`The ${word}s that ${held.name} ${pickedPaths().length > 1 ? "span" : "spans"}`}
+        >
           <span class="name">{held.name}</span>
           {held.takes}
         </output>
@@ -220,7 +222,7 @@
       <label
         class="clear"
         class:off={!!flat}
-        title={flat ?? "How clear what covers the selected part is in 3D"}
+        title={flat ?? "How see-through whatever covers the selected part is, in 3D"}
       >
         <span class="first">Transparency</span>
         <!-- Let go of, it gives the keys back: the arrows are the part's. -->
@@ -240,13 +242,14 @@
     {:else}
       <button
         class:on={editor.neighbours && !noBeside()}
-        aria-label={`${Word}s either side`}
+        aria-label={`Adjacent ${word}s`}
         aria-pressed={editor.neighbours && !noBeside()}
         disabled={!!noBeside()}
-        title={noBeside() ?? `Show the ${word} before in blue, the ${word} after in green (⇧N)`}
+        title={noBeside() ??
+          `Onion skin for ${word}s: the one before in blue, the one after in green (⇧N)`}
         onclick={() => (editor.neighbours = !editor.neighbours)}
       >
-        <Layers size={13} /> <span class="word">{Word}s either side</span>
+        <Layers size={13} /> <span class="word">Adjacent {word}s</span>
       </button>
       <button
         class:on={through}
@@ -286,7 +289,7 @@
       {:else if mirrored.length}
         <span class="name">alike</span>
       {/if}
-      <span class="title" title="Draws a mirrored copy on the other half (X)">Mirror</span>
+      <span class="title" title="Draws a mirrored copy on the other half (S)">Mirror</span>
       {#each halvesOf(mirrorNode()) as halves (halves)}
         {@const { label, icon: Icon } = HALVES[halves]}
         <IconButton

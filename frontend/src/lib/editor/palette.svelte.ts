@@ -15,12 +15,12 @@ import {
   setMaterial as setMaterialIn,
   type SpriteBody,
   type SpriteFile,
-  TRANSPARENT,
   unusedChars,
   withNode,
 } from "dab-core";
 
 import { commit, commitColours } from "./history.svelte";
+import { dropInks, renameInks } from "./inks";
 import { editor } from "./state.svelte";
 import { activeNode, allNodes, blocked, bodyPath, pathKey } from "./tree.svelte";
 
@@ -46,7 +46,7 @@ export function removeUnusedColours(): number {
       cyclesOf(n),
     ),
   );
-  if (dead.includes(editor.ink)) editor.ink = TRANSPARENT;
+  dropInks((ch) => dead.includes(ch));
   return dead.length;
 }
 
@@ -73,7 +73,7 @@ export function importColours(hexes: string[], from: string) {
 }
 export function removeColour(ch: string) {
   commitColours((n) => refreshCycles(removeColourFrom(n, ch), cyclesOf(n)));
-  if (editor.ink === ch) editor.ink = TRANSPARENT;
+  dropInks((gone) => gone === ch);
 }
 /** Set a colour. `fresh` opens the undo entry; a picker drag streams the rest
  *  through it live, so a sweep across a hundred hues is ONE edit — the same
@@ -115,7 +115,7 @@ export function renameChar(from: string, to: string) {
     return;
   }
   commitColours((n) => renameCharIn(n, from, to));
-  if (editor.ink === from) editor.ink = to;
+  renameInks(from, to);
 }
 
 // ---------- colours across the bundle ----------

@@ -12,6 +12,7 @@ import {
 
 import { closeMenu } from "../menu.svelte";
 import { commit, resetHistory, settle } from "./history.svelte";
+import { dropInks } from "./inks";
 import { resetMarks } from "./marks.svelte";
 import { endPerspective, perspective } from "./perspective.svelte";
 import { seenAsFiled } from "./seen";
@@ -60,6 +61,7 @@ export function loadSprite(sprite: SpriteFile, file: string | null) {
   editor.mirrors = {};
   editor.dirty = false;
   editor.ink = Object.keys(sprite.palette)[0] ?? TRANSPARENT;
+  editor.ink2 = TRANSPARENT;
   emptySelection();
   resetMarks();
   resetHistory();
@@ -122,9 +124,8 @@ export function selectNode(path: readonly string[]) {
   editor.picked = path.length && partAt(path) ? [pathKey(path)] : [];
   if (!node) return;
   editor.frame = Math.min(editor.frame, node.frames.length - 1);
-  if (editor.ink !== TRANSPARENT && !allChars(node).has(editor.ink)) {
-    editor.ink = Object.keys(node.palette)[0] ?? TRANSPARENT;
-  }
+  const has = allChars(node);
+  dropInks((ch) => !has.has(ch), Object.keys(node.palette)[0]);
 }
 
 /** Look at slice `n`, and have it in hand to draw on unless a part is, which stays in hand and where it

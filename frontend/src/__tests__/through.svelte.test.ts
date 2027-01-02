@@ -364,6 +364,9 @@ test("under the canvas is what else the tool in hand does", async () => {
   );
   setTool("pencil");
   await sleep(20);
+  expect(more()).toBe("Pencil: ⌘ second colour · X swaps the two");
+  setTool("eraser");
+  await sleep(20);
   expect(more()).toBe(undefined);
 });
 

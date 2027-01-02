@@ -47,7 +47,8 @@ export function addLayer(after = layerCount() - 1, blank = false) {
   const added = editLayers((s) => addSlice(s, after, blank), pushed(after + 1));
   if (!added) return;
   pickLayer(after + 1);
-  editor.status = `layer ${after + 1}, ${blank ? "empty" : `a copy of layer ${after}`}`;
+  // Put in before the front one, that one is layer 1 now.
+  editor.status = `added layer ${after + 1}, ${blank ? "empty" : `a copy of layer ${after < 0 ? 1 : after}`}`;
 }
 
 /** Layer `from` put where `to` is, with its parts. */

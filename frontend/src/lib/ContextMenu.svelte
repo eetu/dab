@@ -36,7 +36,17 @@
     if (!items.length) return;
     const at = items.indexOf(document.activeElement as HTMLButtonElement);
     const step = e.key === "ArrowDown" ? 1 : -1;
-    items[(at + step + items.length) % items.length].focus();
+    // With none of them lit, up is the last.
+    items[
+      at < 0 && step < 0 ? items.length - 1 : (at + step + items.length) % items.length
+    ].focus();
+  }
+
+  /** The pointer has left an item, maybe for a greyed one, which says nothing of it: none is lit, and
+   *  the menu itself has the keys. */
+  function unlight() {
+    menu.at = -1;
+    box?.focus();
   }
 
   function pick(item: Extract<(typeof menu.items)[number], { kind?: "item" }>) {
@@ -85,6 +95,7 @@
           onclick={() => pick(item)}
           onfocus={() => (menu.at = i)}
           onpointerenter={(e) => e.currentTarget.focus()}
+          onpointerleave={unlight}
         >
           {#if item.swatch}<span class="chip" style:background={item.swatch}></span>{/if}
           <span class="label">{item.label}</span>
@@ -117,6 +128,10 @@
        inside it, so there is no ancestor carrying the app's typography. */
     font-family: var(--halo-font-body);
     color: var(--halo-text-main);
+  }
+  /* It has the keys while no item is lit. */
+  .menu:focus {
+    outline: none;
   }
   .title {
     margin: 0;

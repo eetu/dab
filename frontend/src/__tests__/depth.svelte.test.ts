@@ -230,7 +230,7 @@ test("a part of its own is drawn on where its grid is, and nowhere else", async 
   await press();
   expect([history.undo, editor.status]).toEqual([
     before,
-    "door is drawn on layer 1, and this is layer 2",
+    "door is on layer 1, and you are on layer 2: go there to draw on it",
   ]);
   key("<");
   await sleep(40);

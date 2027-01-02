@@ -254,7 +254,7 @@ test("dragged, it is only looked at; a side or Escape is back to drawing", async
   expect(space.view!.scale).toBeLessThan(before[1]);
   expect(viewport.zoom, "the zoom it is drawn on at is another").toBe(before[0]);
 
-  key("x");
+  key("s");
   await sleep(40);
   expect(host.querySelectorAll('[data-testid="mirror-plane"]').length).toBe(1);
   key("Escape");
@@ -363,7 +363,7 @@ test("stepping to another slice in 3D cuts the sprite there; a press beside the 
   expect(off().disabled, "nothing to cut square on").toBe(true);
   await lookFrom(0.6, 0.45);
   expect([off().disabled, cut()]).toEqual([false, "Off"]);
-  const either = host.querySelector<HTMLButtonElement>('[aria-label="Layers either side"]')!;
+  const either = host.querySelector<HTMLButtonElement>('[aria-label="Adjacent layers"]')!;
   expect([either.disabled, either.ariaPressed], "they show square on alone").toEqual([
     true,
     "false",

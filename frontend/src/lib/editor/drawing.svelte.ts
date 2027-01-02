@@ -9,8 +9,9 @@ import {
 } from "dab-core";
 
 import { drawDecals, isUnderDecal, rowsShown, strange } from "./decals.svelte";
-import { onBothHalves } from "./halves";
+import { imagesHere, onBothHalves } from "./halves";
 import { commit } from "./history.svelte";
+import { inkNow, takeInk } from "./inks";
 import { perspective } from "./perspective.svelte";
 import { clearSelection, dropFloat, setThrough, takeUpSelect } from "./selection.svelte";
 import { editor, type More, SELECTING, type Tool, type ToolEntry } from "./state.svelte";
@@ -29,7 +30,7 @@ import {
 import { turning } from "./turn.svelte";
 
 /** What a tool paints with — the eraser is a pencil loaded with transparent. */
-const inkFor = (tool: Tool): string => (tool === "eraser" ? TRANSPARENT : editor.ink);
+const inkFor = (tool: Tool): string => (tool === "eraser" ? TRANSPARENT : inkNow());
 
 /** The pixels a drag would paint, for the live preview and for the commit. */
 export function strokePoints(
@@ -100,19 +101,31 @@ export function paint(
     editor.status = `${editor.variant} has a decal over this: D draws on the decals`;
 }
 
-/** Fill what is connected and of one colour: as it is seen where decals are drawn, so that they fill
- *  a panel of what is under them. */
+/** What Fill goes by: as it is seen where decals are drawn, so that they fill a panel of what is under
+ *  them. */
+const filling = () => (decalsNow() === null ? rowsNow() : rowsShown());
+
+/** Fill what is connected and of one colour. */
 export function fillAt(x: number, y: number) {
-  const rows = decalsNow() === null ? rowsNow() : rowsShown();
+  const rows = filling();
   const was = rows[y]?.[x];
   paint(floodPoints(rows, x, y), true, (ch) => ch === was);
+}
+
+/** What a fill there would colour, its mirror images too: nothing where that changes nothing. */
+export function fillPreview(x: number, y: number): [number, number][] {
+  const rows = filling();
+  const was = rows[y]?.[x];
+  if (was === undefined || was === inkNow()) return [];
+  const cells = floodPoints(rows, x, y);
+  return [...cells, ...imagesHere(cells).filter(([ix, iy]) => rows[iy]?.[ix] === was)];
 }
 
 /** Paint with the colour seen there. One of a variant's own paints its decals alone. */
 export function pickAt(x: number, y: number) {
   const ch = rowsShown()[y]?.[x];
   if (!ch) return;
-  editor.ink = ch;
+  takeInk(ch);
   if (ch !== TRANSPARENT && !(ch in activeNode().palette)) drawDecals(true);
 }
 

@@ -144,7 +144,22 @@ function movedMarks(
     if (level === null) return recut(side, move);
     each((m) => (m.level === level ? { ...m, cells: m.cells.map(move) } : m));
   };
-  return { go: by(go), back: by(back) };
+  // A mark on what an edit takes out goes to what is next to it, as the marks there do: so taken back,
+  // they are put where they were, unless they have been changed since.
+  const now = () => JSON.stringify([marks.list, marks.cleared]);
+  let was = { list: [] as Mark[], cleared: [] as Mark[] };
+  let made = "";
+  return {
+    go: () => {
+      was = $state.snapshot({ list: marks.list, cleared: marks.cleared });
+      by(go)();
+      made = now();
+    },
+    back: () => {
+      if (now() === made) Object.assign(marks, was);
+      else by(back)();
+    },
+  };
 }
 
 /** The same where all of it moves. */

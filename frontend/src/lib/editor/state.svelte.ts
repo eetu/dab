@@ -19,6 +19,9 @@ export type More = [press: string, does: string];
 
 export type ToolEntry = { id: Tool; label: string; key: string; hint: string; more?: More[] };
 
+/** What draws with one of the two colours in hand. */
+const SECOND: More = ["⌘", "second colour"];
+
 /** The rail, group by group: what takes hold of what is drawn, what draws, shapes, guides. `key` is the
  *  single-press shortcut, as in nib. `hint` follows the label and a colon, so it starts with what the
  *  tool does. */
@@ -47,31 +50,47 @@ export const TOOL_GROUPS: ToolEntry[][] = [
     },
   ],
   [
-    { id: "pencil", label: "Pencil", key: "b", hint: "draws with the selected colour" },
+    {
+      id: "pencil",
+      label: "Pencil",
+      key: "b",
+      hint: "draws with the selected colour",
+      more: [SECOND, ["X", "swaps the two"]],
+    },
     { id: "eraser", label: "Eraser", key: "e", hint: "makes pixels transparent" },
     {
       id: "fill",
       label: "Fill",
       key: "g",
       hint: "colours a connected area with the selected colour",
+      more: [SECOND, ["hold G", "fills, then goes back to the last tool"]],
     },
     {
       id: "picker",
       label: "Picker",
       key: "i",
       hint: "takes a colour from the canvas",
-      more: [["⌥-click", "picks with any tool"]],
+      more: [
+        ["⌥-click", "picks with any tool"],
+        ["⌘", "picks the second colour"],
+      ],
     },
   ],
   [
-    { id: "line", label: "Line", key: "l", hint: "draws a straight line" },
-    { id: "rect", label: "Rect", key: "r", hint: "draws a rectangle", more: [["⇧", "filled"]] },
+    { id: "line", label: "Line", key: "l", hint: "draws a straight line", more: [SECOND] },
+    {
+      id: "rect",
+      label: "Rect",
+      key: "r",
+      hint: "draws a rectangle",
+      more: [["⇧", "filled"], SECOND],
+    },
     {
       id: "ellipse",
       label: "Ellipse",
       key: "o",
       hint: "draws an ellipse",
-      more: [["⇧", "filled"]],
+      more: [["⇧", "filled"], SECOND],
     },
   ],
   [
@@ -92,6 +111,9 @@ export const TOOLS = TOOL_GROUPS.flat();
 
 /** The tools a selection lives under. */
 export const SELECTING: readonly Tool[] = ["select", "move"];
+
+/** The tools that draw with a colour in hand. */
+export const DRAWING: readonly Tool[] = ["pencil", "fill", "line", "rect", "ellipse"];
 
 export type Mirrors = Record<string, { on: boolean; over: Halves[] }>;
 
@@ -137,6 +159,10 @@ export const editor = $state({
   tool: "pencil" as Tool,
   /** Palette character the pencil paints; `.` means transparent. */
   ink: TRANSPARENT,
+  /** The second colour in hand, and whether it is the one that draws: for as long as ⌘ is held
+   *  over the canvas. */
+  ink2: TRANSPARENT,
+  second: false,
   grid: true,
   /** Draw the stage wrapped 3×3 around itself, so the seams of a tile show
    *  while they are being drawn. A desk pref, like the grid. */

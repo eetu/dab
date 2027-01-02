@@ -420,7 +420,8 @@ export function registerEdit(server: McpServer, store: Store) {
           `${label} has no slice ${n}; ${count ? `its slices: 0–${count}` : "it has its own grid alone, 0"}`;
         if (a.op === "add") {
           const after = a.after ?? count;
-          return changedOr(s, addSlice(s, after, a.blank), none(after));
+          if (after > count) fail(none(after));
+          return addSlice(s, after, a.blank);
         }
         if (a.op === "stack") return stackSlices(s, need(a.stack, "stack"));
         if (a.op === "recut") {
@@ -486,10 +487,15 @@ export function registerEdit(server: McpServer, store: Store) {
         if (a.op === "add" || a.op === "remove") {
           const line = need(a.line, "line");
           const at = need(a.at, "at");
-          const lines = `${label} has ${line}s 0–${(line === "row" ? n.h : n.w) - 1}`;
-          return a.op === "add"
-            ? changedOr(n, addLine(n, line, at, a.like), lines)
-            : changedOr(n, removeLine(n, line, at), `${lines}, and the only one stays`);
+          const count = line === "row" ? n.h : n.w;
+          const lines = `${label} has ${line}s 0–${count - 1}`;
+          if (a.op === "remove")
+            return changedOr(n, removeLine(n, line, at), `${lines}, and the only one stays`);
+          return changedOr(
+            n,
+            addLine(n, line, at, a.like),
+            `${lines}: \`like\` is one of them, and \`at\` may also be ${count}, to go last`,
+          );
         }
         if (a.op === "flip") {
           const axis = need(a.axis, "axis");

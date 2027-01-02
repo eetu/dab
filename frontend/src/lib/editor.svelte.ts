@@ -66,6 +66,7 @@ export {
 } from "./editor/document.svelte";
 export {
   fillAt,
+  fillPreview,
   paint,
   pickAt,
   selectHere,
@@ -88,6 +89,7 @@ export {
   unlikeNow,
 } from "./editor/halves";
 export { canRedo, canUndo, history, redoEdit, undoEdit } from "./editor/history.svelte";
+export { inkNow, swapInks, takeInk } from "./editor/inks";
 export {
   addLayer,
   ASIDE,
@@ -189,6 +191,7 @@ export {
 export {
   asFiled,
   cutFileFrom,
+  directionOf,
   inDepth,
   layerCount,
   layerNow,
@@ -203,6 +206,7 @@ export {
   upright,
 } from "./editor/slices.svelte";
 export {
+  DRAWING,
   editor,
   type More,
   SELECTING,

@@ -33,6 +33,7 @@
   import { untrack } from "svelte";
 
   import AxisControl from "./AxisControl.svelte";
+  import { POINTERS } from "./cursors";
   import {
     activeNode,
     activeRef,
@@ -53,9 +54,11 @@
     cutSelection,
     decalsNow,
     deleteSelection,
+    DRAWING,
     editor,
     endPerspective,
     fillAt,
+    fillPreview,
     flipSelection,
     frameOf,
     gesture,
@@ -65,6 +68,7 @@
     hasSelection,
     imagesHere,
     inDepth,
+    inkNow,
     isHidden,
     isSelected,
     lookAtSlice,
@@ -131,6 +135,7 @@
     withLineAt,
   } from "./editor.svelte";
   import { twoFingers, zoomAndPan } from "./gestures";
+  import { toolDone, toolUsed } from "./hold";
   import Loupe from "./Loupe.svelte";
   import Marks from "./Marks.svelte";
   import { lineAimed, type MenuItem, openMenu, typing } from "./menu.svelte";
@@ -459,6 +464,15 @@
 
   const isShape = (t: string) => t === "line" || t === "rect" || t === "ellipse";
 
+  const MAC = navigator.platform.startsWith("Mac");
+  /** ⌘ over the canvas, or Ctrl where there is none, has the second colour in hand. A stroke keeps
+   *  the one it began with. */
+  function takeSecond(e: MouseEvent | KeyboardEvent) {
+    if (drag) return;
+    const draws = picking || DRAWING.includes(editor.tool);
+    editor.second = !!over && draws && (e.metaKey || (!MAC && e.ctrlKey));
+  }
+
   function down(e: PointerEvent) {
     // A second finger takes the gesture away from the tools: abort whatever the
     // first one was drawing rather than finishing it under a pinch.
@@ -496,13 +510,17 @@
       panning = true;
       return;
     }
-    if (e.button !== 0) return;
+    // On a Mac a press with ⌃ is a right-click, and the menu's.
+    if (e.button !== 0 || (MAC && e.ctrlKey)) return;
     if (isTurned() && !stageAt(e)) {
       orbiting = { x: e.clientX, y: e.clientY, from: viewNow() };
       return;
     }
     shift = e.shiftKey;
     alt = e.altKey;
+    over = stageAt(e);
+    takeSecond(e);
+    toolUsed();
     if (editor.tool === "move") return grab(e);
     // A mark is laid on the stage and writes nothing, so it goes on a hidden or a borrowed node too.
     if (editor.tool === "mark" && !alt) {
@@ -688,6 +706,7 @@
     over = stageAt(e);
     shift = e.shiftKey;
     alt = e.altKey;
+    takeSecond(e);
     // Off the grid too: a block goes over the edge with the pointer, and comes back whole.
     if (moving) {
       const to = nodeSpot(e);
@@ -719,6 +738,12 @@
   }
 
   function up(e: PointerEvent) {
+    finish(e);
+    takeSecond(e);
+    toolDone();
+  }
+
+  function finish(e: PointerEvent) {
     fingers.up(e);
     panning = false;
     const travelled = committed;
@@ -866,22 +891,22 @@
       const n = line === "row" ? at.y : at.x;
       return [
         {
-          label: `Add a ${line} ${before}`,
+          label: `Insert ${line} ${before}`,
           aim: { line, of: n, into: n },
           run: () => addLineAt(line, n),
         },
         {
-          label: `Add a ${line} ${after}`,
+          label: `Insert ${line} ${after}`,
           aim: { line, of: n, into: n + 1 },
           run: () => addLineAt(line, n + 1),
         },
         {
-          label: `Duplicate the ${line}`,
+          label: `Duplicate ${line}`,
           aim: { line, of: n, into: n + 1, copy: true },
           run: () => addLineAt(line, n + 1, n),
         },
         {
-          label: `Remove the ${line}`,
+          label: `Remove ${line}`,
           danger: true,
           disabled: (line === "row" ? node.h : node.w) < 2,
           aim: { line, of: n, gone: true },
@@ -889,11 +914,11 @@
         },
       ];
     };
-    const all = onSlices() ? `, on every ${sliceWord()}` : "";
+    const all = onSlices() && inDepth() ? `, on every ${sliceWord()}` : "";
     openMenu(e, `row ${at.y}, column ${at.x}${all}`, [
       ...items("row", ["above", "below"]),
       { kind: "separator" },
-      ...items("column", ["before", "after"]),
+      ...items("column", ["left", "right"]),
     ]);
   }
   const linesItem = (e: MouseEvent, at: Cell, why: string | null, inside: boolean): MenuItem => ({
@@ -1057,6 +1082,7 @@
   function cancel(e: PointerEvent) {
     fingers.up(e);
     letGo();
+    toolDone();
   }
 
   const gestures = zoomAndPan(
@@ -1064,9 +1090,15 @@
     (dx, dy) => (panView(dx, dy), true),
   );
 
+  function leave() {
+    hover = over = null;
+    if (!drag) editor.second = false;
+  }
+
   // Space held = pan, the way every editor with a canvas does it.
   function keydown(e: KeyboardEvent) {
     alt = e.altKey;
+    takeSecond(e);
     const t = e.target as HTMLElement;
     if (e.code === "Space" && !(t?.tagName === "INPUT" || t?.isContentEditable)) {
       e.preventDefault();
@@ -1075,6 +1107,7 @@
   }
   const keyup = (e: KeyboardEvent) => {
     alt = e.altKey;
+    takeSecond(e);
     if (e.code === "Space") viewport.hand = false;
   };
 
@@ -1082,6 +1115,7 @@
   // away and the canvas would come back armed for a pick it was never asked for.
   const blur = () => {
     alt = false;
+    editor.second = false;
     viewport.hand = false;
   };
 
@@ -1139,7 +1173,7 @@
     const pts = preview;
     const hint = aim?.shape ?? [];
     const mq = dragged;
-    const ink = editor.tool === "eraser" ? TRANSPARENT : editor.ink;
+    const ink = editor.tool === "eraser" ? TRANSPARENT : inkNow();
     // The variant changes what every cell looks like, and a playing cycle changes
     // it at every tick.
     const variant = shownVariant();
@@ -1184,12 +1218,16 @@
       g.globalAlpha = 1;
     }
     // Preview sits on top at full strength — it is about to be real.
-    if (pts.length && drawable) {
-      g.globalAlpha = 0.75;
-      g.fillStyle = ink === TRANSPARENT ? "#ffffff" : (cellColour(node, ink, variant) ?? "#ffffff");
-      for (const [x, y] of pts) g.fillRect(origin.x + x, origin.y + y, 1, 1);
+    const drawnIn = ink === TRANSPARENT ? "#ffffff" : (cellColour(node, ink, variant) ?? "#ffffff");
+    const sketch = (cells: [number, number][], alpha: number) => {
+      g.globalAlpha = alpha;
+      g.fillStyle = drawnIn;
+      for (const [x, y] of cells) g.fillRect(origin.x + x, origin.y + y, 1, 1);
       g.globalAlpha = 1;
-    }
+    };
+    if (pts.length && drawable) sketch(pts, 0.75);
+    // Where Fill would go, and no more than that: it is there for as long as the tool is in hand.
+    if (fills.length) sketch(fills, 0.4);
 
     const tint = (colour: string, cells: Iterable<Cell>, w = 1, h = 1) => {
       for (const { x, y } of cells) {
@@ -1285,15 +1323,25 @@
     return b && { x: origin.x + b.x0, y: origin.y + b.y0, w: b.x1 - b.x0 + 1, h: b.y1 - b.y0 + 1 };
   });
 
+  /** The node that a press with Move would take hold of. */
+  const under = $derived.by(() => {
+    if (editor.tool !== "move" || !over || marquee || moving || placing) return null;
+    if (turning.on || perspective.on || editor.playing || carries) return null;
+    return nodeUnder(over);
+  });
+
+  /** What Fill would colour under the pointer. */
+  const fills = $derived.by(() => {
+    if (editor.tool !== "fill" || !hover || !drawable || picking) return [];
+    return turning.on || perspective.on ? [] : fillPreview(hover.x, hover.y);
+  });
+
   /** What Move would take, under the pointer: a part's box, or a shape in the sprite's own
    *  cells. Seen before the click it costs nothing; seen after, an undo — and where two
    *  shapes touch by a corner, the pixel between them shows only like this. */
   const aim = $derived.by(() => {
-    if (editor.tool !== "move" || !over || marquee || moving || placing) return null;
-    if (turning.on || perspective.on || editor.playing) return null;
-    if (drawable && isSelected(over.x - origin.x, over.y - origin.y)) return null;
-    const path = nodeUnder(over);
-    if (!path || editor.picked.includes(pathKey(path))) return null;
+    const path = under;
+    if (!path || !over || editor.picked.includes(pathKey(path))) return null;
     if (!isPart(path)) {
       const drawn = gridAt(sprite, slice)?.frames[frameOf(base, sprite)];
       const rows = seen ?? (decalsNow() ? rowsInSight() : drawn) ?? [];
@@ -1313,19 +1361,38 @@
     return { cells, cross: cells.length === 1 };
   });
 
-  /** The cell under the pointer, where the grid is seen at an angle and a crosshair says it less
-   *  well; in the colour a tool that draws would give it. */
+  /** The cell under the pointer, in the colour a tool that draws would give it. In 3D for any tool, as
+   *  the grid is seen at an angle there. */
   const pointed = $derived.by(() => {
-    if (!lay || !hover || !drawable || marquee || moving || editor.tool === "mark") return null;
-    const draws = !picking && ["pencil", "fill", "line", "rect", "ellipse"].includes(editor.tool);
-    const ink = editor.ink === TRANSPARENT ? null : cellColour(node, editor.ink, shownVariant());
+    if (!hover || !drawable || marquee || moving || editor.tool === "mark") return null;
+    const draws = !picking && DRAWING.includes(editor.tool);
+    if (!lay && (SELECTING.includes(editor.tool) || turning.on || perspective.on)) return null;
+    const ink = inkNow() === TRANSPARENT ? null : cellColour(node, inkNow(), shownVariant());
     return { x: hover.x + origin.x, y: hover.y + origin.y, fill: (draws && ink) || "none" };
   });
 
   /** Whether a press would carry the selection rather than start a box. */
   const carries = $derived.by(
-    () => editor.tool === "select" && !!hover && !marquee && isSelected(hover.x, hover.y),
+    () =>
+      SELECTING.includes(editor.tool) &&
+      drawable &&
+      !!hover &&
+      !marquee &&
+      isSelected(hover.x, hover.y),
   );
+
+  /** The pointer over the grid: what a press there would do. */
+  const cursor = $derived.by(() => {
+    if (panning) return "grabbing";
+    if (viewport.hand) return "grab";
+    if (editor.playing || turning.on) return "default";
+    if (perspective.on) return "crosshair";
+    if (carries || moving || placing || under) return "move";
+    if (editor.tool === "move") return "default";
+    if (editor.tool === "mark" && !alt) return "crosshair";
+    if (!drawable) return "not-allowed";
+    return POINTERS[picking ? "picker" : editor.tool] ?? "crosshair";
+  });
 </script>
 
 <svelte:window onkeydown={keydown} onkeyup={keyup} onblur={blur} />
@@ -1336,15 +1403,13 @@
   bind:clientWidth={viewport.paneW}
   bind:clientHeight={viewport.paneH}
   class:panning={panning || viewport.hand}
-  class:picking
-  class:arrow={editor.tool === "move"}
-  class:carries
   class:orbits={isTurned()}
+  style:--pointer={cursor}
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
   onpointercancel={cancel}
-  onpointerleave={() => (hover = over = null)}
+  onpointerleave={leave}
   oncontextmenu={canvasMenu}
   ondblclick={deeper}
   {...gestures}
@@ -1473,7 +1538,7 @@
             ? "draw on the cut · drag beside it to turn the sprite"
             : space.cut
               ? "drag to turn the cut toward you, to draw on it"
-              : "drag to turn the sprite · < and > cut it open, to draw there"}
+              : "drag to turn the sprite · < and > step through its layers, cut open to draw on"}
       </p>
     {:else if more.length && !editor.playing && !turning.on && !perspective.on}
       <p class="more" data-testid="more">
@@ -1502,7 +1567,7 @@
     cursor: move;
   }
   .pane.panning {
-    cursor: grab;
+    cursor: var(--pointer);
   }
   /* Faded a little, so the stage — the one drawn on — stands out from its
      copies, and a seam still reads straight across them. */
@@ -1672,25 +1737,7 @@
     height: 100%;
     image-rendering: pixelated;
     touch-action: none;
-    cursor: crosshair;
-  }
-  /* Drawn rather than named, because CSS has no eyedropper keyword and the one
-     thing this cursor has to say is which pixel the tip is on — so the hotspot
-     is the tip. Panning wins over it: the pan is already in progress. */
-  .picking canvas {
-    cursor:
-      url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M2.5 13.5l.5-2.2 6.2-6.2 1.7 1.7-6.2 6.2z" fill="%23fff" stroke="%23000" stroke-linejoin="round"/><rect x="9.6" y="2.4" width="4.4" height="3" rx="1.5" transform="rotate(45 11.8 3.9)" fill="%23fff" stroke="%23000"/></svg>')
-        2 14,
-      crosshair;
-  }
-  .arrow canvas {
-    cursor: default;
-  }
-  .carries canvas {
-    cursor: move;
-  }
-  .panning canvas {
-    cursor: grab;
+    cursor: var(--pointer);
   }
   .foot {
     position: absolute;

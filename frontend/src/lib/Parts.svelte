@@ -31,6 +31,7 @@
     asFiled,
     ASIDE,
     cutFileFrom,
+    directionOf,
     editor,
     flipNode,
     frameOf,
@@ -59,6 +60,7 @@
     sliceWord,
     stackSlices,
     stagePath,
+    turning,
     unstackable,
     unturnable,
   } from "./editor.svelte";
@@ -134,7 +136,7 @@
   /** The sprite's own verbs. The root used to be the one row with NO menu —
    *  excluded by two separate guards — which made the thing you are drawing the
    *  only thing you could not act on. */
-  function rootItems(): MenuItem[] {
+  function rootItems(e: MouseEvent): MenuItem[] {
     /** With a part or a level in hand, the sprite is taken up first: it is the one the row names. */
     const onSprite = (run: () => unknown) => () => {
       if (editor.path.length && !onSlices()) selectNode([]);
@@ -195,9 +197,9 @@
         run: pickAllParts,
       },
       { label: "Add part…", run: onSprite(openPartDialog) },
-      { label: "Another size…", run: onSprite(openLevelDialog) },
+      { label: "Add a size…", run: onSprite(openLevelDialog) },
       addedLast(),
-      ...(inDepth() ? depthItems() : []),
+      ...(inDepth() ? depthItems(e) : []),
       ...(ondiscard
         ? [
             { kind: "separator" as const },
@@ -213,36 +215,50 @@
   }
 
   const addedLast = (): MenuItem => ({
-    label: `Add a layer ${ASIDE[editor.cut.side][1]}`,
-    hint: inDepth() ? "a copy of the last" : "a copy of this",
+    label: "Add a layer",
+    hint: `${ASIDE[editor.cut.side][1]}, a copy of ${inDepth() ? "the last" : "this"}`,
     run: () => addLayer(),
   });
 
-  /** A sprite in depth: this grid taken for another side of it, which turns the thing; and its file
-   *  cut from another side, which leaves the thing as it is and changes every row. */
-  function depthItems(): MenuItem[] {
+  /** A sprite in depth: the view in hand said to be another side of it, which turns the thing and not a
+   *  pixel; and the way its layers go, which leaves the thing as it is and changes every row of the
+   *  file. Each in a menu of its own, as side by side the two read as one list. */
+  function depthItems(e: MouseEvent): MenuItem[] {
     const why = unturnable();
     const fixed = unstackable();
     const sides: Side[] = ["front", "top", "right"];
-    return [
-      { kind: "separator" },
-      ...sides
-        .filter((to) => to !== editor.side)
-        .map((to) => ({
-          label: `Make this grid the ${to}`,
-          hint: fixed ?? "turns the sprite",
-          disabled: !!fixed,
+    const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+    const view = () =>
+      openMenu(
+        e,
+        "Set this view as the",
+        sides.map((to) => ({
+          label: capital(to),
+          hint: to === editor.side ? "it is now" : "turns the sprite",
+          disabled: to === editor.side,
           run: () => stackSlices(to),
         })),
-      { kind: "separator" },
-      ...sides
-        .filter((to) => to !== editor.cut.side)
-        .map((to) => ({
-          label: `Cut the layers from the ${to}`,
-          hint: why ?? `from the ${editor.cut.side} now`,
-          disabled: !!why,
+      );
+    const direction = () =>
+      openMenu(
+        e,
+        "Layers go",
+        sides.map((to) => ({
+          label: capital(directionOf(to)),
+          hint: to === editor.cut.side ? "now" : "the sprite looks the same",
+          disabled: to === editor.cut.side,
           run: () => cutFileFrom(to),
         })),
+      );
+    return [
+      { kind: "separator" },
+      { label: "Set this view as…", hint: fixed ?? editor.side, disabled: !!fixed, run: view },
+      {
+        label: "Layer direction…",
+        hint: why ?? directionOf(editor.cut.side),
+        disabled: !!why,
+        run: direction,
+      },
     ];
   }
 
@@ -256,29 +272,29 @@
         label: "Rename…",
         run: async () => {
           const to = await ask({
-            title: `Name layer ${n}`,
+            title: `Rename layer ${n}`,
             label: "Name",
             value: name ?? "",
             placeholder: "tread, sidewall…",
-            note: "Only a label: a game still reads the layer by its place.",
-            confirm: "Name",
+            note: "Only a label: a game reads the layer by its number.",
+            confirm: "Rename",
           });
           if (to) renameLayer(n, to);
         },
       },
       {
-        label: "Take the name off",
-        hint: name ? undefined : "it has none",
+        label: "Clear the name",
+        hint: name ? undefined : "no name",
         disabled: !name,
         run: () => renameLayer(n, ""),
       },
       { kind: "separator" },
       { label: "Duplicate", run: () => addLayer(n) },
-      { label: `Add an empty one ${before}`, run: () => addLayer(n - 1, true) },
-      { label: `Add an empty one ${after}`, run: () => addLayer(n, true) },
+      { label: `Add an empty layer ${before}`, run: () => addLayer(n - 1, true) },
+      { label: `Add an empty layer ${after}`, run: () => addLayer(n, true) },
       { kind: "separator" },
-      { label: "Move nearer", disabled: !n, run: () => moveLayer(n, n - 1) },
-      { label: "Move deeper", disabled: n === last, run: () => moveLayer(n, n + 1) },
+      { label: "Move up", disabled: !n, run: () => moveLayer(n, n - 1) },
+      { label: "Move down", disabled: n === last, run: () => moveLayer(n, n + 1) },
       { kind: "separator" },
       {
         label: "Remove",
@@ -308,7 +324,7 @@
         },
       },
       { label: "Canvas size…", run: () => (selectNode(levelPath(name)), openResize()) },
-      { label: "Another size…", run: openLevelDialog },
+      { label: "Add a size…", run: openLevelDialog },
       { kind: "separator" },
       { label: "Remove", danger: true, run: () => removeLevel(name) },
     ];
@@ -399,7 +415,9 @@
   }
 </script>
 
-<div class="tree">
+<!-- Inert while a turn has the canvas: the sprite is its preview, and another row in hand would take
+     that up. -->
+<div class="tree" inert={turning.on}>
   <ul>
     {#each rows as row (pathKey(row.path))}
       {@const key = pathKey(row.path)}
@@ -415,7 +433,7 @@
             openMenu(
               e,
               row.part ? row.path.join("/") : editor.sprite.name,
-              row.part ? partItems(row.path, { onopensprite, ondetach }) : rootItems(),
+              row.part ? partItems(row.path, { onopensprite, ondetach }) : rootItems(e),
             )}
         >
           <button
@@ -440,7 +458,7 @@
             <span class="shot" class:borrowed={ref}>
               {#if row.node}
                 <Thumbnail
-                  node={row.node}
+                  node={row.path.length ? row.node : asFiled()}
                   frame={shownFrame(row)}
                   variant={editor.variant}
                   whole={row.path.length === 0}
@@ -557,7 +575,7 @@
               {#if inDepth()}
                 <label
                   class="xy"
-                  title={`The ${sliceWord()} it begins on, counted from the ${editor.side}`}
+                  title={`The ${sliceWord()} the part starts on (0 is the ${editor.side})`}
                 >
                   <span>z</span>
                   <input
@@ -587,7 +605,7 @@
               <IconButton
                 size="sm"
                 label={`Actions for ${editor.sprite.name}`}
-                onclick={(e) => openMenu(e, editor.sprite.name, rootItems())}
+                onclick={(e) => openMenu(e, editor.sprite.name, rootItems(e))}
               >
                 <Ellipsis size={13} />
               </IconButton>
@@ -724,6 +742,9 @@
     gap: 0.4rem;
     align-content: start;
     min-width: 0;
+  }
+  .tree[inert] {
+    opacity: 0.45;
   }
   ul {
     list-style: none;

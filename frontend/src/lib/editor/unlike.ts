@@ -42,7 +42,7 @@ export function pickUnlike() {
   const cells = n === 1 ? "1 cell" : `${n} cells`;
   editor.status =
     other === undefined
-      ? `${cells} not alike`
-      : `${cells} of ${sliceWord()} ${to} not as on ${sliceWord()} ${other}`;
+      ? `${cells} ${n === 1 ? "differs" : "differ"} between the halves`
+      : `${cells} ${n === 1 ? "differs" : "differ"} between ${sliceWord()} ${to} and ${sliceWord()} ${other}`;
   editor.statusBad = false;
 }

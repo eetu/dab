@@ -182,6 +182,14 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   as what is in them goes by what is in hand.
 - **A tool's other keys are listed with it** (`TOOLS`, `more`), and said in three places: its
   tooltip, the help, and one line under the canvas while it is in hand (`toolMore`).
+- **Two colours are in hand** (`editor/inks.ts`): `editor.ink`, and `editor.ink2` for as long as ⌘ is held
+  (`editor.second`; Ctrl off a Mac). A stroke keeps the one it began with. X swaps them, as in most pixel
+  editors; the right button, which elsewhere draws with the second, is the menu here. What draws asks
+  `inkNow()`, never `editor.ink`.
+- **The tool in hand shows at the pointer, and stays in hand.** Fill is not let go by a fill or by going to
+  another slice, as the same fill on slice after slice is a use of it. So a press says beforehand what it
+  will do: a cursor per tool (`cursors.ts`), and the cells a fill would take (`fillPreview`). For one fill, a
+  tool's key held lends the tool and gives back the last one (`hold.ts`).
 - **The rail goes by groups** (`TOOL_GROUPS`): Move and Select first, as in `../nib`, then what
   draws, shapes, guides, the view. What only changes how a tool works on a sprite in depth is a switch
   in the row above the canvas: Select through (⇧M) is one, for Select and Move alike. M always selects
@@ -193,7 +201,7 @@ backend/     axum binary: serves frontend/dist with an SPA fallback, plus /statu
   same picture of the part alone, mixed over the whole's by `panels.clear`, the slider in
   `DepthBar.svelte`. Where nothing covers it the two are
   alike, so its colours stay, and a tint says that something does.
-- **Mirroring is of the thing, not of a tool.** One switch (X, `editor/halves.ts`), by node, over the
+- **Mirroring is of the thing, not of a tool.** One switch (S, `editor/halves.ts`), by node, over the
   thing's own halves (`Halves`, `core/src/mirror.ts`) however it is cut, kept beside the file as marks
   are. Only the cells an edit touches go over, so what differs stays, and the file has both halves as
   drawn. What draws ends in `onBothHalves`; what lifts and puts down goes through `editor/lift.ts`,

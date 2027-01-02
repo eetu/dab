@@ -24,8 +24,9 @@ import { type Along, commit, settle } from "./history.svelte";
 import { type Goes, layerMarks, turnMarks } from "./marks.svelte";
 import { type Seen, seenAsFiled, seenFrom } from "./seen";
 import { clearSelection } from "./selection.svelte";
-import { editor } from "./state.svelte";
+import { editor, type FileCut } from "./state.svelte";
 import { goesThrough, partAt, sliceWord, unturnable } from "./tree.svelte";
+import { turning } from "./turn.svelte";
 
 // Slices: the sprite in depth — core's format.ts says what one is. A slice is reached like a node,
 // `["#1"]`, so every tool works on it unchanged. What a person is told of is the file's own slices,
@@ -48,7 +49,7 @@ export function neighbourSlices(): { before?: string[]; after?: string[] } {
 
 /** Why the slices either side do not show by themselves now, or null. */
 export const noNeighbours = (): string | null =>
-  goesThrough() ? `every ${sliceWord()} shows while you select through them` : null;
+  goesThrough() ? `off while Select through is on, which shows every ${sliceWord()}` : null;
 
 const now = (): Seen => ({ sprite: editor.sprite, side: editor.side, cut: editor.cut });
 
@@ -80,6 +81,28 @@ export function layerOfLine(line: Line, at: number): number {
   return spotFrom(editor.side, editor.cut.side, box, spot).slice;
 }
 
+/** Whether the rows of the grid looked at are the file's layers, or its columns; null from a side that
+ *  has the layers one behind another. */
+function layersAlong(): Line | null {
+  const box = { w: 2, h: 2, d: 2 };
+  const at = (x: number, y: number) =>
+    spotFrom(editor.side, editor.cut.side, box, { slice: 0, x, y }).slice;
+  return at(0, 1) !== at(0, 0) ? "row" : at(1, 0) !== at(0, 0) ? "column" : null;
+}
+
+/** An edit to the rows or the columns of the sprite, each of the file's layers keeping its name where
+ *  they are those: `was` is where line `n` was before, which may be off the grid. */
+export function keepNames(edit: () => void, was: (line: Line, n: number) => number | null) {
+  const line = layersAlong();
+  if (!line) return edit();
+  const names = editor.cut.names;
+  const before = names.map((_, n) => names[layerOfLine(line, n)]);
+  edit();
+  const now: FileCut["names"] = Array.from({ length: layerCount() }, () => undefined);
+  now.forEach((_, n) => (now[layerOfLine(line, n)] = before[was(line, n) ?? -1]));
+  editor.cut.names = now;
+}
+
 /** The file's layer in hand, 0 the front one; null with a part or a level in hand, or a section. */
 export function layerNow(): number | null {
   const n = sliceNow();
@@ -92,9 +115,17 @@ export function layerPath(n: number): string[] | null {
   return at === null ? null : at ? slicePath(at) : [];
 }
 
+/** Whether a turn in progress has the canvas, and says so: what is on it is a preview, and an edit to
+ *  that would be lost with it. */
+function midTurn(): boolean {
+  if (turning.on) refuse("apply or cancel the rotation first");
+  return turning.on;
+}
+
 /** The file's layers put through `fn`, whichever side is looked at; whether that changed them. Where
  *  they go by it is `goes`: the one in hand stays in hand, and the marks on what they are on. */
 export function editLayers(fn: (sprite: SpriteFile) => SpriteFile, goes?: Goes): boolean {
+  if (midTurn()) return false;
   const was = asFiled();
   const next = fn(was);
   if (next === was) return false;
@@ -148,7 +179,7 @@ export const nextSide = (): Side => {
  *  else in hand is the slice last drawn on from there, or the first with anything in it, since the box
  *  round a thing is often empty at its edge. */
 export function turnTo(side: Side) {
-  if (side === editor.side) return;
+  if (side === editor.side || midTurn()) return;
   const why = unturnable();
   if (why) return refuse(`cannot turn to another side: ${why}`);
   if (left.opened !== editor.opened) left = { opened: editor.opened, at: {} };
@@ -166,37 +197,40 @@ export function turnTo(side: Side) {
 
 /** Why the thing cannot be turned with its grid left as drawn, or null. */
 export const unstackable = (): string | null =>
-  editor.sprite.parts?.some(isPartRef) ? "borrowed parts do not turn with it" : null;
+  editor.sprite.parts?.some(isPartRef) ? "it has borrowed parts" : null;
 
 /** The grid as drawn is `side` of the thing: the thing is turned, and what is drawn stays. */
 export function stackSlices(side: Side) {
-  if (side === editor.side) return;
+  if (side === editor.side || midTurn()) return;
   const why = unstackable();
   if (why) return refuse(`cannot turn the sprite: ${why}`);
   const { cut } = editor;
   const filed = cut.side === editor.side ? { ...cut, side: sideOfWay(wayFrom(side)) } : cut;
   commit(stackSlicesIn(editor.sprite, wayFrom(side)), turnMarks(side));
   editor.cut = filed;
-  editor.status = `this grid is the ${side} now`;
+  editor.status = `this view is the ${side} now`;
 }
+
+/** Which way the file's layers go when it is cut from `side`, in words. */
+export const directionOf = (side: Side) => `${side} to ${opposite(side)}`;
 
 /** The file cut from `side`: the same voxels, every row of it another. */
 export function cutFileFrom(side: Side) {
   const { cut } = editor;
-  if (side === cut.side) return;
+  if (side === cut.side || midTurn()) return;
   const why = unturnable();
-  if (why) return refuse(`cannot cut the layers from another side: ${why}`);
+  if (why) return refuse(`cannot change the layer direction: ${why}`);
   const { front, slices: was } = asFiled();
   const had = front || was?.some((l) => l.name);
   const slices = editor.sprite.slices?.map(({ name: _, ...rest }) => rest);
   commit({ ...editor.sprite, front: undefined, ...(slices && { slices }) });
   editor.cut = { side, names: [] };
-  editor.status = `the file has its layers from the ${side} now${had ? ", without their names" : ""}`;
+  editor.status = `layers go ${directionOf(side)} now${had ? ", without their names" : ""}`;
 }
 
 /** Whether what lies on the file's own grid cannot be added now, since another side is looked at. */
 export function turnedAway(what: string): boolean {
   if (editor.side === editor.cut.side) return false;
-  refuse(`turn to the ${editor.cut.side} to add ${what}: the file has its layers from there`);
+  refuse(`turn to the ${editor.cut.side} to add ${what}`);
   return true;
 }

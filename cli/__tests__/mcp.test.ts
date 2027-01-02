@@ -592,6 +592,7 @@ describe("the dab MCP server", () => {
     expect((await disk("block")).front).toBe("tread");
     expect((await edit("slice", { op: "move", n: 0, to: 3 })).text).toContain("no slice 3");
     expect((await edit("slice", { op: "remove", n: 3 })).text).toContain("its slices: 0–2");
+    expect((await edit("slice", { op: "add", after: 9 })).text).toContain("no slice 9");
 
     await edit("transform", { op: "add", line: "row", at: 1 });
     await edit("transform", { op: "add", line: "column", at: 0, like: 1 });
@@ -599,6 +600,9 @@ describe("the dab MCP server", () => {
     await edit("transform", { op: "remove", line: "row", at: 1 });
     expect((await edit("transform", { op: "remove", line: "row", at: 2 })).text).toContain(
       "has rows 0–1",
+    );
+    expect((await edit("transform", { op: "add", line: "row", at: 0, like: 5 })).text).toContain(
+      "`like` is one of them, and `at` may also be 2",
     );
     const one = await edit("transform", { op: "add", line: "row", at: 0, node: "#1" });
     expect(one.text).toContain("leave out `node`");
