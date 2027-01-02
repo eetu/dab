@@ -61,8 +61,8 @@
 </script>
 
 {#if edges}
-  {@const before = lines(edges.before)}
-  <g class:floating={pasteFloating()} class:part={isPart} data-testid="selection-box">
+  {const before = $derived(lines(edges.before))}
+  <g class={{ floating: pasteFloating(), part: isPart }} data-testid="selection-box">
     <path class="behind" d={lines(edges.behind)} />
     <path class="under" d={before} />
     <path class="ants" d={before} />

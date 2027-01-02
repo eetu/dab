@@ -129,8 +129,7 @@
          row. Where the rotate handle would be, and for the same reason — the
          thing a turn is about has to be on the art, not in the bar. -->
   <button
-    class="hinge"
-    class:across={turning.axis === "x"}
+    class={["hinge", { across: turning.axis === "x" }]}
     style:left={turning.axis === "y" ? `${(origin.x + turning.hinge) * px}px` : "0"}
     style:top={turning.axis === "x" ? `${(origin.y + turning.hinge) * px}px` : "0"}
     title="Drag the hinge"
@@ -145,16 +144,14 @@
   <!-- The rotation handle: an arm from the pivot, a grip at its end. Accent
          when the angle sits on a quarter — the snap made visible. -->
   <div
-    class="rotarm"
-    class:snapped
+    class={["rotarm", { snapped }]}
     style:left={`${pivotPx.x}px`}
     style:top={`${pivotPx.y}px`}
     style:width={`${armPx}px`}
     style:transform={`rotate(${turning.angle - 90}deg)`}
   ></div>
   <button
-    class="rotgrip"
-    class:snapped
+    class={["rotgrip", { snapped }]}
     style:left={`${handlePx.x}px`}
     style:top={`${handlePx.y}px`}
     title="Drag to rotate — snaps at 90°, ⌘ glides free"

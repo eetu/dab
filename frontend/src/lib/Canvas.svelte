@@ -1446,12 +1446,10 @@
 <svelte:window onkeydown={keydown} onkeyup={keyup} onblur={blur} />
 
 <div
-  class="pane"
+  class={["pane", { panning: panning || viewport.hand, orbits: isTurned() }]}
   bind:this={pane}
   bind:clientWidth={viewport.paneW}
   bind:clientHeight={viewport.paneH}
-  class:panning={panning || viewport.hand}
-  class:orbits={isTurned()}
   style:--pointer={cursor}
   onpointerdown={down}
   onpointermove={move}
@@ -1465,17 +1463,21 @@
   aria-label="Sprite canvas"
 >
   <div
-    class="stage"
-    class:backdrop={!lay}
-    class:laid={!!lay}
-    class:away={!!space.view && !lay}
+    class={[
+      "stage",
+      {
+        backdrop: !lay,
+        laid: !!lay,
+        away: !!space.view && !lay,
+        grid: editor.grid && px >= 6 && !editor.playing,
+      },
+    ]}
     style:width={`${size.w * px}px`}
     style:height={`${size.h * px}px`}
     style:transform={lay
       ? `translate(${lay.tx}px, ${lay.ty}px) matrix(${lay.a}, ${lay.b}, ${lay.c}, ${lay.d}, ${lay.e * px}, ${lay.f * px})`
       : `translate(-50%, -50%) translate(${viewport.tx + ((size.w - box.w) * px) / 2}px, ${viewport.ty + ((size.h - box.h) * px) / 2}px)`}
     style:--cell={`${px}px`}
-    class:grid={editor.grid && px >= 6 && !editor.playing}
   >
     {#if editor.tile && !lay}
       <!-- The stage, wrapped: eight copies round it, the one in the middle
@@ -1487,8 +1489,7 @@
       <!-- A part with nothing drawn in it yet. Faint, and never over the art:
            by definition there is none of its own there to hide. -->
       <div
-        class="empty"
-        class:on={g.key === pathKey(editor.path)}
+        class={["empty", { on: g.key === pathKey(editor.path) }]}
         style:left={`${g.x * px}px`}
         style:top={`${g.y * px}px`}
         style:width={`${g.w * px}px`}
@@ -1501,8 +1502,7 @@
            drawing, its box IS the canvas and outlining it says nothing. In 3D a part
            has its box in depth. -->
       <div
-        class="node"
-        class:borrowed
+        class={["node", { borrowed }]}
         style:left={`${origin.x * px}px`}
         style:top={`${origin.y * px}px`}
         style:width={`${(node.w + (opens?.line === "column" ? 1 : 0)) * px}px`}
@@ -1511,8 +1511,7 @@
     {/if}
     {#each editor.playing || opens ? [] : company as c (c.key)}
       <div
-        class="node"
-        class:borrowed={c.borrowed}
+        class={["node", { borrowed: c.borrowed }]}
         style:left={`${c.x * px}px`}
         style:top={`${c.y * px}px`}
         style:width={`${c.w * px}px`}
@@ -1532,8 +1531,7 @@
       <!-- The extent, as a marching outline. Sits outside the cells by a hair so
            it never hides the edge pixels it is describing. -->
       <div
-        class="ants"
-        class:floating={pasteFloating()}
+        class={["ants", { floating: pasteFloating() }]}
         style:left={`${(origin.x + selection.x0) * px}px`}
         style:top={`${(origin.y + selection.y0) * px}px`}
         style:width={`${(selection.x1 - selection.x0 + 1) * px}px`}

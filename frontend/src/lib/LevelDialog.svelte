@@ -74,8 +74,11 @@
   <div class="presets" role="group" aria-label="Size from the one on screen">
     {#each PRESETS as p (p.label)}
       <button
-        class:on={w === Math.max(1, Math.round(from.w * p.f)) &&
-          h === Math.max(1, Math.round(from.h * p.f))}
+        class={{
+          on:
+            w === Math.max(1, Math.round(from.w * p.f)) &&
+            h === Math.max(1, Math.round(from.h * p.f)),
+        }}
         onclick={() => pick(p.f)}
         title={`${Math.max(1, Math.round(from.w * p.f))}×${Math.max(1, Math.round(from.h * p.f))}`}
       >

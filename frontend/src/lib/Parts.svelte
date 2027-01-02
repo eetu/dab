@@ -420,14 +420,16 @@
 <div class="tree" inert={turning.on}>
   <ul>
     {#each rows as row (pathKey(row.path))}
-      {@const key = pathKey(row.path)}
-      {@const ref = row.part && isPartRef(row.part)}
-      {@const missing = ref && !row.node}
-      {@const picksFrame = !!row.node && row.node.frames.length > 1 && key !== active}
+      {const key = $derived(pathKey(row.path))}
+      {const ref = $derived(row.part && isPartRef(row.part))}
+      {const missing = $derived(ref && !row.node)}
+      {const picksFrame = $derived(!!row.node && row.node.frames.length > 1 && key !== active)}
       {#if !row.path.length || !folded}<li
-          class:on={row.path.length ? key === active : spriteLit}
-          class:picked={key !== active && editor.picked.length > 1 && editor.picked.includes(key)}
-          class:borrowed={ref}
+          class={{
+            on: row.path.length ? key === active : spriteLit,
+            picked: key !== active && editor.picked.length > 1 && editor.picked.includes(key),
+            borrowed: ref,
+          }}
           style:--depth={row.depth}
           oncontextmenu={(e) =>
             openMenu(
@@ -455,7 +457,7 @@
             </span>
             <!-- You identify a layer by looking at it. The name is the label; the
                picture is what tells you which door this is. -->
-            <span class="shot" class:borrowed={ref}>
+            <span class={["shot", { borrowed: ref }]}>
               {#if row.node}
                 <Thumbnail
                   node={row.path.length ? row.node : asFiled()}
@@ -617,9 +619,9 @@
              not a piece of it but another drawing of all of it, so it comes
              before the pieces. Named the way a path names it. -->
         {#each levels as level (level.name)}
-          {@const path = levelPath(level.name)}
+          {const path = $derived(levelPath(level.name))}
           <li
-            class:on={pathKey(path) === active}
+            class={{ on: pathKey(path) === active }}
             style:--depth={1}
             oncontextmenu={(e) => openMenu(e, `@${level.name}`, levelItems(level.name))}
           >
@@ -655,7 +657,7 @@
     {/each}
     {#if !folded && inDepth()}
       <!-- The subject in depth, after its parts, as there can be many. -->
-      <li class:on={shut && inHand !== null} style:--depth={1} oncontextmenu={layersMenu}>
+      <li class={{ on: shut && inHand !== null }} style:--depth={1} oncontextmenu={layersMenu}>
         <button
           class="pick"
           aria-expanded={!shut}
@@ -685,14 +687,18 @@
     {/if}
     <!-- Each a voxel further back than the one above it, by its place, as a path names it. -->
     {#each layers as layer, n (n)}
-      {@const called = nameOf(n)}
-      {@const end = n === 0 ? layerEnds()[0] : n === last ? layerEnds()[1] : ""}
+      {const called = $derived(nameOf(n))}
+      {const end = $derived(n === 0 ? layerEnds()[0] : n === last ? layerEnds()[1] : "")}
       <li
-        class="layer"
-        class:on={inHand === n}
-        class:lifted={lifted === n}
-        class:dropbefore={over?.at === n && !over.after}
-        class:dropafter={over?.at === n && over.after}
+        class={[
+          "layer",
+          {
+            on: inHand === n,
+            lifted: lifted === n,
+            dropbefore: over?.at === n && !over.after,
+            dropafter: over?.at === n && over.after,
+          },
+        ]}
         style:--depth={2}
         draggable={last > 0}
         ondragstart={(e) => {

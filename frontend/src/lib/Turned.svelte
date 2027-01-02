@@ -104,7 +104,7 @@
 <svelte:window onpointerdowncapture={hurry} />
 
 {#if view}
-  <div class="turned" class:leaving={space.leaving} data-testid="turned">
+  <div class={["turned", { leaving: space.leaving }]} data-testid="turned">
     <div class="middle" style:transform={`translate(${view.tx}px, ${view.ty}px)`}>
       <canvas bind:this={canvas} style:width={`${side}px`} style:height={`${side}px`}></canvas>
       <svg aria-hidden="true">

@@ -103,7 +103,7 @@
       <span class="why">Empty, to draw in</span>
     </label>
 
-    <label class="pick" class:off={!selected}>
+    <label class={["pick", { off: !selected }]}>
       <input type="radio" bind:group={how} value="copy" disabled={!selected} />
       <span class="what">Copy the selection</span>
       <span class="why">
@@ -113,7 +113,7 @@
       </span>
     </label>
 
-    <label class="pick" class:off={!selected}>
+    <label class={["pick", { off: !selected }]}>
       <input type="radio" bind:group={how} value="move" disabled={!selected} />
       <span class="what">Move the selection</span>
       <span class="why">
@@ -121,7 +121,7 @@
       </span>
     </label>
 
-    <label class="pick" class:off={!borrowable.length}>
+    <label class={["pick", { off: !borrowable.length }]}>
       <input type="radio" bind:group={how} value="borrow" disabled={!borrowable.length} />
       <span class="what">Borrow a sprite</span>
       <span class="why">

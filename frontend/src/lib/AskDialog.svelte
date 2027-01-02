@@ -25,7 +25,7 @@
 </script>
 
 {#if dialog.spec}
-  {@const spec = dialog.spec}
+  {const spec = $derived(dialog.spec)}
   <Modal open={dialog.open} title={spec.title} onclose={() => settle(null)} onconfirm={submit}>
     {#if spec.label}
       <label>
@@ -33,7 +33,7 @@
         <input bind:this={field} bind:value spellcheck="false" placeholder={spec.placeholder} />
       </label>
       {#if spec.folders}
-        {@const { there, top } = spec.folders}
+        {const { there, top } = $derived(spec.folders)}
         <FolderPicks
           folders={there}
           {top}
@@ -50,8 +50,7 @@
       <!-- Autofocused when there is no field: the first button would be Cancel,
            and Enter must keep meaning yes. -->
       <button
-        class="go"
-        class:danger={spec.danger}
+        class={["go", { danger: spec.danger }]}
         disabled={!ok}
         data-autofocus={spec.label ? undefined : true}
         onclick={submit}

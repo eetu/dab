@@ -1446,8 +1446,7 @@
 <svelte:window oncontextmenu={contextmenu} onkeydown={keydown} onkeyup={keyup} onblur={blur} />
 
 <div
-  class="app"
-  class:dropping
+  class={["app", { dropping }]}
   style:grid-template-columns={`${showing("left") ? "16rem" : "0"} 1fr ${
     showing("right") ? "16rem" : "0"
   } auto`}
@@ -1540,8 +1539,7 @@
       </button>
       {#if saveState}
         <button
-          class="save"
-          class:quiet={saveState !== "Unsaved"}
+          class={["save", { quiet: saveState !== "Unsaved" }]}
           onclick={() => void save()}
           title={saveHint}
         >
@@ -1604,7 +1602,7 @@
   <!-- Across, under the canvas: a timeline is horizontal and a rail is not. The
        animations are lanes inside it, under the frames they name. -->
   {#if showing("dock")}
-    {@const open = !panels.folded.frames}
+    {const open = $derived(!panels.folded.frames)}
     <div class="dock" style:height={open ? `min(${panels.dock}px, 70dvh)` : null}>
       {#if open}<DockEdge />{/if}
       <Frames {onopensprite} ondetach={detach} />
@@ -1645,7 +1643,7 @@
         </button>
       </span>
     {/if}
-    <span class="msg" class:bad={editor.statusBad}>{editor.status}</span>
+    <span class={["msg", { bad: editor.statusBad }]}>{editor.status}</span>
     <!-- Where every editor puts them. A region toggle is the one thing folding
          a panel cannot do: fold all of them and the rail is still there, 16rem
          of empty background beside the drawing. -->

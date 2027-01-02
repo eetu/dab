@@ -167,7 +167,7 @@
       <canvas
         bind:this={canvas}
         data-testid="voxels-canvas"
-        class:hand={panning || viewport.hand}
+        class={{ hand: panning || viewport.hand }}
         title="Drag to turn, double-click for the front. Pinch to zoom, scroll to pan"
         style:width={`${side}px`}
         style:height={`${side}px`}

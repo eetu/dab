@@ -336,7 +336,7 @@
       {#if !at}
         {@render files(list)}
       {:else}
-        {@const open = isOpen(at)}
+        {const open = $derived(isOpen(at))}
         <section>
           <button
             class="folder"

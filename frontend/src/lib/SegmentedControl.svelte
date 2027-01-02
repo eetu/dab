@@ -35,10 +35,10 @@
   }: Props<string | number> = $props();
 </script>
 
-<div class="seg" class:fill role="group" aria-label={label}>
+<div class={["seg", { fill }]} role="group" aria-label={label}>
   {#each options as o (o.id)}
     <button
-      class:on={o.id === value}
+      class={{ on: o.id === value }}
       title={disabled ?? o.why ?? o.hint ?? o.label}
       aria-label={o.label}
       aria-pressed={o.id === value}
@@ -46,7 +46,7 @@
       onclick={() => onchange(o.id)}
     >
       {@render icon?.(o.id)}
-      <span class:full={o.short}>{o.label}</span>
+      <span class={{ full: o.short }}>{o.label}</span>
       {#if o.short}<span class="short">{o.short}</span>{/if}
     </button>
   {/each}
