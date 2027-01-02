@@ -2,26 +2,21 @@
 
 **▶ [Live demo](https://eetu.github.io/dab/)**
 
-[dab](https://github.com/eetu/dab) on a folder of character-grid sprites — rows
-of characters plus the palette they mean ([the format](https://github.com/eetu/dab/blob/main/FORMAT.md)).
-Three ways in:
+[dab](https://github.com/eetu/dab) is a pixel editor that saves sprites as text: rows of
+characters, and a palette that says which colour each character means. This package works on
+a folder of such sprites in your project, in three ways:
 
-- **A Vite plugin**: the pixel editor in your project's dev server, editing your
-  sprite folder in place — any browser, no folder picker. A sprite written by
-  anything else shows up in the open editor.
-- **An MCP server**: a model reads frames as ruled rows, looks at renders, and
-  draws through the same operations the editor uses. Every read returns a
-  version and every write must quote it, so a save in the editor is never
-  overwritten.
-- **`@anarkisti/dab/core`**: the format itself, for a game to draw its sprites
-  with — the walk the editor draws an assembly in (`layers`), a grid's frame as
-  packed pixels (`pixels`), a whole subject in one (`assembly`), animations
-  (`frameAt`), the validator. Pure, no DOM; a bundler takes only what is used.
+- **The Vite plugin** puts the editor in the project's dev server. The editor saves straight
+  to the folder in any browser, and shows changes that anything else makes to the files.
+- **The MCP server** lets a model read, draw and render the same sprites. A write is refused
+  if the file has changed since the model read it, so the model can't overwrite what you
+  have drawn in the meantime.
+- **`@anarkisti/dab/core`** has the functions a game needs to read and draw sprites. They
+  need no DOM, and a bundler takes only the ones you use.
 
-The package installs no dependencies of its own: what the MCP server and the
-plugin run is bundled in (licences in `dist/THIRD-PARTY-LICENSES.txt`).
-
-0.x: the interface may change between minor versions.
+Installing the package adds no dependencies. While the version is 0.x, the interface can
+change between minor versions, and the
+[changelog](https://github.com/eetu/dab/blob/main/CHANGELOG.md) says how.
 
 ## In a Vite project
 
@@ -38,38 +33,41 @@ export default defineConfig({
 });
 ```
 
-`vite dev` then serves the editor at `/__dab/`, and MCP on port 3061. That port
-is the same in every project, so the MCP server is registered once:
+`vite dev` then serves the editor at `/__dab/`, and MCP on port 3061. The port is the same
+in every project, so you register the MCP server once:
 
 ```sh
 claude mcp add --transport http dab http://localhost:3061/mcp
 ```
 
-Sprites can be kept in folders of their own, such as `cars/saab.json`, and the
-editor groups its list by them.
+MCP works on the project whose dev server started first. Pass `mcp: <port>` to the plugin for
+another port, or `mcp: false` for no MCP.
 
-The MCP server serves whichever project's dev server is running, one at a time. Pass
-`mcp: <port>` for another port, or `mcp: false` for none.
+If the project has a formatter, exclude the sprite folder from it. dab writes one row of
+pixels per line, and a formatter would pack the rows together.
 
 ## Without a dev server
+
+To let a model draw in a folder, register `dab mcp` on it:
 
 ```sh
 claude mcp add dab -- npx @anarkisti/dab mcp --root src/lib/sprites
 ```
 
-`dab mcp` serves one folder over stdio. Ask the model to open the editor, and it
-opens in your browser and shows each change as the model makes it.
-
-To open the editor on a folder yourself:
+Ask the model to open the editor, and you can follow each change in your browser. To open
+the editor on a folder yourself, run:
 
 ```sh
 npx @anarkisti/dab edit --root src/lib/sprites
 ```
 
-The editor takes port 3062, or the next one that is free. Pass `--port`, or set
-`DAB_PORT`, to start from another.
+The editor takes port 3062, or the next one that is free. Pass `--port`, or set `DAB_PORT`,
+to start from another.
 
 ## In a game
+
+`assembly` gives a whole subject as packed pixels, and `frameAt` the frame that an animation
+shows at a step:
 
 ```ts
 import { assembly, frameAt } from "@anarkisti/dab/core";
@@ -81,8 +79,8 @@ const rgba = new Uint8ClampedArray(px.buffer as ArrayBuffer);
 ctx.putImageData(new ImageData(rgba, w, h), left - x, top - y);
 ```
 
-`layers` gives the same subject grid by grid, for a game that caches each grid or
-holds a part on a frame of its own. `pixels` turns one grid into packed pixels:
+`layers` gives the same subject grid by grid, for a game that caches each grid or holds a
+part on a frame of its own. `pixels` turns one grid into packed pixels:
 
 ```ts
 import { layers, pixels } from "@anarkisti/dab/core";
@@ -97,7 +95,11 @@ for (const l of layers(car, 0, {
 }
 ```
 
-Cache what you draw, because these functions compute a fresh grid on every call.
+`voxelsOf` gives a sprite that has layers as voxels, its parts included, and `solidsOf` gives
+each part on its own.
+
+Cache what you draw, because these functions compute a fresh result on every call.
+[The format](https://github.com/eetu/dab/blob/main/FORMAT.md) explains what is in a file.
 
 ## License
 
