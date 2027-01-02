@@ -75,7 +75,7 @@ ui-on folder: cli
 cli:
     {{yarn}} workspace @anarkisti/dab run build
 
-# Build core's dist. Not a publish step — core is private (see CLAUDE.md); this
+# Build core's dist. Not a publish step — core is private (core/CLAUDE.md); this
 # exists so a type error in the format fails locally the way it will in CI.
 build-core:
     {{yarn}} workspace dab-core run build
