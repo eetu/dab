@@ -77,6 +77,7 @@ export * from "./mirror.ts";
 export * from "./palette.ts";
 export * from "./parts.ts";
 export * from "./perspective.ts";
+export * from "./pieces.ts";
 export * from "./read.ts";
 export * from "./rotation.ts";
 export * from "./shapes.ts";

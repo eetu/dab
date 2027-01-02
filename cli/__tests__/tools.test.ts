@@ -100,3 +100,43 @@ describe("read_sprite", () => {
     expect(text).toContain("right at 1,0: 1×1, 1 frame\n    as left's: palette");
   });
 });
+
+describe("part lift from seeds", () => {
+  const ship = {
+    ...{ name: "ship", w: 6, h: 1, palette: PAL },
+    frames: [["BAAB.B"], [".BAAB."], ["AA..BB"]],
+  };
+
+  test("takes what touches them on each frame, and leaves another of the colour", async () => {
+    await put("ship", ship);
+    const args = { op: "lift", name: "hull", chars: "A" };
+    const lifted = await edit("part", "ship", { ...args, seeds: [{ x: 1, y: 0 }] });
+    expect(lifted.text).toContain("cells taken, frame by frame: 2 2 0");
+    expect(lifted.text).toContain("not found on frame 2");
+    await put("ship", ship);
+    const seeds = [
+      { x: 1, y: 0 },
+      { x: 0, y: 0, frame: 2 },
+    ];
+    const all = await edit("part", "ship", { ...args, seeds });
+    expect(all.text).not.toContain("not found");
+    const s = await disk("ship");
+    expect(s.frames).toEqual([["B..B.B"], [".B..B."], ["....BB"]]);
+    expect(s.parts).toMatchObject([
+      { name: "hull", x: 0, w: 4, frames: [[".AA."], ["..AA"], ["AA.."]] },
+    ]);
+  });
+
+  test("says what a seed is on when it is not on the piece", async () => {
+    await put("ship", ship);
+    const lift = (args: object) => edit("part", "ship", { op: "lift", name: "hull", ...args });
+    const seed = (x: number, more = {}) => ({ seeds: [{ x, y: 0 }], ...more });
+    expect((await lift(seed(4))).text).toContain(
+      "seed (4,0) on frame 0 of ship.json is on nothing",
+    );
+    expect((await lift(seed(0, { chars: "A" }))).text).toContain("is on B, not on A");
+    expect((await lift(seed(9))).text).toContain("seed (9,0) is off ship.json, which is 6×1");
+    expect((await lift({})).text).toContain("a lift takes a rectangle");
+    expect((await lift({ x: 0, ...seed(0) })).text).toContain("a lift takes a rectangle");
+  });
+});

@@ -16,6 +16,7 @@ import {
   dropVariantColour,
   duplicateFrame,
   flipBody,
+  gridAt,
   isPaletteKey,
   levelOf,
   liftPart,
@@ -27,6 +28,7 @@ import {
   orderPart,
   padSprite,
   PALETTE_CHARS,
+  pieceIn,
   recutSlices,
   refreshCycles,
   removeColour,
@@ -627,7 +629,8 @@ export function registerEdit(server: McpServer, store: Store) {
         "Make or remove parts of the node named. add: a blank w × h grid at x,y with the " +
         "node's palette, or `use` another sprite there, whichever way its slices go. lift: cut what is drawn in the " +
         "rectangle x,y,w,h out of the node into a new part, placed where it was — frame by " +
-        "frame, so a piece that moves is taken from wherever it is in each. `chars` takes only " +
+        "frame, so a piece that moves is taken from wherever it is in each. With `seeds`, take only " +
+        "what touches those cells, which leaves a neighbour of the same colour where it is. `chars` takes only " +
         "cells of those characters, `attach` adds cells of others touching the piece (a leg's " +
         "hooves), `keep` leaves them in the node too. The part gets the node's animations. A " +
         "piece that moves on its own (a leg, a door, a hull section that falls) is drawn in " +
@@ -645,12 +648,23 @@ export function registerEdit(server: McpServer, store: Store) {
         h: z.number().int().min(1).optional(),
         use: z.string().optional().describe("add: draw this sprite from the folder instead"),
         flip: flip.optional(),
+        seeds: z
+          .array(
+            z.object({ x: z.number().int(), y: z.number().int(), frame: arg.frame.optional() }),
+          )
+          .min(1)
+          .optional()
+          .describe(
+            "lift: take the piece each of these cells is part of, corners counted as touching; the " +
+              "rectangle then only limits it. A frame (default 0) without a seed is followed to from " +
+              "the nearest with one, by overlap",
+          ),
         chars: z.string().optional().describe("lift: only cells of these characters"),
         attach: z
           .string()
           .optional()
           .describe(
-            "lift: and cells of these characters touching the piece, inside the rectangle — a leg's hooves",
+            "lift: and cells of these characters touching the piece, inside the rectangle if there is one — a leg's hooves",
           ),
         keep: z.boolean().optional().describe("lift: leave the cells in the node as well"),
       },
@@ -688,48 +702,44 @@ export function registerEdit(server: McpServer, store: Store) {
             notes.push(`the new part is ${[...on, made.name].join("/")}`);
             return made.node;
           }
-          const x0 = need(a.x, "x");
-          const y0 = need(a.y, "y");
-          const w = need(a.w, "w");
-          const h = need(a.h, "h");
-          const only = a.chars ? new Set(a.chars) : null;
-          const attach = a.attach ? new Set(a.attach) : null;
-          // Each frame's own cells: a piece that moves is wherever it is in that
-          // frame, and a cell it covers in another frame is not its to take.
-          const pick = (_: number, rows: readonly string[]) => {
-            const got = new Map<string, [number, number]>();
-            for (let y = y0; y < y0 + h; y++) {
-              for (let x = x0; x < x0 + w; x++) {
-                const ch = rows[y]?.[x];
-                if (ch && ch !== "." && (!only || only.has(ch))) got.set(`${x},${y}`, [x, y]);
-              }
-            }
-            // And what hangs off it in the attached characters — a leg's hoof, a
-            // haunch drawn in the body's colour — inside the rectangle, which
-            // is what keeps "the body's colour" from meaning the whole body.
-            const inRect = (x: number, y: number) => x >= x0 && x < x0 + w && y >= y0 && y < y0 + h;
-            const queue = attach ? [...got.values()] : [];
-            while (queue.length) {
-              const [x, y] = queue.pop()!;
-              for (let j = -1; j <= 1; j++) {
-                for (let i = -1; i <= 1; i++) {
-                  const key = `${x + i},${y + j}`;
-                  if (got.has(key) || !inRect(x + i, y + j)) continue;
-                  if (!attach!.has(rows[y + j]?.[x + i] ?? ".")) continue;
-                  got.set(key, [x + i, y + j]);
-                  queue.push([x + i, y + j]);
-                }
-              }
-            }
-            return got.values();
-          };
-          const opts = { cut: !a.keep, slice: slice ?? 0 };
-          const made = liftPart(n, need(a.name, "name"), pick, opts);
+          const drawn = gridAt(n, slice ?? 0)!;
+          const here = where(label, slice === null ? [] : path);
+          const sides = [a.x, a.y, a.w, a.h];
+          const box = { x: a.x!, y: a.y!, w: a.w!, h: a.h! };
+          if (sides.includes(undefined) && (!a.seeds || sides.some((side) => side !== undefined)))
+            fail("a lift takes a rectangle, `x`, `y`, `w` and `h`, or `seeds`, or both");
+          for (const { x, y, frame = 0 } of a.seeds ?? []) {
+            checkFrame(drawn, here, frame);
+            const ch = drawn.frames[frame][y]?.[x];
+            if (ch === undefined) fail(`seed (${x},${y}) is off ${here}, which is ${n.w}×${n.h}`);
+            if (ch === TRANSPARENT || (a.chars && !a.chars.includes(ch)))
+              fail(
+                `seed (${x},${y}) on frame ${frame} of ${here} is on ${ch === TRANSPARENT ? "nothing" : ch}` +
+                  (a.chars
+                    ? `, not on ${[...a.chars].join(" or ")}`
+                    : ", and a piece is what is drawn"),
+              );
+          }
+          const { cells, lost } = pieceIn(drawn.frames, {
+            box: a.x === undefined ? undefined : box,
+            chars: a.chars || undefined,
+            attach: a.attach,
+            seeds: a.seeds,
+          });
+          const made = liftPart(n, need(a.name, "name"), (f) => cells[f], {
+            cut: !a.keep,
+            slice: slice ?? 0,
+          });
           if (!made)
-            fail(
-              `nothing is drawn there in ${where(label, slice === null ? [] : path)} to lift${only ? ` in ${a.chars}` : ""}`,
-            );
+            fail(`nothing is drawn there in ${here} to lift${a.chars ? ` in ${a.chars}` : ""}`);
           notes.push(`the new part is ${[...on, made.name].join("/")}`);
+          if (a.seeds)
+            notes.push(`cells taken, frame by frame: ${cells.map((of) => of.length).join(" ")}`);
+          if (lost.length)
+            notes.push(
+              `some of it was not found on frame ${lost.join(", ")}, clear of where it was: lift it ` +
+                `with a seed there too`,
+            );
           return made.node;
         },
       };
